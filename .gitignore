@@ -1,0 +1,19 @@
+# Build output
+build/
+out/
+.gradle/
+*.class
+
+# IDE and OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local configuration and secrets
+.env
+.env.*
+*.local.*
+.claude/
+CLAUDE.md
