@@ -1,0 +1,3 @@
+# Corpus diagrams that match the reference output, one id per line.
+# This list may only grow: CI rejects a change that removes an id or adds one that does not pass.
+# Update it with: ./verify.sh -PupdateBaseline=true
