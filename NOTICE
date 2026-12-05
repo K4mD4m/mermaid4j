@@ -3,4 +3,9 @@ Copyright 2026 The mermaid4j authors
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
+The test corpus in corpus/ is extracted from the Mermaid documentation, and the reference
+output in goldens/ is generated from it with mermaid-cli. Mermaid is
+Copyright (c) 2014 - 2022 Knut Sveidqvist and licensed under the MIT License
+(see corpus/LICENSE-mermaid.txt).
+
 mermaid4j is an independent project and is not affiliated with or endorsed by the Mermaid project.
