@@ -94,7 +94,8 @@ jobs:
             echo "::error::These files must never be committed:"; printf '%s\n' "$private"
             status=1
           fi
-          protected=$(printf '%s\n' "$changed" | grep -E '^(goldens/|corpus/|parity/|\.github/)' || true)
+          # parity/baseline.txt may change without the label; the parity job enforces that it only grows.
+          protected=$(printf '%s\n' "$changed" | grep -E '^(goldens/|corpus/|parity/|\.github/)' | grep -vx 'parity/baseline.txt' || true)
           if [ -n "$protected" ] && [ "$OWNER_APPROVED" != "true" ]; then
             echo "::error::Protected paths changed; the owner must add the 'owner-approved' label:"; printf '%s\n' "$protected"
             status=1
