@@ -89,7 +89,7 @@ class FlowchartParserTest {
 
     @Test
     void rejectsUnsupportedStatements() {
-        assertThrows(ParseException.class, () -> FlowchartParser.parse("graph TD\n  A --> B"));
+        assertThrows(ParseException.class, () -> FlowchartParser.parse("graph TD\n  A -->"));
     }
 
     @Test
@@ -184,5 +184,14 @@ class FlowchartParserTest {
     void parsesShapedNodesSeparatedBySemicolon() {
         assertEquals(List.of(new FlowNode("A", NodeShape.RECT, "x"), new FlowNode("B", NodeShape.ROUND, "y")),
                 FlowchartParser.parse("graph TD\n A[x];B(y)").nodes());
+    }
+
+    @Test
+    void parsesShapedNodesInsideEdges() {
+        Flowchart chart = FlowchartParser.parse("graph TD\n A[Start] -->|go| B{Is it?}; B --> C");
+        assertEquals(List.of(new FlowNode("A", NodeShape.RECT, "Start"),
+                new FlowNode("B", NodeShape.DIAMOND, "Is it?"), new FlowNode("C")), chart.nodes());
+        assertEquals(2, chart.edges().size());
+        assertEquals("go", chart.edges().get(0).label());
     }
 }

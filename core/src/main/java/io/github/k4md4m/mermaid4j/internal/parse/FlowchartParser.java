@@ -2,18 +2,12 @@
 package io.github.k4md4m.mermaid4j.internal.parse;
 
 import io.github.k4md4m.mermaid4j.internal.model.Direction;
-import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
-import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Parses the flowchart header, optional front matter title, comments and node declarations with basic shapes and labels.
+ * Parses the flowchart header, optional front matter title, comments, node declarations and edges.
  * Linear scanning only; input size and node count are bounded.
  */
 public final class FlowchartParser {
@@ -22,6 +16,8 @@ public final class FlowchartParser {
     public static final int MAX_INPUT_LENGTH = 100_000;
     /** Maximum number of distinct nodes. */
     public static final int MAX_NODES = 5_000;
+    /** Maximum number of edges. */
+    public static final int MAX_EDGES = 5_000;
 
     private FlowchartParser() {
     }
@@ -64,12 +60,12 @@ public final class FlowchartParser {
         int headerLine = i;
         String rest = parseHeader(lines[i], headerLine + 1);
         Direction direction = headerDirection(lines[i]);
-        Map<String, FlowNode> ids = new LinkedHashMap<>();
-        readStatements(rest, headerLine + 1, ids);
+        StatementParser statements = new StatementParser(MAX_NODES, MAX_EDGES);
+        statements.read(rest, headerLine + 1);
         for (i = headerLine + 1; i < lines.length; i++) {
-            readStatements(lines[i], i + 1, ids);
+            statements.read(lines[i], i + 1);
         }
-        return new Flowchart(direction, title, new ArrayList<>(ids.values()));
+        return new Flowchart(direction, title, statements.nodes(), statements.edges());
     }
 
     private static boolean isBlank(String line) {
@@ -146,137 +142,5 @@ public final class FlowchartParser {
             case "RL" -> Direction.RL;
             default -> Direction.TB;
         };
-    }
-
-    private record ShapeSyntax(String open, String close, NodeShape shape) {
-    }
-
-    /** Longest openers first, so that {@code (((} wins over {@code ((} and {@code (}. */
-    private static final List<ShapeSyntax> SHAPES = List.of(
-            new ShapeSyntax("(((", ")))", NodeShape.DOUBLE_CIRCLE),
-            new ShapeSyntax("((", "))", NodeShape.CIRCLE),
-            new ShapeSyntax("([", "])", NodeShape.STADIUM),
-            new ShapeSyntax("[[", "]]", NodeShape.SUBROUTINE),
-            new ShapeSyntax("[(", ")]", NodeShape.CYLINDER),
-            new ShapeSyntax("{{", "}}", NodeShape.HEXAGON),
-            new ShapeSyntax("[/", "/]", NodeShape.PARALLELOGRAM),
-            new ShapeSyntax("[\\", "\\]", NodeShape.PARALLELOGRAM_ALT),
-            new ShapeSyntax("[/", "\\]", NodeShape.TRAPEZOID),
-            new ShapeSyntax("[\\", "/]", NodeShape.INV_TRAPEZOID),
-            new ShapeSyntax("(", ")", NodeShape.ROUND),
-            new ShapeSyntax("[", "]", NodeShape.RECT),
-            new ShapeSyntax("{", "}", NodeShape.DIAMOND),
-            new ShapeSyntax(">", "]", NodeShape.ASYMMETRIC));
-
-    private static void readStatements(String line, int lineNo, Map<String, FlowNode> nodes) {
-        for (String part : splitStatements(line)) {
-            String stmt = part.strip();
-            if (stmt.isEmpty()) {
-                continue;
-            }
-            FlowNode node = parseNode(stmt, lineNo);
-            FlowNode previous = nodes.get(node.id());
-            if (previous == null) {
-                nodes.put(node.id(), node);
-                if (nodes.size() > MAX_NODES) {
-                    throw new ParseException("More than " + MAX_NODES + " nodes");
-                }
-            } else if (!isBare(node)) {
-                // A later declaration with text or shape redefines the node, as in Mermaid.
-                nodes.put(node.id(), node);
-            }
-        }
-    }
-
-    private static boolean isBare(FlowNode node) {
-        return node.shape() == NodeShape.RECT && node.label().equals(node.id());
-    }
-
-    /** Splits at semicolons and drops comments, ignoring both inside double quotes. */
-    private static List<String> splitStatements(String line) {
-        List<String> parts = new ArrayList<>();
-        StringBuilder cur = new StringBuilder();
-        boolean quoted = false;
-        for (int k = 0; k < line.length(); k++) {
-            char c = line.charAt(k);
-            if (c == '"') {
-                quoted = !quoted;
-            } else if (!quoted && c == '%' && line.startsWith("%%", k)) {
-                break;
-            } else if (!quoted && c == ';') {
-                parts.add(cur.toString());
-                cur.setLength(0);
-                continue;
-            }
-            cur.append(c);
-        }
-        parts.add(cur.toString());
-        return parts;
-    }
-
-    private static FlowNode parseNode(String stmt, int lineNo) {
-        int e = 0;
-        while (e < stmt.length() && isIdChar(stmt.charAt(e))) {
-            e++;
-        }
-        String id = stmt.substring(0, e);
-        String rest = stmt.substring(e);
-        if (id.isEmpty()) {
-            throw unsupported(stmt, lineNo);
-        }
-        if (rest.isEmpty()) {
-            return new FlowNode(id);
-        }
-        for (ShapeSyntax syn : SHAPES) {
-            if (rest.startsWith(syn.open()) && rest.endsWith(syn.close())
-                    && rest.length() >= syn.open().length() + syn.close().length()) {
-                String text = rest.substring(syn.open().length(), rest.length() - syn.close().length());
-                String label = labelText(text);
-                if (label != null) {
-                    return new FlowNode(id, syn.shape(), label);
-                }
-            }
-        }
-        throw unsupported(stmt, lineNo);
-    }
-
-    /** Returns the label, unquoting it if needed, or null when the text is not a valid label. */
-    private static String labelText(String raw) {
-        String text = raw.strip();
-        if (text.length() >= 2 && text.charAt(0) == '"' && text.charAt(text.length() - 1) == '"') {
-            String inner = text.substring(1, text.length() - 1);
-            return inner.indexOf('"') >= 0 ? null : inner;
-        }
-        return text.isEmpty() || text.indexOf('"') >= 0 || !balanced(text) ? null : text;
-    }
-
-    /** Rejects stray delimiters such as the unmatched parenthesis in {@code A((x)}. */
-    private static boolean balanced(String text) {
-        int round = 0;
-        int square = 0;
-        int curly = 0;
-        for (int k = 0; k < text.length(); k++) {
-            switch (text.charAt(k)) {
-                case '(' -> round++;
-                case ')' -> round--;
-                case '[' -> square++;
-                case ']' -> square--;
-                case '{' -> curly++;
-                case '}' -> curly--;
-                default -> { }
-            }
-            if (round < 0 || square < 0 || curly < 0) {
-                return false;
-            }
-        }
-        return round == 0 && square == 0 && curly == 0;
-    }
-
-    private static ParseException unsupported(String stmt, int lineNo) {
-        return new ParseException("Line " + lineNo + ": unsupported statement '" + stmt + "'");
-    }
-
-    private static boolean isIdChar(char c) {
-        return Character.isLetterOrDigit(c) || c == '_' || c == '-';
     }
 }
