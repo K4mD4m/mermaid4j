@@ -85,7 +85,7 @@ class FlowchartParserTest {
 
     @Test
     void rejectsUnsupportedStatements() {
-        assertThrows(ParseException.class, () -> FlowchartParser.parse("graph TD\n  A --> B"));
+        assertThrows(ParseException.class, () -> FlowchartParser.parse("graph TD\n  A[Label]"));
     }
 
     @Test

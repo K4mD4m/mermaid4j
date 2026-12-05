@@ -2,17 +2,12 @@
 package io.github.k4md4m.mermaid4j.internal.parse;
 
 import io.github.k4md4m.mermaid4j.internal.model.Direction;
-import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 /**
- * Parses the flowchart header, optional front matter title, comments and plain node declarations.
+ * Parses the flowchart header, optional front matter title, comments, node declarations and edges.
  * Linear scanning only; input size and node count are bounded.
  */
 public final class FlowchartParser {
@@ -21,6 +16,8 @@ public final class FlowchartParser {
     public static final int MAX_INPUT_LENGTH = 100_000;
     /** Maximum number of distinct nodes. */
     public static final int MAX_NODES = 5_000;
+    /** Maximum number of edges. */
+    public static final int MAX_EDGES = 5_000;
 
     private FlowchartParser() {
     }
@@ -63,16 +60,12 @@ public final class FlowchartParser {
         int headerLine = i;
         String rest = parseHeader(lines[i], headerLine + 1);
         Direction direction = headerDirection(lines[i]);
-        Set<String> ids = new LinkedHashSet<>();
-        readStatements(rest, headerLine + 1, ids);
+        StatementParser statements = new StatementParser(MAX_NODES, MAX_EDGES);
+        statements.read(rest, headerLine + 1);
         for (i = headerLine + 1; i < lines.length; i++) {
-            readStatements(lines[i], i + 1, ids);
+            statements.read(lines[i], i + 1);
         }
-        List<FlowNode> nodes = new ArrayList<>(ids.size());
-        for (String id : ids) {
-            nodes.add(new FlowNode(id));
-        }
-        return new Flowchart(direction, title, nodes);
+        return new Flowchart(direction, title, statements.nodes(), statements.edges());
     }
 
     private static boolean isBlank(String line) {
@@ -149,35 +142,5 @@ public final class FlowchartParser {
             case "RL" -> Direction.RL;
             default -> Direction.TB;
         };
-    }
-
-    private static void readStatements(String line, int lineNo, Set<String> ids) {
-        String body = line;
-        int comment = body.indexOf("%%");
-        if (comment >= 0) {
-            body = body.substring(0, comment);
-        }
-        for (String part : body.split(";", -1)) {
-            String id = part.strip();
-            if (id.isEmpty()) {
-                continue;
-            }
-            if (!isId(id)) {
-                throw new ParseException("Line " + lineNo + ": unsupported statement '" + id + "'");
-            }
-            if (ids.add(id) && ids.size() > MAX_NODES) {
-                throw new ParseException("More than " + MAX_NODES + " nodes");
-            }
-        }
-    }
-
-    private static boolean isId(String s) {
-        for (int k = 0; k < s.length(); k++) {
-            char c = s.charAt(k);
-            if (!Character.isLetterOrDigit(c) && c != '_' && c != '-') {
-                return false;
-            }
-        }
-        return true;
     }
 }

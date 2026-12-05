@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: Apache-2.0
+package io.github.k4md4m.mermaid4j.internal.parse;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+
+import io.github.k4md4m.mermaid4j.internal.model.ArrowHead;
+import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
+import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
+import io.github.k4md4m.mermaid4j.internal.model.Stroke;
+import java.util.List;
+import java.time.Duration;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+class StatementParserTest {
+
+    private static FlowEdge edge(String operator) {
+        List<FlowEdge> edges = FlowchartParser.parse("graph TD\n  A " + operator + " B").edges();
+        assertEquals(1, edges.size());
+        return edges.get(0);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "-->,NORMAL,NONE,POINT,1", "--->,NORMAL,NONE,POINT,2", "---,NORMAL,NONE,NONE,1",
+        "----,NORMAL,NONE,NONE,2", "==>,THICK,NONE,POINT,1", "===>,THICK,NONE,POINT,2",
+        "===,THICK,NONE,NONE,1", "-.->,DOTTED,NONE,POINT,1", "-..->,DOTTED,NONE,POINT,2",
+        "-.-,DOTTED,NONE,NONE,1", "~~~,INVISIBLE,NONE,NONE,1", "~~~~,INVISIBLE,NONE,NONE,2",
+        "--o,NORMAL,NONE,CIRCLE,1", "--x,NORMAL,NONE,CROSS,1", "<-->,NORMAL,POINT,POINT,1",
+        "o--o,NORMAL,CIRCLE,CIRCLE,1", "x--x,NORMAL,CROSS,CROSS,1", "<==>,THICK,POINT,POINT,1",
+        "<-.->,DOTTED,POINT,POINT,1", "<---->,NORMAL,POINT,POINT,3"})
+    void parsesEveryEdgeType(String operator, Stroke stroke, ArrowHead start, ArrowHead end, int length) {
+        assertEquals(new FlowEdge("L_A_B_0", "A", "B", stroke, start, end, length, ""), edge(operator));
+    }
+
+    @Test
+    void parsesEdgeWithoutSpaces() {
+        assertEquals(new FlowEdge("L_A_B_0", "A", "B", Stroke.NORMAL, ArrowHead.NONE, ArrowHead.POINT, 1, ""),
+                FlowchartParser.parse("graph TD\nA-->B").edges().get(0));
+        assertEquals(List.of(new FlowNode("A"), new FlowNode("B")),
+                FlowchartParser.parse("graph TD\nA-->B").nodes());
+    }
+
+    @Test
+    void parsesPipeLabel() {
+        assertEquals("yes", edge("-->|yes|").label());
+        assertEquals("two words", edge("==>| \"two words\" |").label());
+        assertEquals(Stroke.DOTTED, edge("-.->|x|").stroke());
+    }
+
+    @Test
+    void parsesInlineLabels() {
+        assertEquals("some text", edge("-- some text -->").label());
+        assertEquals(new FlowEdge("L_A_B_0", "A", "B", Stroke.NORMAL, ArrowHead.NONE, ArrowHead.NONE, 1, "text"),
+                edge("-- text ---"));
+        assertEquals(Stroke.THICK, edge("== text ==>").stroke());
+        assertEquals(Stroke.DOTTED, edge("-. text .->").stroke());
+        assertEquals(ArrowHead.CROSS, edge("-- text --x").endHead());
+        FlowEdge both = edge("x-- text --x");
+        assertEquals(ArrowHead.CROSS, both.startHead());
+        assertEquals(ArrowHead.CROSS, both.endHead());
+    }
+
+    @Test
+    void rejectsMismatchedInlineOperators() {
+        assertThrows(ParseException.class, () -> FlowchartParser.parse("graph TD\nA == text --> B"));
+        assertThrows(ParseException.class, () -> FlowchartParser.parse("graph TD\nA -- text"));
+        assertThrows(ParseException.class, () -> FlowchartParser.parse("graph TD\nA -->|text B"));
+        assertThrows(ParseException.class, () -> FlowchartParser.parse("graph TD\nA -->"));
+    }
+
+    @Test
+    void parsesChains() {
+        var chart = FlowchartParser.parse("graph LR\nA --> B -.-> C ==> D");
+        assertEquals(List.of("L_A_B_0", "L_B_C_0", "L_C_D_0"), chart.edges().stream().map(FlowEdge::id).toList());
+        assertEquals(Stroke.DOTTED, chart.edges().get(1).stroke());
+        assertEquals(4, chart.nodes().size());
+    }
+
+    @Test
+    void parsesAmpersandGroups() {
+        var chart = FlowchartParser.parse("graph TD\nA & B --> C & D");
+        assertEquals(List.of("L_A_C_0", "L_A_D_0", "L_B_C_0", "L_B_D_0"),
+                chart.edges().stream().map(FlowEdge::id).toList());
+        assertEquals(List.of(new FlowNode("A"), new FlowNode("B"), new FlowNode("C"), new FlowNode("D")),
+                chart.nodes());
+    }
+
+    @Test
+    void numbersRepeatedEdgesLikeMermaid() {
+        var chart = FlowchartParser.parse("graph TD\nA --> B\nA --> B\nA --> B; B --> A");
+        assertEquals(List.of("L_A_B_0", "L_A_B_2", "L_A_B_3", "L_B_A_0"),
+                chart.edges().stream().map(FlowEdge::id).toList());
+    }
+
+    @Test
+    void keepsDashesAndDotsInsideIds() {
+        var chart = FlowchartParser.parse("graph TD\nnode-1 --> a.b");
+        assertEquals("L_node-1_a.b_0", chart.edges().get(0).id());
+    }
+
+    @Test
+    void capsLengthAtTen() {
+        assertEquals(10, edge("-".repeat(30) + ">").length());
+    }
+
+    @Test
+    void enforcesEdgeLimit() {
+        StringBuilder sb = new StringBuilder("graph TD\n");
+        for (int i = 0; i <= FlowchartParser.MAX_EDGES; i++) {
+            sb.append("A --> B\n");
+        }
+        assertThrows(ParseException.class, () -> FlowchartParser.parse(sb.toString()));
+    }
+
+    @Test
+    void scansLongOperatorRunsInInlineTextQuickly() {
+        String source = "graph TD\nA -. " + ".".repeat(40_000) + " B";
+        assertTimeoutPreemptively(Duration.ofSeconds(2),
+                () -> assertThrows(ParseException.class, () -> FlowchartParser.parse(source)));
+    }
+}
