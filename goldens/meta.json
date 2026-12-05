@@ -1,0 +1,10 @@
+{
+  "generator": "tools/goldens/generate.sh",
+  "mermaidCli": "12.2.0",
+  "mermaid": "12.4.1",
+  "puppeteer": "25.19.0",
+  "node": "v22.23.5",
+  "runnerImage": "ubuntu24 20261129.29.1",
+  "diagrams": 116,
+  "failed": 0
+}
