@@ -1,0 +1,36 @@
+name: Bug report
+description: A diagram renders incorrectly or the library fails
+labels: ["bug", "needs-triage"]
+body:
+  - type: textarea
+    id: diagram
+    attributes:
+      label: Mermaid source
+      description: The smallest Mermaid snippet that shows the problem.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: What mermaid-cli or the Mermaid live editor produces (a screenshot helps).
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: What mermaid4j produces, including any exception and stack trace.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: mermaid4j version
+    validations:
+      required: true
+  - type: input
+    id: java
+    attributes:
+      label: Java version and OS

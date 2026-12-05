@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest a diagram type, an option or an API change
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Use case
+      description: What are you trying to do, and why is it hard today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: How could mermaid4j support it? Include Mermaid syntax if relevant.
