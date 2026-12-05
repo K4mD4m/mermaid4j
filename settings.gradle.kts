@@ -13,3 +13,4 @@ dependencyResolutionManagement {
 }
 
 include("core")
+include("parity")
