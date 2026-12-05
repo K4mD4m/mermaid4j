@@ -1,0 +1,54 @@
+name: Goldens
+
+# Regenerates the test corpus and the reference output with the mermaid-cli version pinned in
+# tools/goldens/package-lock.json, and pushes them to a new branch. The owner opens the pull request.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    name: generate
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write  # Push the branch with the regenerated corpus and goldens.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: '22'
+      - name: Install pinned mermaid-cli
+        working-directory: tools/goldens
+        run: npm ci --no-audit --no-fund
+      - name: Fetch Mermaid sources at the pinned version
+        run: |
+          version=$(node -p "require('./tools/goldens/package-lock.json').packages['node_modules/mermaid'].version")
+          git clone --depth 1 --branch "mermaid@${version}" https://github.com/mermaid-js/mermaid.git "$RUNNER_TEMP/mermaid"
+      - name: Extract corpus
+        run: python3 tools/corpus/extract.py --mermaid-repo "$RUNNER_TEMP/mermaid" --out corpus
+      - name: Generate goldens
+        run: bash tools/goldens/generate.sh
+      - name: Push branch
+        env:
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          branch="test/corpus-goldens-${RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add corpus goldens
+          if git diff --cached --quiet; then
+            echo "Corpus and goldens are unchanged." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git commit -m "test: regenerate corpus and goldens with pinned mermaid-cli"
+          git push origin "$branch"
+          {
+            echo "Pushed \`$branch\`. Open the pull request:"
+            echo "https://github.com/${GITHUB_REPOSITORY}/compare/main...${branch}?expand=1"
+          } >> "$GITHUB_STEP_SUMMARY"
