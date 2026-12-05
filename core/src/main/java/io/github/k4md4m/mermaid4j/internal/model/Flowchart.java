@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: Apache-2.0
+package io.github.k4md4m.mermaid4j.internal.model;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * An immutable flowchart.
+ *
+ * @param direction the layout direction
+ * @param title the title from the front matter, if any
+ * @param nodes the nodes in declaration order
+ */
+public record Flowchart(Direction direction, Optional<String> title, List<FlowNode> nodes) {
+
+    /** Validates the chart and makes the node list immutable. */
+    public Flowchart {
+        Objects.requireNonNull(direction, "direction");
+        Objects.requireNonNull(title, "title");
+        nodes = List.copyOf(nodes);
+    }
+}
