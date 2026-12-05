@@ -1,3 +1,4 @@
-# Corpus diagrams that match the reference output, one id per line.
-# This list may only grow: CI rejects a change that removes an id or adds one that does not pass.
+# Passing comparison levels per corpus diagram, one "<id> <level>" entry per line,
+# for example "flowchart/docs-001 structure". Levels: structure, geometry.
+# This list may only grow: CI rejects a change that removes an entry or adds one that does not pass.
 # Update it with: ./verify.sh -PupdateBaseline=true

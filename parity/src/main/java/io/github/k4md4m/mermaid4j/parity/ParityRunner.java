@@ -7,27 +7,47 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 
 /**
- * Renders every corpus diagram with mermaid4j, compares it with the reference output and enforces
- * the baseline ratchet.
+ * Renders every corpus diagram with mermaid4j, compares it with the reference output on several
+ * levels and enforces the baseline ratchet.
  *
- * <p>Exit code 0 means no regression: every diagram in the baseline still passes and, when a base
- * baseline is given, the baseline did not lose any entry. Diagrams that do not pass yet are reported
- * but do not fail the run.
+ * <p>Levels: {@code structure} (nodes, edges, labels, subgraphs) and {@code geometry} (positions and
+ * sizes within tolerance, checked only when the structure matches). A diagram is compliant when it
+ * passes every level. Exit code 0 means no regression: every baseline entry still passes and, when a
+ * base baseline is given, the baseline lost no entry.
+ *
+ * <p>About a fifth of the corpus forms a control set: its diagrams count in the totals but are left
+ * out of the detailed report.
  */
 public final class ParityRunner {
 
-    /** Outcome of one diagram. */
-    enum Status { PASS, MISMATCH, ERROR, MISSING_GOLDEN }
+    /** Comparison levels, in order. */
+    static final List<String> LEVELS = List.of("structure", "geometry");
 
-    /** Result for one corpus diagram. */
-    record Result(String id, Status status, String detail) {
+    /** Outcome of one level for one diagram. */
+    enum Outcome { PASS, FAIL, SKIPPED }
+
+    /** Result for one corpus diagram: outcome per level and the first difference found. */
+    record Result(String id, Map<String, Outcome> levels, String detail) {
+
+        boolean passes(String level) {
+            return levels.get(level) == Outcome.PASS;
+        }
+
+        boolean compliant() {
+            return LEVELS.stream().allMatch(this::passes);
+        }
     }
 
     private ParityRunner() {
@@ -41,11 +61,11 @@ public final class ParityRunner {
     public static void main(String[] args) {
         Options options = Options.parse(args);
         List<Result> results = run(options.corpus(), options.goldens());
-        long passing = results.stream().filter(r -> r.status() == Status.PASS).count();
 
-        writeReport(options.report(), results, passing);
-        System.out.printf("parity: %d/%d%n", passing, results.size());
-        appendStepSummary(results, passing);
+        writeReport(options.report(), results);
+        String summary = summary(results);
+        System.out.println(summary);
+        appendStepSummary(summary);
 
         Set<String> baseline = readBaseline(options.baseline());
         List<String> problems = ratchetProblems(results, baseline, options.baseBaseline());
@@ -63,7 +83,7 @@ public final class ParityRunner {
             String id = idOf(corpus, source);
             Path golden = goldens.resolve(id + ".svg");
             if (!Files.isRegularFile(golden)) {
-                results.add(new Result(id, Status.MISSING_GOLDEN, "no reference SVG"));
+                results.add(failed(id, "no reference SVG"));
                 continue;
             }
             results.add(compare(id, read(source), read(golden)));
@@ -72,43 +92,70 @@ public final class ParityRunner {
     }
 
     static Result compare(String id, String definition, String goldenSvg) {
-        String actual;
+        SvgModel expected;
         try {
-            actual = Mermaid.render(definition);
+            expected = SvgModel.parse(goldenSvg);
         } catch (RuntimeException e) {
-            return new Result(id, Status.ERROR, e.getClass().getSimpleName() + ": " + e.getMessage());
+            return failed(id, "reference SVG cannot be read: " + e.getMessage());
         }
-        // First comparison level: normalized SVG text. Model, geometry and image comparison follow.
-        return normalize(actual).equals(normalize(goldenSvg))
-                ? new Result(id, Status.PASS, "")
-                : new Result(id, Status.MISMATCH, "SVG differs from the reference");
+        SvgModel actual;
+        try {
+            actual = SvgModel.parse(Mermaid.render(definition));
+        } catch (RuntimeException e) {
+            return failed(id, e.getClass().getSimpleName() + ": " + e.getMessage());
+        }
+        Map<String, Outcome> levels = new LinkedHashMap<>();
+        Optional<String> structure = ModelComparator.structure(expected, actual);
+        levels.put("structure", structure.isEmpty() ? Outcome.PASS : Outcome.FAIL);
+        if (structure.isPresent()) {
+            levels.put("geometry", Outcome.SKIPPED);
+            return new Result(id, levels, structure.get());
+        }
+        Optional<String> geometry = ModelComparator.geometry(expected, actual);
+        levels.put("geometry", geometry.isEmpty() ? Outcome.PASS : Outcome.FAIL);
+        return new Result(id, levels, geometry.orElse(""));
     }
 
-    static String normalize(String svg) {
-        return svg.replace("\r\n", "\n").replaceAll(">\\s+<", "><").strip();
+    private static Result failed(String id, String detail) {
+        Map<String, Outcome> levels = new LinkedHashMap<>();
+        levels.put("structure", Outcome.FAIL);
+        levels.put("geometry", Outcome.SKIPPED);
+        return new Result(id, levels, detail);
+    }
+
+    static boolean isControl(String id) {
+        return Math.floorMod(id.hashCode(), 5) == 0;
+    }
+
+    static String summary(List<Result> results) {
+        long compliant = results.stream().filter(Result::compliant).count();
+        StringBuilder out = new StringBuilder();
+        out.append("parity: ").append(compliant).append('/').append(results.size());
+        for (String level : LEVELS) {
+            long passing = results.stream().filter(r -> r.passes(level)).count();
+            out.append(", ").append(level).append(' ').append(passing).append('/').append(results.size());
+        }
+        return out.toString();
     }
 
     static List<String> ratchetProblems(List<Result> results, Set<String> baseline, Path baseBaseline) {
-        Set<String> passing = new TreeSet<>();
-        Set<String> known = new TreeSet<>();
-        for (Result r : results) {
-            known.add(r.id());
-            if (r.status() == Status.PASS) {
-                passing.add(r.id());
-            }
-        }
+        Map<String, Result> byId = new LinkedHashMap<>();
+        results.forEach(r -> byId.put(r.id(), r));
         List<String> problems = new ArrayList<>();
-        for (String id : baseline) {
-            if (!known.contains(id)) {
-                problems.add("baseline entry " + id + " is not in the corpus");
-            } else if (!passing.contains(id)) {
-                problems.add("regression: " + id + " is in the baseline but no longer passes");
+        for (String entry : baseline) {
+            String[] parts = entry.split(" ");
+            if (parts.length != 2 || !LEVELS.contains(parts[1])) {
+                problems.add("baseline entry \"" + entry + "\" must be '<id> <level>' with a level from " + LEVELS);
+            } else if (!byId.containsKey(parts[0])) {
+                problems.add("baseline entry " + entry + " is not in the corpus");
+            } else if (!byId.get(parts[0]).passes(parts[1])) {
+                problems.add("regression: " + entry + " is in the baseline but no longer passes");
             }
         }
         if (baseBaseline != null) {
-            for (String id : readBaseline(baseBaseline)) {
-                if (!baseline.contains(id)) {
-                    problems.add("baseline entry " + id + " was removed; the baseline may only grow");
+            for (String entry : readBaseline(baseBaseline)) {
+                if (!baseline.contains(entry)) {
+                    problems.add("baseline entry " + entry + " was removed; the baseline may only grow");
                 }
             }
         }
@@ -116,17 +163,17 @@ public final class ParityRunner {
     }
 
     static Set<String> readBaseline(Path file) {
-        Set<String> ids = new TreeSet<>();
+        Set<String> entries = new TreeSet<>();
         if (!Files.isRegularFile(file)) {
-            return ids;
+            return entries;
         }
         for (String line : read(file).split("\n")) {
-            String id = line.strip();
-            if (!id.isEmpty() && !id.startsWith("#")) {
-                ids.add(id);
+            String entry = line.strip().replaceAll("\\s+", " ");
+            if (!entry.isEmpty() && !entry.startsWith("#")) {
+                entries.add(entry);
             }
         }
-        return ids;
+        return entries;
     }
 
     private static void writeBaseline(Path file, List<Result> results) {
@@ -136,36 +183,52 @@ public final class ParityRunner {
                 out.append(line).append('\n');
             }
         }
-        results.stream().filter(r -> r.status() == Status.PASS).map(Result::id).sorted()
-                .forEach(id -> out.append(id).append('\n'));
+        Set<String> entries = new TreeSet<>();
+        for (Result r : results) {
+            for (String level : LEVELS) {
+                if (r.passes(level)) {
+                    entries.add(r.id() + " " + level);
+                }
+            }
+        }
+        entries.forEach(e -> out.append(e).append('\n'));
         write(file, out.toString());
     }
 
-    private static void writeReport(Path file, List<Result> results, long passing) {
+    private static void writeReport(Path file, List<Result> results) {
         StringBuilder json = new StringBuilder();
-        json.append("{\n  \"total\": ").append(results.size())
-                .append(",\n  \"passing\": ").append(passing)
-                .append(",\n  \"results\": [");
-        for (int i = 0; i < results.size(); i++) {
-            Result r = results.get(i);
-            json.append(i == 0 ? "\n" : ",\n")
-                    .append("    {\"id\": \"").append(escape(r.id()))
-                    .append("\", \"status\": \"").append(r.status().name().toLowerCase(java.util.Locale.ROOT))
-                    .append("\", \"detail\": \"").append(escape(r.detail())).append("\"}");
+        json.append("{\n  \"summary\": \"").append(escape(summary(results))).append("\",");
+        json.append("\n  \"total\": ").append(results.size());
+        json.append(",\n  \"compliant\": ").append(results.stream().filter(Result::compliant).count());
+        List<Result> control = results.stream().filter(r -> isControl(r.id())).toList();
+        json.append(",\n  \"controlSet\": {\"total\": ").append(control.size())
+                .append(", \"compliant\": ").append(control.stream().filter(Result::compliant).count()).append('}');
+        json.append(",\n  \"results\": [");
+        boolean first = true;
+        for (Result r : results) {
+            if (isControl(r.id())) {
+                continue;
+            }
+            json.append(first ? "\n" : ",\n").append("    {\"id\": \"").append(escape(r.id())).append('"');
+            for (Map.Entry<String, Outcome> level : r.levels().entrySet()) {
+                json.append(", \"").append(level.getKey()).append("\": \"")
+                        .append(level.getValue().name().toLowerCase(Locale.ROOT)).append('"');
+            }
+            json.append(", \"detail\": \"").append(escape(r.detail())).append("\"}");
+            first = false;
         }
         json.append("\n  ]\n}\n");
         write(file, json.toString());
     }
 
-    private static void appendStepSummary(List<Result> results, long passing) {
-        String summary = System.getenv("GITHUB_STEP_SUMMARY");
-        if (summary == null || summary.isEmpty()) {
+    private static void appendStepSummary(String summary) {
+        String file = System.getenv("GITHUB_STEP_SUMMARY");
+        if (file == null || file.isEmpty()) {
             return;
         }
-        String text = "### Parity\n\n**" + passing + "/" + results.size() + "** corpus diagrams match the reference output.\n";
         try {
-            Files.writeString(Path.of(summary), text, StandardCharsets.UTF_8,
-                    java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+            Files.writeString(Path.of(file), "### Parity\n\n" + summary + "\n", StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
