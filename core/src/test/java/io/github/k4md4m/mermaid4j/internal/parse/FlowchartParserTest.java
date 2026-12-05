@@ -8,10 +8,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.k4md4m.mermaid4j.internal.model.Direction;
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
+import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import java.util.stream.Stream;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.api.Test;
 
 class FlowchartParserTest {
@@ -107,5 +111,78 @@ class FlowchartParserTest {
     void modelIsImmutable() {
         Flowchart chart = FlowchartParser.parse("graph TD\n A");
         assertThrows(UnsupportedOperationException.class, () -> chart.nodes().add(new FlowNode("B")));
+    }
+
+    static Stream<Arguments> shapes() {
+        return Stream.of(
+                Arguments.of("A[text]", NodeShape.RECT),
+                Arguments.of("A(text)", NodeShape.ROUND),
+                Arguments.of("A([text])", NodeShape.STADIUM),
+                Arguments.of("A[[text]]", NodeShape.SUBROUTINE),
+                Arguments.of("A[(text)]", NodeShape.CYLINDER),
+                Arguments.of("A((text))", NodeShape.CIRCLE),
+                Arguments.of("A(((text)))", NodeShape.DOUBLE_CIRCLE),
+                Arguments.of("A>text]", NodeShape.ASYMMETRIC),
+                Arguments.of("A{text}", NodeShape.DIAMOND),
+                Arguments.of("A{{text}}", NodeShape.HEXAGON),
+                Arguments.of("A[/text/]", NodeShape.PARALLELOGRAM),
+                Arguments.of("A[\\text\\]", NodeShape.PARALLELOGRAM_ALT),
+                Arguments.of("A[/text\\]", NodeShape.TRAPEZOID),
+                Arguments.of("A[\\text/]", NodeShape.INV_TRAPEZOID));
+    }
+
+    @ParameterizedTest
+    @MethodSource("shapes")
+    void parsesUnquotedShape(String decl, NodeShape shape) {
+        FlowNode node = FlowchartParser.parse("flowchart TD\n  " + decl).nodes().get(0);
+        assertEquals(new FlowNode("A", shape, "text"), node);
+    }
+
+    @ParameterizedTest
+    @MethodSource("shapes")
+    void parsesQuotedShapeLabel(String decl, NodeShape shape) {
+        String quoted = decl.replace("text", "\"a ; b (c) %% d\"");
+        FlowNode node = FlowchartParser.parse("flowchart TD\n  " + quoted).nodes().get(0);
+        assertEquals(new FlowNode("A", shape, "a ; b (c) %% d"), node);
+    }
+
+    @Test
+    void keepsInnerBracketsInUnquotedLabel() {
+        assertEquals("f(x) [1]", FlowchartParser.parse("graph TD\n A[f(x) [1]]").nodes().get(0).label());
+    }
+
+    @Test
+    void plainNodeIsRectLabelledWithId() {
+        assertEquals(new FlowNode("A", NodeShape.RECT, "A"), FlowchartParser.parse("graph TD\n A").nodes().get(0));
+    }
+
+    @Test
+    void laterShapedDeclarationRedefinesNodeButBareOneDoesNot() {
+        Flowchart chart = FlowchartParser.parse("graph TD\n A\n A{Q}\n A\n B[x]");
+        assertEquals(List.of(new FlowNode("A", NodeShape.DIAMOND, "Q"), new FlowNode("B", NodeShape.RECT, "x")),
+                chart.nodes());
+    }
+
+    @Test
+    void rejectsMalformedShapes() {
+        assertThrows(ParseException.class, () -> FlowchartParser.parse("graph TD\n A[text"));
+        assertThrows(ParseException.class, () -> FlowchartParser.parse("graph TD\n A[]"));
+        assertThrows(ParseException.class, () -> FlowchartParser.parse("graph TD\n A((x)"));
+        assertThrows(ParseException.class, () -> FlowchartParser.parse("graph TD\n A(((x))"));
+        assertThrows(ParseException.class, () -> FlowchartParser.parse("graph TD\n >text]"));
+        assertThrows(ParseException.class, () -> FlowchartParser.parse("graph TD\n [text]"));
+        assertThrows(ParseException.class, () -> FlowchartParser.parse("graph TD\n A(text]"));
+        assertThrows(ParseException.class, () -> FlowchartParser.parse("graph TD\n A[\"x\"y\"]"));
+    }
+
+    @Test
+    void allowsEmptyQuotedLabel() {
+        assertEquals(new FlowNode("A", NodeShape.RECT, ""), FlowchartParser.parse("graph TD\n A[\"\"]").nodes().get(0));
+    }
+
+    @Test
+    void parsesShapedNodesSeparatedBySemicolon() {
+        assertEquals(List.of(new FlowNode("A", NodeShape.RECT, "x"), new FlowNode("B", NodeShape.ROUND, "y")),
+                FlowchartParser.parse("graph TD\n A[x];B(y)").nodes());
     }
 }
