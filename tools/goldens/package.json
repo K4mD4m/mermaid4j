@@ -1,0 +1,14 @@
+{
+  "name": "mermaid4j-goldens",
+  "private": true,
+  "description": "Pinned mermaid-cli used to generate reference output for the mermaid4j test corpus.",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@mermaid-js/mermaid-cli": "12.2.0",
+    "mermaid": "12.4.1",
+    "puppeteer": "25.19.0"
+  },
+  "overrides": {
+    "mermaid": "12.4.1"
+  }
+}
