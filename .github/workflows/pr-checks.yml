@@ -1,0 +1,112 @@
+name: PR checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  dco:
+    name: dco
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Every commit is signed off by its author
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          status=0
+          for c in $(git rev-list --no-merges "$BASE_SHA..$HEAD_SHA"); do
+            email=$(git log -1 --format=%ae "$c")
+            case "$email" in *'[bot]@users.noreply.github.com') continue ;; esac
+            name=$(git log -1 --format=%an "$c")
+            if ! git log -1 --format=%B "$c" | grep -Fqx "Signed-off-by: $name <$email>"; then
+              echo "::error::Commit $c lacks 'Signed-off-by: $name <$email>'. Use 'git commit -s'."
+              status=1
+            fi
+          done
+          exit $status
+
+  attribution:
+    name: attribution
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: No co-author trailers or session links
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          pattern='(co-authored-by:.*(claude|anthropic)|claude-session:|claude\.ai/code/session|noreply@anthropic\.com)'
+          status=0
+          if git log --format=%B "$BASE_SHA..$HEAD_SHA" | grep -Eiq "$pattern"; then
+            echo "::error::A commit message contains a co-author trailer or a session link."
+            status=1
+          fi
+          if git log --format='%an <%ae>%n%cn <%ce>' "$BASE_SHA..$HEAD_SHA" | grep -Eiq '(^claude <|anthropic\.com)'; then
+            echo "::error::A commit is authored or committed by an AI identity instead of a person."
+            status=1
+          fi
+          if printf '%s\n%s\n' "$PR_TITLE" "$PR_BODY" | grep -Eiq "$pattern"; then
+            echo "::error::The pull request title or description contains a co-author trailer or a session link."
+            status=1
+          fi
+          exit $status
+
+  protected-paths:
+    name: protected-paths
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Protected and private paths
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          OWNER_APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'owner-approved') }}
+        run: |
+          changed=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
+          status=0
+          private=$(printf '%s\n' "$changed" | grep -E '^(\.claude/|\.claude-plugin/|CLAUDE\.md$|AGENTS\.md$|LESSONS\.md$|budget\.json$|logs/|prompts/)' || true)
+          if [ -n "$private" ]; then
+            echo "::error::These files must never be committed:"; printf '%s\n' "$private"
+            status=1
+          fi
+          protected=$(printf '%s\n' "$changed" | grep -E '^(goldens/|corpus/|parity/|\.github/)' || true)
+          if [ -n "$protected" ] && [ "$OWNER_APPROVED" != "true" ]; then
+            echo "::error::Protected paths changed; the owner must add the 'owner-approved' label:"; printf '%s\n' "$protected"
+            status=1
+          fi
+          exit $status
+
+  dependency-review:
+    name: dependency-review
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec  # v5.0.1
+        with:
+          fail-on-severity: moderate
