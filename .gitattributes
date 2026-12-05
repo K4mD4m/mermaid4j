@@ -3,3 +3,5 @@
 *.cmd text eol=crlf
 *.jar binary
 *.png binary
+*.svg text eol=lf
+tools/goldens/package-lock.json linguist-generated
