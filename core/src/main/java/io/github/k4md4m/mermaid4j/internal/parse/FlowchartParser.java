@@ -19,6 +19,11 @@ public final class FlowchartParser {
     /** Maximum number of edges. */
     public static final int MAX_EDGES = 5_000;
 
+    /** Maximum number of subgraphs. */
+    public static final int MAX_SUBGRAPHS = 1_000;
+    /** Maximum subgraph nesting depth. */
+    public static final int MAX_SUBGRAPH_DEPTH = 50;
+
     private FlowchartParser() {
     }
 
@@ -60,7 +65,8 @@ public final class FlowchartParser {
         int headerLine = i;
         String rest = parseHeader(lines[i], headerLine + 1);
         Direction direction = headerDirection(lines[i]);
-        StatementParser statements = new StatementParser(MAX_NODES, MAX_EDGES);
+        StatementParser statements = new StatementParser(MAX_NODES, MAX_EDGES, MAX_SUBGRAPHS,
+                MAX_SUBGRAPH_DEPTH);
         statements.read(rest, headerLine + 1);
         for (i = headerLine + 1; i < lines.length; i++) {
             statements.read(lines[i], i + 1);

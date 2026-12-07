@@ -12,9 +12,9 @@ import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.FlowSubgraph;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.Stroke;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
-import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -203,5 +203,47 @@ class StatementParserTest {
     void rejectsUnmatchedEndAndUnterminatedSubgraph() {
         assertThrows(ParseException.class, () -> FlowchartParser.parse("flowchart TB\n  A\n  end"));
         assertThrows(ParseException.class, () -> FlowchartParser.parse("flowchart TB\n  subgraph s\n  A"));
+    }
+
+    @Test
+    void anonymousSubgraphIdCountsEveryClosedSubgraph() {
+        Flowchart chart = FlowchartParser.parse("""
+                flowchart TB
+                  subgraph "a b"
+                    x
+                  end
+                  subgraph named
+                    y
+                  end
+                  subgraph "c d"
+                    z
+                  end
+                """);
+        assertEquals(List.of("subGraph0", "named", "subGraph2"),
+                chart.subgraphs().stream().map(FlowSubgraph::id).toList());
+    }
+
+    @Test
+    void nodeInParentAndChildBelongsToChild() {
+        Flowchart chart = FlowchartParser.parse("""
+                flowchart TB
+                  subgraph outer
+                    n
+                    subgraph inner
+                      n
+                      m
+                    end
+                  end
+                """);
+        assertEquals(List.of("n", "m"), sub(chart, "inner").members());
+        assertEquals(List.of("inner"), sub(chart, "outer").members());
+    }
+
+    @Test
+    void rejectsTooDeepNestingAndTooManySubgraphs() {
+        String deep = "flowchart TB\n" + "subgraph s\n".repeat(FlowchartParser.MAX_SUBGRAPH_DEPTH + 1);
+        assertThrows(ParseException.class, () -> FlowchartParser.parse(deep));
+        String many = "flowchart TB\n" + "subgraph s\nend\n".repeat(FlowchartParser.MAX_SUBGRAPHS + 1);
+        assertThrows(ParseException.class, () -> FlowchartParser.parse(many));
     }
 }
