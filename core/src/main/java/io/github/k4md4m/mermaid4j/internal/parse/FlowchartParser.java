@@ -65,7 +65,9 @@ public final class FlowchartParser {
         for (i = headerLine + 1; i < lines.length; i++) {
             statements.read(lines[i], i + 1);
         }
-        return new Flowchart(direction, title, statements.nodes(), statements.edges());
+        statements.finish();
+        return new Flowchart(direction, title, statements.nodes(), statements.edges(),
+                statements.subgraphs());
     }
 
     private static boolean isBlank(String line) {
