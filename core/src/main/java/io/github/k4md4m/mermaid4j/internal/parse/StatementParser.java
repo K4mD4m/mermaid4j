@@ -5,8 +5,8 @@ import io.github.k4md4m.mermaid4j.internal.model.Direction;
 import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.FlowSubgraph;
-import java.util.ArrayList;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -25,6 +25,10 @@ final class StatementParser {
 
     private final int maxNodes;
     private final int maxEdges;
+    private final int maxSubgraphs;
+    private final int maxDepth;
+    private int closedCount;
+    private int openedCount;
     private final Map<String, FlowNode> nodes = new LinkedHashMap<>();
     private final List<FlowEdge> edges = new ArrayList<>();
     private final Map<String, Integer> pairCounts = new HashMap<>();
@@ -52,9 +56,11 @@ final class StatementParser {
     private int pos;
     private int lineNo;
 
-    StatementParser(int maxNodes, int maxEdges) {
+    StatementParser(int maxNodes, int maxEdges, int maxSubgraphs, int maxDepth) {
         this.maxNodes = maxNodes;
         this.maxEdges = maxEdges;
+        this.maxSubgraphs = maxSubgraphs;
+        this.maxDepth = maxDepth;
     }
 
     /** Returns the nodes; ids of subgraphs are clusters, not nodes, and are left out. */
@@ -128,6 +134,10 @@ final class StatementParser {
             closeSubgraph();
             return;
         }
+        if (stripped.equals("subgraph")) {
+            openSubgraph("");
+            return;
+        }
         if (startsWithKeyword(stripped, "subgraph")) {
             openSubgraph(stripped.substring("subgraph".length()).strip());
             return;
@@ -177,8 +187,11 @@ final class StatementParser {
 
     /** Opens a subgraph from {@code id}, {@code id [title]} or a bare/quoted title. */
     private void openSubgraph(String header) {
-        if (header.isEmpty()) {
-            throw error("subgraph needs an id or a title");
+        if (++openedCount > maxSubgraphs) {
+            throw new ParseException("More than " + maxSubgraphs + " subgraphs");
+        }
+        if (open.size() >= maxDepth) {
+            throw error("subgraphs nested deeper than " + maxDepth);
         }
         String id;
         String title;
@@ -190,8 +203,8 @@ final class StatementParser {
             title = unquote(header);
             id = title;
         }
-        if (id.isEmpty() || (id.equals(title) && hasWhitespace(id))) {
-            // Mermaid derives the id from a counter that advances at every subgraph end.
+        if (header.isEmpty() || id.isEmpty() || (id.equals(title) && hasWhitespace(id))) {
+            // Mermaid's counter advances at every subgraph end, explicit ids included.
             id = null;
         }
         Frame frame = new Frame(id, title, lineNo);
@@ -224,14 +237,30 @@ final class StatementParser {
             throw error("'end' without a matching 'subgraph'");
         }
         Frame frame = open.pop();
-        String id = frame.id != null ? frame.id : "subGraph" + subgraphs.size();
+        String id = frame.id != null ? frame.id : "subGraph" + closedCount;
+        closedCount++;
         List<String> members = new ArrayList<>();
         for (String member : frame.members) {
-            if (placed.add(member)) {
+            // A subgraph never contains itself; a node of an earlier subgraph stays there.
+            if (!member.equals(id) && placed.add(member)) {
                 members.add(member);
             }
         }
-        subgraphs.add(new FlowSubgraph(id, frame.title, members, frame.direction));
+        FlowSubgraph existing = null;
+        int at = -1;
+        for (int k = 0; k < subgraphs.size(); k++) {
+            if (subgraphs.get(k).id().equals(id)) {
+                existing = subgraphs.get(k);
+                at = k;
+            }
+        }
+        if (existing == null) {
+            subgraphs.add(new FlowSubgraph(id, frame.title, members, frame.direction));
+        } else {
+            // A repeated id merges its members into the first declaration.
+            members.addAll(0, existing.members());
+            subgraphs.set(at, new FlowSubgraph(id, existing.title(), members, existing.direction()));
+        }
         if (!open.isEmpty()) {
             open.peek().members.add(id);
         }
