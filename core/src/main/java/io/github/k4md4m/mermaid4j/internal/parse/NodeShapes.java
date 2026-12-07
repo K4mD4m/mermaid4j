@@ -2,7 +2,10 @@
 package io.github.k4md4m.mermaid4j.internal.parse;
 
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /** Recognises the shape delimiters and label text that follow a node id. */
 final class NodeShapes {
@@ -31,7 +34,142 @@ final class NodeShapes {
             new Syntax("{", "}", NodeShape.DIAMOND),
             new Syntax(">", "]", NodeShape.ASYMMETRIC));
 
+    /** Each row is a {@link NodeShape} constant followed by its Mermaid names (shapes.ts). */
+    private static final String[] NAMES = {
+            "RECT rect proc process rectangle",
+            "ROUND rounded event",
+            "STADIUM stadium terminal pill",
+            "SUBROUTINE fr-rect subprocess subproc framed-rectangle subroutine",
+            "CYLINDER cyl db database cylinder",
+            "DATA_STORE datastore data-store",
+            "FOLDER folder directory",
+            "BUCKET bucket",
+            "CONSOLE console",
+            "BROWSER browser",
+            "PERSON person",
+            "CIRCLE circle circ",
+            "BANG bang",
+            "CLOUD cloud",
+            "DIAMOND diam decision diamond question",
+            "HEXAGON hex hexagon prepare",
+            "PARALLELOGRAM lean-r lean-right in-out",
+            "PARALLELOGRAM_ALT lean-l lean-left out-in",
+            "TRAPEZOID trap-b priority trapezoid-bottom trapezoid",
+            "INV_TRAPEZOID trap-t manual trapezoid-top inv-trapezoid",
+            "DOUBLE_CIRCLE dbl-circ double-circle",
+            "TEXT text",
+            "NOTCHED_RECT notch-rect card notched-rectangle",
+            "LINED_RECT lin-rect lined-rectangle lined-process lin-proc shaded-process",
+            "SMALL_CIRCLE sm-circ start small-circle",
+            "FRAMED_CIRCLE fr-circ stop framed-circle",
+            "FORK fork join",
+            "HOURGLASS hourglass collate",
+            "BRACE_LEFT brace comment brace-l",
+            "BRACE_RIGHT brace-r",
+            "BRACES braces",
+            "BOLT bolt com-link lightning-bolt",
+            "DOCUMENT doc document",
+            "DELAY delay half-rounded-rectangle",
+            "H_CYLINDER h-cyl das horizontal-cylinder",
+            "LINED_CYLINDER lin-cyl disk lined-cylinder",
+            "CURVED_TRAPEZOID curv-trap curved-trapezoid display",
+            "DIVIDED_RECT div-rect div-proc divided-rectangle divided-process",
+            "TRIANGLE tri extract triangle",
+            "WINDOW_PANE win-pane internal-storage window-pane",
+            "FILLED_CIRCLE f-circ junction filled-circle",
+            "NOTCHED_PENTAGON notch-pent loop-limit notched-pentagon",
+            "FLIPPED_TRIANGLE flip-tri manual-file flipped-triangle",
+            "SLOPED_RECT sl-rect manual-input sloped-rectangle",
+            "STACKED_DOCUMENT docs documents st-doc stacked-document",
+            "STACKED_RECT st-rect procs processes stacked-rectangle",
+            "BOW_RECT bow-rect stored-data bow-tie-rectangle",
+            "CROSSED_CIRCLE cross-circ summary crossed-circle",
+            "TAGGED_DOCUMENT tag-doc tagged-document",
+            "TAGGED_RECT tag-rect tagged-rectangle tag-proc tagged-process",
+            "FLAG flag paper-tape",
+            "ASYMMETRIC odd",
+            "LINED_DOCUMENT lin-doc lined-document"
+    };
+
+    private static final Map<String, NodeShape> BY_NAME = byName();
+
     private NodeShapes() {
+    }
+
+    private static Map<String, NodeShape> byName() {
+        Map<String, NodeShape> map = new HashMap<>();
+        for (String row : NAMES) {
+            String[] parts = row.split(" ");
+            NodeShape shape = NodeShape.valueOf(parts[0]);
+            for (int k = 1; k < parts.length; k++) {
+                map.put(parts[k], shape);
+            }
+        }
+        return map;
+    }
+
+    /**
+     * Resolves a Mermaid shape name or alias as written in {@code @{ shape: ... }}.
+     *
+     * @throws ParseException for upper-case, underscored or unknown names
+     */
+    static NodeShape lookup(String name) {
+        if (!name.equals(name.toLowerCase(Locale.ROOT)) || name.indexOf('_') >= 0) {
+            throw new ParseException("No such shape: " + name + ". Shape names should be lowercase.");
+        }
+        NodeShape shape = BY_NAME.get(name);
+        if (shape == null) {
+            throw new ParseException("No such shape: " + name + ".");
+        }
+        return shape;
+    }
+
+    /** Parses {@code @{ shape: x, label: "y" }}; returns null unless both keys are present. */
+    private static Match metadata(String text, int pos) {
+        int from = pos + 2;
+        boolean quoted = false;
+        for (int k = from; k < text.length(); k++) {
+            char c = text.charAt(k);
+            if (c == '"') {
+                quoted = !quoted;
+            } else if (c == '}' && !quoted) {
+                return fields(text.substring(from, k), k + 1);
+            }
+        }
+        return null;
+    }
+
+    private static Match fields(String body, int end) {
+        String shape = null;
+        String label = null;
+        int start = 0;
+        boolean quoted = false;
+        for (int k = 0; k <= body.length(); k++) {
+            if (k < body.length() && body.charAt(k) == '"') {
+                quoted = !quoted;
+            } else if (k == body.length() || body.charAt(k) == ',' && !quoted) {
+                String pair = body.substring(start, k);
+                int colon = pair.indexOf(':');
+                start = k + 1;
+                if (colon < 0) {
+                    continue;
+                }
+                String key = pair.substring(0, colon).strip();
+                String value = unquote(pair.substring(colon + 1).strip());
+                if (key.equals("shape")) {
+                    shape = value;
+                } else if (key.equals("label")) {
+                    label = value;
+                }
+            }
+        }
+        return shape == null || label == null ? null : new Match(lookup(shape), label, end);
+    }
+
+    private static String unquote(String value) {
+        boolean quoted = value.length() >= 2 && value.charAt(0) == '"'
+                && value.charAt(value.length() - 1) == '"';
+        return quoted ? value.substring(1, value.length() - 1) : value;
     }
 
     /**
@@ -39,6 +177,9 @@ final class NodeShapes {
      * candidates the one that closes first wins.
      */
     static Match match(String text, int pos) {
+        if (text.startsWith("@{", pos)) {
+            return metadata(text, pos);
+        }
         Match best = null;
         for (Syntax syn : SHAPES) {
             if (!text.startsWith(syn.open(), pos)) {
