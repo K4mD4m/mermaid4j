@@ -12,9 +12,10 @@ import java.util.Optional;
  * @param title the title from the front matter, if any
  * @param nodes the nodes in declaration order
  * @param edges the edges in declaration order
+ * @param subgraphs the subgraphs in the order they end, so a nested one precedes its parent
  */
 public record Flowchart(Direction direction, Optional<String> title, List<FlowNode> nodes,
-        List<FlowEdge> edges) {
+        List<FlowEdge> edges, List<FlowSubgraph> subgraphs) {
 
     /** Validates the chart and makes the node list immutable. */
     public Flowchart {
@@ -22,5 +23,6 @@ public record Flowchart(Direction direction, Optional<String> title, List<FlowNo
         Objects.requireNonNull(title, "title");
         nodes = List.copyOf(nodes);
         edges = List.copyOf(edges);
+        subgraphs = List.copyOf(subgraphs);
     }
 }
