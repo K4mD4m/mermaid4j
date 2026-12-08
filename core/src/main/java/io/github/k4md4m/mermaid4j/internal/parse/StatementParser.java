@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.k4md4m.mermaid4j.internal.parse;
 
+import io.github.k4md4m.mermaid4j.internal.model.ClassDef;
 import io.github.k4md4m.mermaid4j.internal.model.Direction;
 import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
@@ -31,6 +32,7 @@ final class StatementParser {
     private int openedCount;
     private final Map<String, FlowNode> nodes = new LinkedHashMap<>();
     private final List<FlowEdge> edges = new ArrayList<>();
+    private final Map<String, ClassDef> classDefs = new LinkedHashMap<>();
     private final Map<String, Integer> pairCounts = new HashMap<>();
 
     private final List<FlowSubgraph> subgraphs = new ArrayList<>();
@@ -76,6 +78,10 @@ final class StatementParser {
             }
         }
         return result;
+    }
+
+    Map<String, ClassDef> classDefs() {
+        return classDefs;
     }
 
     List<FlowSubgraph> subgraphs() {
@@ -144,6 +150,18 @@ final class StatementParser {
         }
         if (startsWithKeyword(stripped, "direction") && !open.isEmpty()) {
             setDirection(stripped.substring("direction".length()).strip());
+            return;
+        }
+        if (startsWithKeyword(stripped, "classDef")) {
+            classDef(stripped.substring("classDef".length()).strip());
+            return;
+        }
+        if (startsWithKeyword(stripped, "class")) {
+            classStatement(stripped.substring("class".length()).strip());
+            return;
+        }
+        if (startsWithKeyword(stripped, "style")) {
+            styleStatement(stripped.substring("style".length()).strip());
             return;
         }
         if (edgeMetadata(stripped)) {
@@ -240,6 +258,99 @@ final class StatementParser {
                 if (colon > 0) {
                     result.put(pair.substring(0, colon).strip(),
                             unquote(pair.substring(colon + 1).strip()));
+                }
+                cur.setLength(0);
+            } else {
+                cur.append(c);
+            }
+        }
+        return result;
+    }
+
+    /** Handles {@code classDef a,b fill:#f9f,stroke:#333}; {@code \,} keeps a comma in a value. */
+    private void classDef(String rest) {
+        String[] parts = splitWord(rest);
+        if (parts[0].isEmpty() || parts[1].isEmpty()) {
+            throw error("expected 'classDef <name> <styles>'");
+        }
+        List<String> styles = styleList(parts[1], true);
+        for (String id : parts[0].split(",")) {
+            if (id.isEmpty()) {
+                continue;
+            }
+            ClassDef old = classDefs.get(id);
+            List<String> all = new ArrayList<>(old == null ? List.of() : old.styles());
+            List<String> textStyles = new ArrayList<>(old == null ? List.of() : old.textStyles());
+            for (String style : styles) {
+                if (style.contains("color")) {
+                    textStyles.add(style.replace("fill", "bgFill"));
+                }
+                all.add(style);
+            }
+            classDefs.put(id, new ClassDef(id, all, textStyles));
+        }
+    }
+
+    /** Handles {@code class A,B name}; ids that are not nodes yet are ignored, as in Mermaid. */
+    private void classStatement(String rest) {
+        String[] parts = splitWord(rest);
+        if (parts[0].isEmpty() || parts[1].isEmpty() || hasWhitespace(parts[1])) {
+            throw error("expected 'class <ids> <name>'");
+        }
+        for (String id : parts[0].split(",")) {
+            addClass(id, parts[1]);
+        }
+    }
+
+    /** Handles {@code style A fill:#f9f,stroke:#333}; an unknown node is created. */
+    private void styleStatement(String rest) {
+        String[] parts = splitWord(rest);
+        if (parts[0].isEmpty() || parts[1].isEmpty()) {
+            throw error("expected 'style <id> <styles>'");
+        }
+        FlowNode node = nodes.get(parts[0]);
+        if (node == null) {
+            if (nodes.size() >= maxNodes) {
+                throw new ParseException("More than " + maxNodes + " nodes");
+            }
+            node = new FlowNode(parts[0]);
+        }
+        List<String> styles = new ArrayList<>(node.styles());
+        styles.addAll(styleList(parts[1], false));
+        nodes.put(node.id(), new FlowNode(node.id(), node.shape(), node.label(), node.classes(), styles));
+    }
+
+    private void addClass(String id, String name) {
+        FlowNode node = nodes.get(id);
+        if (node != null) {
+            List<String> classes = new ArrayList<>(node.classes());
+            classes.add(name);
+            nodes.put(id, new FlowNode(id, node.shape(), node.label(), classes, node.styles()));
+        }
+    }
+
+    /** Splits off the first whitespace-delimited word; the second element is the stripped rest. */
+    private static String[] splitWord(String s) {
+        int e = 0;
+        while (e < s.length() && !Character.isWhitespace(s.charAt(e))) {
+            e++;
+        }
+        return new String[] {s.substring(0, e), s.substring(e).strip()};
+    }
+
+    /** Splits style declarations at commas, honouring {@code \,} when {@code escapes} is set. */
+    private static List<String> styleList(String body, boolean escapes) {
+        List<String> result = new ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        for (int k = 0; k <= body.length(); k++) {
+            char c = k < body.length() ? body.charAt(k) : ',';
+            if (escapes && c == '\\' && k + 1 < body.length() && body.charAt(k + 1) == ',') {
+                cur.append(',');
+                k++;
+            } else if (c == ',') {
+                String piece = cur.toString().strip();
+                if (!piece.isEmpty()) {
+                    result.add(piece);
                 }
                 cur.setLength(0);
             } else {
@@ -395,6 +506,14 @@ final class StatementParser {
                 throw error("expected a node id in '" + text.strip() + "'");
             }
             declare(id);
+            if (text.startsWith(":::", pos)) {
+                pos += 3;
+                String name = id();
+                if (name.isEmpty()) {
+                    throw error("expected a class name after ':::'");
+                }
+                addClass(id, name);
+            }
             if (!open.isEmpty()) {
                 open.peek().members.add(id);
             }
@@ -441,7 +560,9 @@ final class StatementParser {
         if (shape == null) {
             node = new FlowNode(id);
         } else {
-            node = new FlowNode(id, shape.shape(), shape.label());
+            FlowNode old = nodes.get(id);
+            node = new FlowNode(id, shape.shape(), shape.label(),
+                    old == null ? List.of() : old.classes(), old == null ? List.of() : old.styles());
             pos = shape.end();
         }
         if (!nodes.containsKey(id)) {
