@@ -14,6 +14,7 @@ import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.Stroke;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -245,5 +246,31 @@ class StatementParserTest {
         assertThrows(ParseException.class, () -> FlowchartParser.parse(deep));
         String many = "flowchart TB\n" + "subgraph s\nend\n".repeat(FlowchartParser.MAX_SUBGRAPHS + 1);
         assertThrows(ParseException.class, () -> FlowchartParser.parse(many));
+    }
+
+    @Test
+    void parsesUserDefinedEdgeId() {
+        FlowEdge e = FlowchartParser.parse("graph TD\nA e1@--> B").edges().get(0);
+        assertEquals("e1", e.id());
+        assertEquals("B", e.to());
+        assertEquals("e2", FlowchartParser.parse("graph TD\nA e2@-- text --> B").edges().get(0).id());
+        assertEquals("text", FlowchartParser.parse("graph TD\nA e2@-- text --> B").edges().get(0).label());
+        assertEquals("e3", FlowchartParser.parse("graph TD\nA e3@-->|yes| B").edges().get(0).id());
+    }
+
+    @Test
+    void duplicateUserEdgeIdFallsBackToGeneratedId() {
+        List<FlowEdge> edges = FlowchartParser.parse("graph TD\nA e1@--> B\nB e1@--> C").edges();
+        assertEquals("e1", edges.get(0).id());
+        assertEquals("L_B_C_0", edges.get(1).id());
+    }
+
+    @Test
+    void parsesEdgeMetadata() {
+        FlowEdge e = FlowchartParser.parse("graph TD\nA e1@--> B\ne1@{ animate: true, curve: \"linear\" }")
+                .edges().get(0);
+        assertEquals("true", e.metadata().get("animate"));
+        assertEquals("linear", e.metadata().get("curve"));
+        assertEquals(Map.of(), edge("-->").metadata());
     }
 }
