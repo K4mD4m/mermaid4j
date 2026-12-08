@@ -6,11 +6,15 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import io.github.k4md4m.mermaid4j.internal.model.ArrowHead;
+import io.github.k4md4m.mermaid4j.internal.model.Direction;
 import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
+import io.github.k4md4m.mermaid4j.internal.model.FlowSubgraph;
+import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.Stroke;
-import java.util.List;
 import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -121,5 +125,125 @@ class StatementParserTest {
         String source = "graph TD\nA -. " + ".".repeat(40_000) + " B";
         assertTimeoutPreemptively(Duration.ofSeconds(2),
                 () -> assertThrows(ParseException.class, () -> FlowchartParser.parse(source)));
+    }
+
+    private static FlowSubgraph sub(Flowchart chart, String id) {
+        return chart.subgraphs().stream().filter(g -> g.id().equals(id)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void parsesSubgraphWithTitle() {
+        Flowchart chart = FlowchartParser.parse("""
+                flowchart TB
+                  subgraph ide1 [one]
+                    a1-->a2
+                  end
+                  subgraph "Two words"
+                    b1
+                  end
+                  subgraph plain
+                    c1
+                  end
+                """);
+        assertEquals(new FlowSubgraph("ide1", "one", List.of("a1", "a2"), Optional.empty()),
+                chart.subgraphs().get(0));
+        assertEquals(new FlowSubgraph("subGraph1", "Two words", List.of("b1"), Optional.empty()),
+                chart.subgraphs().get(1));
+        assertEquals("plain", chart.subgraphs().get(2).title());
+    }
+
+    @Test
+    void parsesNestedSubgraphsWithDirection() {
+        Flowchart chart = FlowchartParser.parse("""
+                flowchart LR
+                  subgraph TOP
+                    direction TB
+                    subgraph B1
+                      direction RL
+                      i1 --> f1
+                    end
+                    x
+                  end
+                """);
+        assertEquals(List.of("B1", "TOP"), chart.subgraphs().stream().map(FlowSubgraph::id).toList());
+        assertEquals(Optional.of(Direction.RL), sub(chart, "B1").direction());
+        assertEquals(Optional.of(Direction.TB), sub(chart, "TOP").direction());
+        assertEquals(List.of("B1", "x"), sub(chart, "TOP").members());
+    }
+
+    @Test
+    void subgraphIdAsEdgeEndpointIsNotANode() {
+        Flowchart chart = FlowchartParser.parse("""
+                flowchart TB
+                  A --> one --> B
+                  subgraph one
+                    a1
+                  end
+                """);
+        assertEquals(List.of("A", "B", "a1"), chart.nodes().stream().map(FlowNode::id).toList());
+        assertEquals(List.of("L_A_one_0", "L_one_B_0"), chart.edges().stream().map(FlowEdge::id).toList());
+    }
+
+    @Test
+    void keepsNodeInFirstSubgraph() {
+        Flowchart chart = FlowchartParser.parse("""
+                flowchart TB
+                  subgraph one
+                    a --> b
+                  end
+                  subgraph two
+                    b --> c
+                  end
+                """);
+        assertEquals(List.of("a", "b"), sub(chart, "one").members());
+        assertEquals(List.of("c"), sub(chart, "two").members());
+    }
+
+    @Test
+    void rejectsUnmatchedEndAndUnterminatedSubgraph() {
+        assertThrows(ParseException.class, () -> FlowchartParser.parse("flowchart TB\n  A\n  end"));
+        assertThrows(ParseException.class, () -> FlowchartParser.parse("flowchart TB\n  subgraph s\n  A"));
+    }
+
+    @Test
+    void anonymousSubgraphIdCountsEveryClosedSubgraph() {
+        Flowchart chart = FlowchartParser.parse("""
+                flowchart TB
+                  subgraph "a b"
+                    x
+                  end
+                  subgraph named
+                    y
+                  end
+                  subgraph "c d"
+                    z
+                  end
+                """);
+        assertEquals(List.of("subGraph0", "named", "subGraph2"),
+                chart.subgraphs().stream().map(FlowSubgraph::id).toList());
+    }
+
+    @Test
+    void nodeInParentAndChildBelongsToChild() {
+        Flowchart chart = FlowchartParser.parse("""
+                flowchart TB
+                  subgraph outer
+                    n
+                    subgraph inner
+                      n
+                      m
+                    end
+                  end
+                """);
+        assertEquals(List.of("n", "m"), sub(chart, "inner").members());
+        assertEquals(List.of("inner"), sub(chart, "outer").members());
+    }
+
+    @Test
+    void rejectsTooDeepNestingAndTooManySubgraphs() {
+        String deep = "flowchart TB\n" + "subgraph s\n".repeat(FlowchartParser.MAX_SUBGRAPH_DEPTH + 1);
+        assertThrows(ParseException.class, () -> FlowchartParser.parse(deep));
+        String many = "flowchart TB\n" + "subgraph s\nend\n".repeat(FlowchartParser.MAX_SUBGRAPHS + 1);
+        assertThrows(ParseException.class, () -> FlowchartParser.parse(many));
     }
 }

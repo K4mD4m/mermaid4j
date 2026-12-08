@@ -1,13 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.k4md4m.mermaid4j.internal.parse;
 
+import io.github.k4md4m.mermaid4j.internal.model.Direction;
 import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
+import io.github.k4md4m.mermaid4j.internal.model.FlowSubgraph;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 /**
  * Reads flowchart statements (node groups joined by edge operators) and collects nodes and edges.
@@ -17,21 +25,69 @@ final class StatementParser {
 
     private final int maxNodes;
     private final int maxEdges;
+    private final int maxSubgraphs;
+    private final int maxDepth;
+    private int closedCount;
+    private int openedCount;
     private final Map<String, FlowNode> nodes = new LinkedHashMap<>();
     private final List<FlowEdge> edges = new ArrayList<>();
     private final Map<String, Integer> pairCounts = new HashMap<>();
+
+    private final List<FlowSubgraph> subgraphs = new ArrayList<>();
+    private final Set<String> placed = new HashSet<>();
+    private final Deque<Frame> open = new ArrayDeque<>();
+
+    /** An open subgraph: header data plus the member ids and direction seen so far. */
+    private static final class Frame {
+        final String id;
+        final String title;
+        final int line;
+        final Set<String> members = new LinkedHashSet<>();
+        Optional<Direction> direction = Optional.empty();
+
+        Frame(String id, String title, int line) {
+            this.id = id;
+            this.title = title;
+            this.line = line;
+        }
+    }
 
     private String text = "";
     private int pos;
     private int lineNo;
 
-    StatementParser(int maxNodes, int maxEdges) {
+    StatementParser(int maxNodes, int maxEdges, int maxSubgraphs, int maxDepth) {
         this.maxNodes = maxNodes;
         this.maxEdges = maxEdges;
+        this.maxSubgraphs = maxSubgraphs;
+        this.maxDepth = maxDepth;
     }
 
+    /** Returns the nodes; ids of subgraphs are clusters, not nodes, and are left out. */
     List<FlowNode> nodes() {
-        return new ArrayList<>(nodes.values());
+        List<FlowNode> result = new ArrayList<>();
+        Set<String> clusterIds = new HashSet<>();
+        for (FlowSubgraph sg : subgraphs) {
+            clusterIds.add(sg.id());
+        }
+        for (FlowNode node : nodes.values()) {
+            if (!clusterIds.contains(node.id())) {
+                result.add(node);
+            }
+        }
+        return result;
+    }
+
+    List<FlowSubgraph> subgraphs() {
+        return subgraphs;
+    }
+
+    /** Checks that every subgraph was closed. */
+    void finish() {
+        if (!open.isEmpty()) {
+            throw new ParseException("Line " + open.peek().line + ": subgraph '" + open.peek().title
+                    + "' has no matching 'end'");
+        }
     }
 
     List<FlowEdge> edges() {
@@ -73,6 +129,23 @@ final class StatementParser {
     }
 
     private void statement() {
+        String stripped = text.strip();
+        if (stripped.equals("end")) {
+            closeSubgraph();
+            return;
+        }
+        if (stripped.equals("subgraph")) {
+            openSubgraph("");
+            return;
+        }
+        if (startsWithKeyword(stripped, "subgraph")) {
+            openSubgraph(stripped.substring("subgraph".length()).strip());
+            return;
+        }
+        if (startsWithKeyword(stripped, "direction") && !open.isEmpty()) {
+            setDirection(stripped.substring("direction".length()).strip());
+            return;
+        }
         List<String> left = group();
         skipSpaces();
         while (pos < text.length()) {
@@ -104,6 +177,92 @@ final class StatementParser {
             }
             left = right;
             skipSpaces();
+        }
+    }
+
+    private static boolean startsWithKeyword(String s, String keyword) {
+        return s.startsWith(keyword) && s.length() > keyword.length()
+                && Character.isWhitespace(s.charAt(keyword.length()));
+    }
+
+    /** Opens a subgraph from {@code id}, {@code id [title]} or a bare/quoted title. */
+    private void openSubgraph(String header) {
+        if (++openedCount > maxSubgraphs) {
+            throw new ParseException("More than " + maxSubgraphs + " subgraphs");
+        }
+        if (open.size() >= maxDepth) {
+            throw error("subgraphs nested deeper than " + maxDepth);
+        }
+        String id;
+        String title;
+        int bracket = header.indexOf('[');
+        if (bracket > 0 && header.endsWith("]")) {
+            id = header.substring(0, bracket).strip();
+            title = unquote(header.substring(bracket + 1, header.length() - 1).strip());
+        } else {
+            title = unquote(header);
+            id = title;
+        }
+        if (header.isEmpty() || id.isEmpty() || (id.equals(title) && hasWhitespace(id))) {
+            // Mermaid's counter advances at every subgraph end, explicit ids included.
+            id = null;
+        }
+        Frame frame = new Frame(id, title, lineNo);
+        open.push(frame);
+    }
+
+    private static boolean hasWhitespace(String s) {
+        for (int k = 0; k < s.length(); k++) {
+            if (Character.isWhitespace(s.charAt(k))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void setDirection(String word) {
+        Direction d = switch (word) {
+            case "TB", "TD" -> Direction.TB;
+            case "BT" -> Direction.BT;
+            case "LR" -> Direction.LR;
+            case "RL" -> Direction.RL;
+            default -> throw error("unknown direction '" + word + "'");
+        };
+        open.peek().direction = Optional.of(d);
+    }
+
+    /** Closes the innermost subgraph; a node already placed in an earlier subgraph is skipped. */
+    private void closeSubgraph() {
+        if (open.isEmpty()) {
+            throw error("'end' without a matching 'subgraph'");
+        }
+        Frame frame = open.pop();
+        String id = frame.id != null ? frame.id : "subGraph" + closedCount;
+        closedCount++;
+        List<String> members = new ArrayList<>();
+        for (String member : frame.members) {
+            // A subgraph never contains itself; a node of an earlier subgraph stays there.
+            if (!member.equals(id) && placed.add(member)) {
+                members.add(member);
+            }
+        }
+        FlowSubgraph existing = null;
+        int at = -1;
+        for (int k = 0; k < subgraphs.size(); k++) {
+            if (subgraphs.get(k).id().equals(id)) {
+                existing = subgraphs.get(k);
+                at = k;
+            }
+        }
+        if (existing == null) {
+            subgraphs.add(new FlowSubgraph(id, frame.title, members, frame.direction));
+        } else {
+            // A repeated id merges its members into the first declaration.
+            members.addAll(0, existing.members());
+            subgraphs.set(at, new FlowSubgraph(id, existing.title(), members, existing.direction()));
+        }
+        if (!open.isEmpty()) {
+            open.peek().members.add(id);
         }
     }
 
@@ -167,6 +326,9 @@ final class StatementParser {
                 throw error("expected a node id in '" + text.strip() + "'");
             }
             declare(id);
+            if (!open.isEmpty()) {
+                open.peek().members.add(id);
+            }
             group.add(id);
             skipSpaces();
             if (pos < text.length() && text.charAt(pos) == '&') {
