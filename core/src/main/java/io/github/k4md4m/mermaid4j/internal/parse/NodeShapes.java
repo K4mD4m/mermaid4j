@@ -1,18 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.k4md4m.mermaid4j.internal.parse;
 
+import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 /** Recognises the shape delimiters and label text that follow a node id. */
 final class NodeShapes {
 
-    /** A parsed shape: its kind, label and the index just after the closing delimiter. */
-    record Match(NodeShape shape, String label, int end) {
+    /**
+     * A parsed shape: its kind, label and the index just after the closing delimiter. Metadata
+     * matches may lack a shape or label (null) and carry extra keys.
+     */
+    record Match(NodeShape shape, String label, int end, Map<String, String> metadata) {
+        Match(NodeShape shape, String label, int end) {
+            this(shape, label, end, Map.of());
+        }
     }
+
+    private static final List<String> KEPT_KEYS = List.of("icon", "img", "form", "pos", "w", "h", "constraint");
 
     private record Syntax(String open, String close, NodeShape shape) {
     }
@@ -88,7 +98,12 @@ final class NodeShapes {
             "TAGGED_RECT tag-rect tagged-rectangle tag-proc tagged-process",
             "FLAG flag paper-tape",
             "ASYMMETRIC odd",
-            "LINED_DOCUMENT lin-doc lined-document"
+            "LINED_DOCUMENT lin-doc lined-document",
+            "ICON icon",
+            "ICON_SQUARE icon-square",
+            "ICON_CIRCLE icon-circle",
+            "ICON_ROUNDED icon-rounded",
+            "IMAGE_SQUARE image"
     };
 
     private static final Map<String, NodeShape> BY_NAME = byName();
@@ -124,7 +139,7 @@ final class NodeShapes {
         return shape;
     }
 
-    /** Parses {@code @{ shape: x, label: "y" }}; returns null unless both keys are present. */
+    /** Parses {@code @{ shape: x, label: "y" }}; any subset of keys is accepted. */
     private static Match metadata(String text, int pos) {
         int from = pos + 2;
         boolean quoted = false;
@@ -142,6 +157,7 @@ final class NodeShapes {
     private static Match fields(String body, int end) {
         String shape = null;
         String label = null;
+        Map<String, String> kept = new HashMap<>();
         int start = 0;
         boolean quoted = false;
         for (int k = 0; k <= body.length(); k++) {
@@ -160,10 +176,53 @@ final class NodeShapes {
                     shape = value;
                 } else if (key.equals("label")) {
                     label = value;
+                } else if (KEPT_KEYS.contains(key) && !value.isEmpty()) {
+                    kept.put(key, value);
                 }
             }
         }
-        return shape == null || label == null ? null : new Match(lookup(shape), label, end);
+        return new Match(shape == null || shape.isEmpty() ? null : lookup(shape),
+                label == null || label.isBlank() ? null : label, end, kept);
+    }
+
+    /**
+     * Builds the node for a matched declaration. Metadata matches keep the current shape and label
+     * of an already declared node for keys they omit, and {@code icon}/{@code img} choose the shape
+     * the way Mermaid's {@code getTypeFromVertex} does.
+     */
+    static FlowNode apply(FlowNode old, String id, Match m) {
+        Map<String, String> meta = new HashMap<>();
+        if (old != null) {
+            meta.putAll(old.metadata());
+        }
+        meta.putAll(m.metadata());
+        NodeShape shape = m.shape() != null ? m.shape() : old != null ? old.shape() : NodeShape.RECT;
+        String label = m.label() != null ? m.label() : old != null ? old.label() : id;
+        if (meta.containsKey("icon") || meta.containsKey("img")) {
+            shape = assetShape(meta, shape);
+            if (m.label() == null && !m.metadata().isEmpty() && label.equals(id)) {
+                label = "";
+            }
+        }
+        return new FlowNode(id, shape, label, old == null ? List.of() : old.classes(),
+                old == null ? List.of() : old.styles(),
+                old == null ? Optional.empty() : old.link(),
+                old == null ? Optional.empty() : old.tooltip(), meta);
+    }
+
+    private static NodeShape assetShape(Map<String, String> meta, NodeShape fallback) {
+        if (meta.containsKey("img")) {
+            return NodeShape.IMAGE_SQUARE;
+        }
+        if (!meta.containsKey("icon")) {
+            return fallback;
+        }
+        return switch (meta.getOrDefault("form", "")) {
+            case "circle" -> NodeShape.ICON_CIRCLE;
+            case "square" -> NodeShape.ICON_SQUARE;
+            case "rounded" -> NodeShape.ICON_ROUNDED;
+            default -> NodeShape.ICON;
+        };
     }
 
     private static String unquote(String value) {

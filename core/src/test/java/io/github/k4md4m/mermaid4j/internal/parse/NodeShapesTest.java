@@ -35,12 +35,13 @@ class NodeShapesTest {
                     "lin-rect", "sm-circ", "fr-circ", "fork", "hourglass", "brace", "brace-r", "braces",
                     "bolt", "doc", "delay", "h-cyl", "lin-cyl", "curv-trap", "div-rect", "tri", "win-pane",
                     "f-circ", "notch-pent", "flip-tri", "sl-rect", "docs", "st-rect", "bow-rect",
-                    "cross-circ", "tag-doc", "tag-rect", "flag", "lin-doc")) {
+                    "cross-circ", "tag-doc", "tag-rect", "flag", "lin-doc", "icon", "icon-square",
+                    "icon-circle", "icon-rounded", "image")) {
                 found |= NodeShapes.lookup(name) == shape;
             }
             assertEquals(true, found, shape.name());
         }
-        assertEquals(53, NodeShape.values().length);
+        assertEquals(58, NodeShape.values().length);
     }
 
     @Test
@@ -50,6 +51,44 @@ class NodeShapesTest {
         assertThrows(ParseException.class, () -> NodeShapes.lookup("nope"));
         assertThrows(ParseException.class,
                 () -> FlowchartParser.parse("flowchart LR\n  A@{ shape: Tri, label: \"x\" }"));
-        assertNull(NodeShapes.match("@{ shape: tri }", 0));
+        assertNull(NodeShapes.match("@{ shape: tri", 0));
+    }
+
+    private static FlowNode only(String body) {
+        return FlowchartParser.parse("flowchart TD\n  " + body).nodes().get(0);
+    }
+
+    @Test
+    void parsesIconMetadataWithoutShape() {
+        FlowNode node = only("A@{ icon: \"fa:user\", form: \"square\", label: \"User\", pos: \"t\", h: 60 }");
+        assertEquals(NodeShape.ICON_SQUARE, node.shape());
+        assertEquals("User", node.label());
+        assertEquals(java.util.Map.of("icon", "fa:user", "form", "square", "pos", "t", "h", "60"),
+                node.metadata());
+        assertEquals("", only("A@{ icon: \"fa:user\" }").label());
+        assertEquals(NodeShape.ICON, only("A@{ icon: \"fa:user\" }").shape());
+        assertEquals(NodeShape.ICON_CIRCLE, only("A@{ icon: x, form: circle }").shape());
+    }
+
+    @Test
+    void parsesImageMetadataWithoutShape() {
+        FlowNode node = only("A@{ img: \"https://x.y/a.svg\", label: \"Pic\", constraint: \"on\" }");
+        assertEquals(NodeShape.IMAGE_SQUARE, node.shape());
+        assertEquals("Pic", node.label());
+        assertEquals("on", node.metadata().get("constraint"));
+        assertEquals("", only("A@{ img: \"u\" }").label());
+    }
+
+    @Test
+    void keepsShapeWhenMetadataHasOnlyLabel() {
+        FlowNode node = FlowchartParser.parse("flowchart TD\n  A{x}\n  A@{ label: \"Q\" }").nodes().get(0);
+        assertEquals(new FlowNode("A", NodeShape.DIAMOND, "Q"), node);
+    }
+
+    @Test
+    void keepsLabelWhenMetadataHasOnlyShape() {
+        FlowNode node = FlowchartParser.parse("flowchart TD\n  A[Hello]\n  A@{ shape: tri }").nodes().get(0);
+        assertEquals(new FlowNode("A", NodeShape.TRIANGLE, "Hello"), node);
+        assertEquals(new FlowNode("B", NodeShape.TRIANGLE, "B"), only("B@{ shape: tri }"));
     }
 }
