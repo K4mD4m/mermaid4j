@@ -164,6 +164,10 @@ final class StatementParser {
             styleStatement(stripped.substring("style".length()).strip());
             return;
         }
+        if (startsWithKeyword(stripped, "click")) {
+            clickStatement(stripped.substring("click".length()).strip());
+            return;
+        }
         if (edgeMetadata(stripped)) {
             return;
         }
@@ -317,7 +321,28 @@ final class StatementParser {
         }
         List<String> styles = new ArrayList<>(node.styles());
         styles.addAll(styleList(parts[1], false));
-        nodes.put(node.id(), new FlowNode(node.id(), node.shape(), node.label(), node.classes(), styles));
+        nodes.put(node.id(), new FlowNode(node.id(), node.shape(), node.label(), node.classes(), styles, node.link(),
+                node.tooltip()));
+    }
+
+    /** Handles {@code click A href "url" "tip" _blank} and callback forms; unknown nodes are ignored. */
+    private void clickStatement(String rest) {
+        String[] parts = splitWord(rest);
+        ClickStatement click;
+        try {
+            click = ClickStatement.parse(parts[1]);
+        } catch (IllegalArgumentException e) {
+            throw error(e.getMessage());
+        }
+        if (parts[0].isEmpty()) {
+            throw error("expected 'click <ids> ...'");
+        }
+        for (String id : parts[0].split(",")) {
+            FlowNode node = nodes.get(id);
+            if (node != null) {
+                nodes.put(id, node.withClick(Optional.of(click.link()), click.tooltip()));
+            }
+        }
     }
 
     private void addClass(String id, String name) {
@@ -325,7 +350,8 @@ final class StatementParser {
         if (node != null) {
             List<String> classes = new ArrayList<>(node.classes());
             classes.add(name);
-            nodes.put(id, new FlowNode(id, node.shape(), node.label(), classes, node.styles()));
+            nodes.put(id, new FlowNode(id, node.shape(), node.label(), classes, node.styles(), node.link(),
+                    node.tooltip()));
         }
     }
 
@@ -562,7 +588,9 @@ final class StatementParser {
         } else {
             FlowNode old = nodes.get(id);
             node = new FlowNode(id, shape.shape(), shape.label(),
-                    old == null ? List.of() : old.classes(), old == null ? List.of() : old.styles());
+                    old == null ? List.of() : old.classes(), old == null ? List.of() : old.styles(),
+                    old == null ? Optional.empty() : old.link(),
+                    old == null ? Optional.empty() : old.tooltip());
             pos = shape.end();
         }
         if (!nodes.containsKey(id)) {
