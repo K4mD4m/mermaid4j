@@ -3,6 +3,7 @@ package io.github.k4md4m.mermaid4j.internal.model;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * A flowchart node.
@@ -12,9 +13,11 @@ import java.util.Objects;
  * @param label the label text; equals the id for a node declared without text
  * @param classes the class names applied with {@code :::} or {@code class}, in order
  * @param styles the inline style declarations from {@code style} statements, in order
+ * @param link the link or callback from a {@code click} statement, if any
+ * @param tooltip the tooltip from a {@code click} statement, if any
  */
 public record FlowNode(String id, NodeShape shape, String label, List<String> classes,
-        List<String> styles) {
+        List<String> styles, Optional<NodeLink> link, Optional<String> tooltip) {
 
     /** Validates the node. */
     public FlowNode {
@@ -23,9 +26,36 @@ public record FlowNode(String id, NodeShape shape, String label, List<String> cl
         Objects.requireNonNull(label, "label");
         classes = List.copyOf(classes);
         styles = List.copyOf(styles);
+        Objects.requireNonNull(link, "link");
+        Objects.requireNonNull(tooltip, "tooltip");
         if (id.isEmpty()) {
             throw new IllegalArgumentException("id must not be empty");
         }
+    }
+
+    /**
+     * Creates a node without a link or tooltip.
+     *
+     * @param id the node identifier
+     * @param shape the node shape
+     * @param label the label text
+     * @param classes the class names
+     * @param styles the inline styles
+     */
+    public FlowNode(String id, NodeShape shape, String label, List<String> classes,
+            List<String> styles) {
+        this(id, shape, label, classes, styles, Optional.empty(), Optional.empty());
+    }
+
+    /**
+     * Returns a copy with the given link and tooltip.
+     *
+     * @param newLink the link or callback, if any
+     * @param newTooltip the tooltip, if any
+     * @return the updated node
+     */
+    public FlowNode withClick(Optional<NodeLink> newLink, Optional<String> newTooltip) {
+        return new FlowNode(id, shape, label, classes, styles, newLink, newTooltip);
     }
 
     /**
