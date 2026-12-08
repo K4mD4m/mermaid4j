@@ -146,11 +146,15 @@ final class StatementParser {
             setDirection(stripped.substring("direction".length()).strip());
             return;
         }
+        if (edgeMetadata(stripped)) {
+            return;
+        }
         List<String> left = group();
         skipSpaces();
         while (pos < text.length()) {
             EdgeLink link;
             String label;
+            String linkId = linkId();
             int end = EdgeLink.matchLink(text, pos, null);
             if (end >= 0) {
                 link = EdgeLink.fromToken(text.substring(pos, end).strip());
@@ -172,12 +176,77 @@ final class StatementParser {
             List<String> right = group();
             for (String from : left) {
                 for (String to : right) {
-                    addEdge(from, to, link, label);
+                    addEdge(from, to, link, label, linkId);
                 }
             }
             left = right;
             skipSpaces();
         }
+    }
+
+    /**
+     * Reads a user-defined edge id such as {@code e1@} before an operator. As in Mermaid's lexer,
+     * the id is a run without whitespace, quotes or brackets, and {@code @} must not be followed
+     * by {@code {} or a quote.
+     */
+    private String linkId() {
+        int q = pos;
+        while (q < text.length() && "\"[](){}|".indexOf(text.charAt(q)) < 0
+                && !Character.isWhitespace(text.charAt(q)) && text.charAt(q) != '@') {
+            q++;
+        }
+        if (q == pos || q + 1 >= text.length() || text.charAt(q) != '@'
+                || text.charAt(q + 1) == '{' || text.charAt(q + 1) == '"') {
+            return "";
+        }
+        String id = text.substring(pos, q);
+        pos = q + 1;
+        return id;
+    }
+
+    /** Handles {@code e1@{ animate: true }} for a known edge id; returns whether it did. */
+    private boolean edgeMetadata(String stripped) {
+        int at = stripped.indexOf("@{");
+        if (at <= 0 || !stripped.endsWith("}")) {
+            return false;
+        }
+        String id = stripped.substring(0, at).strip();
+        for (int k = 0; k < edges.size(); k++) {
+            FlowEdge edge = edges.get(k);
+            if (edge.id().equals(id)) {
+                Map<String, String> data = new LinkedHashMap<>(edge.metadata());
+                data.putAll(metadataPairs(stripped.substring(at + 2, stripped.length() - 1)));
+                edges.set(k, new FlowEdge(edge.id(), edge.from(), edge.to(), edge.stroke(),
+                        edge.startHead(), edge.endHead(), edge.length(), edge.label(), data));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Splits {@code key: value, key: value} outside double quotes. */
+    private static Map<String, String> metadataPairs(String body) {
+        Map<String, String> result = new LinkedHashMap<>();
+        StringBuilder cur = new StringBuilder();
+        boolean quoted = false;
+        for (int k = 0; k <= body.length(); k++) {
+            char c = k < body.length() ? body.charAt(k) : ',';
+            if (c == '"') {
+                quoted = !quoted;
+            }
+            if (c == ',' && !quoted) {
+                String pair = cur.toString();
+                int colon = pair.indexOf(':');
+                if (colon > 0) {
+                    result.put(pair.substring(0, colon).strip(),
+                            unquote(pair.substring(colon + 1).strip()));
+                }
+                cur.setLength(0);
+            } else {
+                cur.append(c);
+            }
+        }
+        return result;
     }
 
     private static boolean startsWithKeyword(String s, String keyword) {
@@ -385,13 +454,16 @@ final class StatementParser {
         }
     }
 
-    private void addEdge(String from, String to, EdgeLink link, String label) {
+    private void addEdge(String from, String to, EdgeLink link, String label, String linkId) {
         if (edges.size() >= maxEdges) {
             throw new ParseException("More than " + maxEdges + " edges");
         }
         int existing = pairCounts.merge(from + '\0' + to, 1, Integer::sum) - 1;
         int counter = existing == 0 ? 0 : existing + 1;
         String id = "L_" + from + "_" + to + "_" + counter;
+        if (!linkId.isEmpty() && edges.stream().noneMatch(e -> e.id().equals(linkId))) {
+            id = linkId;
+        }
         edges.add(new FlowEdge(id, from, to, link.stroke(), link.startHead(), link.endHead(),
                 link.length(), label));
     }
