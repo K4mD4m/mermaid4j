@@ -322,7 +322,7 @@ final class StatementParser {
         List<String> styles = new ArrayList<>(node.styles());
         styles.addAll(styleList(parts[1], false));
         nodes.put(node.id(), new FlowNode(node.id(), node.shape(), node.label(), node.classes(), styles, node.link(),
-                node.tooltip()));
+                node.tooltip(), node.metadata()));
     }
 
     /** Handles {@code click A href "url" "tip" _blank} and callback forms; unknown nodes are ignored. */
@@ -351,7 +351,7 @@ final class StatementParser {
             List<String> classes = new ArrayList<>(node.classes());
             classes.add(name);
             nodes.put(id, new FlowNode(id, node.shape(), node.label(), classes, node.styles(), node.link(),
-                    node.tooltip()));
+                    node.tooltip(), node.metadata()));
         }
     }
 
@@ -586,11 +586,7 @@ final class StatementParser {
         if (shape == null) {
             node = new FlowNode(id);
         } else {
-            FlowNode old = nodes.get(id);
-            node = new FlowNode(id, shape.shape(), shape.label(),
-                    old == null ? List.of() : old.classes(), old == null ? List.of() : old.styles(),
-                    old == null ? Optional.empty() : old.link(),
-                    old == null ? Optional.empty() : old.tooltip());
+            node = NodeShapes.apply(nodes.get(id), id, shape);
             pos = shape.end();
         }
         if (!nodes.containsKey(id)) {

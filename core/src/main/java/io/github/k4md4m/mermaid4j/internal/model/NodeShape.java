@@ -111,5 +111,15 @@ public enum NodeShape {
     /** {@code shape: flag} metadata shape. */
     FLAG,
     /** {@code shape: lin-doc} metadata shape. */
-    LINED_DOCUMENT
+    LINED_DOCUMENT,
+    /** {@code shape: icon}, or {@code icon} metadata without a form. */
+    ICON,
+    /** {@code shape: icon-square}, or {@code icon} metadata with form {@code square}. */
+    ICON_SQUARE,
+    /** {@code shape: icon-circle}, or {@code icon} metadata with form {@code circle}. */
+    ICON_CIRCLE,
+    /** {@code shape: icon-rounded}, or {@code icon} metadata with form {@code rounded}. */
+    ICON_ROUNDED,
+    /** {@code shape: image}, or {@code img} metadata. */
+    IMAGE_SQUARE
 }

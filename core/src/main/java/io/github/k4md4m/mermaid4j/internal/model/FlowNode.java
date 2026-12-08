@@ -2,6 +2,7 @@
 package io.github.k4md4m.mermaid4j.internal.model;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -15,9 +16,12 @@ import java.util.Optional;
  * @param styles the inline style declarations from {@code style} statements, in order
  * @param link the link or callback from a {@code click} statement, if any
  * @param tooltip the tooltip from a {@code click} statement, if any
+ * @param metadata the {@code icon}, {@code img}, {@code form}, {@code pos}, {@code w}, {@code h} and
+ *     {@code constraint} values from {@code @{ ... }} metadata
  */
 public record FlowNode(String id, NodeShape shape, String label, List<String> classes,
-        List<String> styles, Optional<NodeLink> link, Optional<String> tooltip) {
+        List<String> styles, Optional<NodeLink> link, Optional<String> tooltip,
+        Map<String, String> metadata) {
 
     /** Validates the node. */
     public FlowNode {
@@ -28,9 +32,26 @@ public record FlowNode(String id, NodeShape shape, String label, List<String> cl
         styles = List.copyOf(styles);
         Objects.requireNonNull(link, "link");
         Objects.requireNonNull(tooltip, "tooltip");
+        metadata = Map.copyOf(metadata);
         if (id.isEmpty()) {
             throw new IllegalArgumentException("id must not be empty");
         }
+    }
+
+    /**
+     * Creates a node without metadata.
+     *
+     * @param id the node identifier
+     * @param shape the node shape
+     * @param label the label text
+     * @param classes the class names
+     * @param styles the inline styles
+     * @param link the link or callback, if any
+     * @param tooltip the tooltip, if any
+     */
+    public FlowNode(String id, NodeShape shape, String label, List<String> classes,
+            List<String> styles, Optional<NodeLink> link, Optional<String> tooltip) {
+        this(id, shape, label, classes, styles, link, tooltip, Map.of());
     }
 
     /**
@@ -55,7 +76,7 @@ public record FlowNode(String id, NodeShape shape, String label, List<String> cl
      * @return the updated node
      */
     public FlowNode withClick(Optional<NodeLink> newLink, Optional<String> newTooltip) {
-        return new FlowNode(id, shape, label, classes, styles, newLink, newTooltip);
+        return new FlowNode(id, shape, label, classes, styles, newLink, newTooltip, metadata);
     }
 
     /**
