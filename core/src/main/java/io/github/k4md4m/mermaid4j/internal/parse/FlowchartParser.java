@@ -73,7 +73,7 @@ public final class FlowchartParser {
         }
         statements.finish();
         return new Flowchart(direction, title, statements.nodes(), statements.edges(),
-                statements.subgraphs());
+                statements.subgraphs(), statements.classDefs());
     }
 
     private static boolean isBlank(String line) {
