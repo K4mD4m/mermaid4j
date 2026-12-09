@@ -68,12 +68,49 @@ public final class FlowchartParser {
         StatementParser statements = new StatementParser(MAX_NODES, MAX_EDGES, MAX_SUBGRAPHS,
                 MAX_SUBGRAPH_DEPTH);
         statements.read(rest, headerLine + 1);
-        for (i = headerLine + 1; i < lines.length; i++) {
-            statements.read(lines[i], i + 1);
-        }
+        readBody(statements, lines, headerLine);
         statements.finish();
         return new Flowchart(direction, title, statements.nodes(), statements.edges(),
                 statements.subgraphs(), statements.classDefs());
+    }
+
+    /**
+     * Feeds the body to the statement parser. A physical line that ends inside an open double-quoted
+     * string is joined with the following lines, so strings may span lines; quote state is carried
+     * along, which keeps the scan linear.
+     */
+    private static void readBody(StatementParser statements, String[] lines, int headerLine) {
+        for (int i = headerLine + 1; i < lines.length; i++) {
+            int start = i;
+            boolean quoted = endsQuoted(lines[i], false);
+            if (!quoted) {
+                statements.read(lines[i], start + 1);
+                continue;
+            }
+            StringBuilder joined = new StringBuilder(lines[i]);
+            while (quoted) {
+                if (++i == lines.length) {
+                    throw new ParseException("Line " + (start + 1) + ": unterminated string");
+                }
+                joined.append('\n').append(lines[i]);
+                quoted = endsQuoted(lines[i], true);
+            }
+            statements.read(joined.toString(), start + 1);
+        }
+    }
+
+    /** Returns the quote state after a line; {@code %%} outside a string starts a comment. */
+    private static boolean endsQuoted(String line, boolean quoted) {
+        boolean inString = quoted;
+        for (int k = 0; k < line.length(); k++) {
+            char c = line.charAt(k);
+            if (c == '"') {
+                inString = !inString;
+            } else if (!inString && c == '%' && line.startsWith("%%", k)) {
+                return false;
+            }
+        }
+        return inString;
     }
 
     private static boolean isBlank(String line) {

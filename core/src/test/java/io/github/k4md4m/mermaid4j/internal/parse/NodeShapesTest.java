@@ -6,8 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
+import io.github.k4md4m.mermaid4j.internal.model.LabelType;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class NodeShapesTest {
@@ -16,7 +19,8 @@ class NodeShapesTest {
     void parsesShapeMetadata() {
         List<FlowNode> nodes = FlowchartParser.parse(
                 "flowchart LR\n  A@{ shape: tri, label: \"Extract, now\" } --> B@{shape: odd,label: x}").nodes();
-        assertEquals(new FlowNode("A", NodeShape.TRIANGLE, "Extract, now"), nodes.get(0));
+        assertEquals(new FlowNode("A", NodeShape.TRIANGLE, "Extract, now", List.of(), List.of(),
+                Optional.empty(), Optional.empty(), Map.of(), LabelType.STRING), nodes.get(0));
         assertEquals(new FlowNode("B", NodeShape.ASYMMETRIC, "x"), nodes.get(1));
     }
 
@@ -82,7 +86,8 @@ class NodeShapesTest {
     @Test
     void keepsShapeWhenMetadataHasOnlyLabel() {
         FlowNode node = FlowchartParser.parse("flowchart TD\n  A{x}\n  A@{ label: \"Q\" }").nodes().get(0);
-        assertEquals(new FlowNode("A", NodeShape.DIAMOND, "Q"), node);
+        assertEquals(new FlowNode("A", NodeShape.DIAMOND, "Q", List.of(), List.of(), Optional.empty(),
+                Optional.empty(), Map.of(), LabelType.STRING), node);
     }
 
     @Test

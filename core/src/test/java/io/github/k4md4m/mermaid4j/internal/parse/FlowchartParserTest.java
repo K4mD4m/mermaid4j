@@ -8,8 +8,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.k4md4m.mermaid4j.internal.model.Direction;
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
+import io.github.k4md4m.mermaid4j.internal.model.LabelType;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -143,7 +145,8 @@ class FlowchartParserTest {
     void parsesQuotedShapeLabel(String decl, NodeShape shape) {
         String quoted = decl.replace("text", "\"a ; b (c) %% d\"");
         FlowNode node = FlowchartParser.parse("flowchart TD\n  " + quoted).nodes().get(0);
-        assertEquals(new FlowNode("A", shape, "a ; b (c) %% d"), node);
+        assertEquals(new FlowNode("A", shape, "a ; b (c) %% d", List.of(), List.of(), Optional.empty(),
+                Optional.empty(), Map.of(), LabelType.STRING), node);
     }
 
     @Test
@@ -177,7 +180,9 @@ class FlowchartParserTest {
 
     @Test
     void allowsEmptyQuotedLabel() {
-        assertEquals(new FlowNode("A", NodeShape.RECT, ""), FlowchartParser.parse("graph TD\n A[\"\"]").nodes().get(0));
+        assertEquals(new FlowNode("A", NodeShape.RECT, "", List.of(), List.of(), Optional.empty(),
+                Optional.empty(), Map.of(), LabelType.STRING),
+                FlowchartParser.parse("graph TD\n A[\"\"]").nodes().get(0));
     }
 
     @Test

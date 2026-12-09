@@ -16,9 +16,11 @@ import java.util.Objects;
  * @param length the rank length, at least 1 and at most 10
  * @param label the label text, empty if none
  * @param metadata the user-defined edge metadata ({@code e1@{ animate: true }}), empty if none
+ * @param labelType how the label was written
  */
 public record FlowEdge(String id, String from, String to, Stroke stroke, ArrowHead startHead,
-        ArrowHead endHead, int length, String label, Map<String, String> metadata) {
+        ArrowHead endHead, int length, String label, Map<String, String> metadata,
+        LabelType labelType) {
 
     /**
      * Creates an edge without metadata.
@@ -34,7 +36,7 @@ public record FlowEdge(String id, String from, String to, Stroke stroke, ArrowHe
      */
     public FlowEdge(String id, String from, String to, Stroke stroke, ArrowHead startHead,
             ArrowHead endHead, int length, String label) {
-        this(id, from, to, stroke, startHead, endHead, length, label, Map.of());
+        this(id, from, to, stroke, startHead, endHead, length, label, Map.of(), LabelType.TEXT);
     }
 
     /** Validates the edge. */
@@ -47,6 +49,7 @@ public record FlowEdge(String id, String from, String to, Stroke stroke, ArrowHe
         Objects.requireNonNull(endHead, "endHead");
         Objects.requireNonNull(label, "label");
         metadata = Map.copyOf(metadata);
+        Objects.requireNonNull(labelType, "labelType");
         if (length < 1 || length > 10) {
             throw new IllegalArgumentException("length must be between 1 and 10");
         }

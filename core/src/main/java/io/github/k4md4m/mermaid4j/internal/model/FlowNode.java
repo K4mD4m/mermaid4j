@@ -18,10 +18,11 @@ import java.util.Optional;
  * @param tooltip the tooltip from a {@code click} statement, if any
  * @param metadata the {@code icon}, {@code img}, {@code form}, {@code pos}, {@code w}, {@code h} and
  *     {@code constraint} values from {@code @{ ... }} metadata
+ * @param labelType how the label was written
  */
 public record FlowNode(String id, NodeShape shape, String label, List<String> classes,
         List<String> styles, Optional<NodeLink> link, Optional<String> tooltip,
-        Map<String, String> metadata) {
+        Map<String, String> metadata, LabelType labelType) {
 
     /** Validates the node. */
     public FlowNode {
@@ -33,9 +34,28 @@ public record FlowNode(String id, NodeShape shape, String label, List<String> cl
         Objects.requireNonNull(link, "link");
         Objects.requireNonNull(tooltip, "tooltip");
         metadata = Map.copyOf(metadata);
+        Objects.requireNonNull(labelType, "labelType");
         if (id.isEmpty()) {
             throw new IllegalArgumentException("id must not be empty");
         }
+    }
+
+    /**
+     * Creates a node with a label of type {@link LabelType#TEXT}.
+     *
+     * @param id the node identifier
+     * @param shape the node shape
+     * @param label the label text
+     * @param classes the class names
+     * @param styles the inline styles
+     * @param link the link or callback, if any
+     * @param tooltip the tooltip, if any
+     * @param metadata the metadata values
+     */
+    public FlowNode(String id, NodeShape shape, String label, List<String> classes,
+            List<String> styles, Optional<NodeLink> link, Optional<String> tooltip,
+            Map<String, String> metadata) {
+        this(id, shape, label, classes, styles, link, tooltip, metadata, LabelType.TEXT);
     }
 
     /**
@@ -76,7 +96,8 @@ public record FlowNode(String id, NodeShape shape, String label, List<String> cl
      * @return the updated node
      */
     public FlowNode withClick(Optional<NodeLink> newLink, Optional<String> newTooltip) {
-        return new FlowNode(id, shape, label, classes, styles, newLink, newTooltip, metadata);
+        return new FlowNode(id, shape, label, classes, styles, newLink, newTooltip, metadata,
+                labelType);
     }
 
     /**

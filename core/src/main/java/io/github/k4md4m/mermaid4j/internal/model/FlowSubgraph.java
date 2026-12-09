@@ -15,9 +15,10 @@ import java.util.Optional;
  *        a node that belongs to an earlier subgraph is not repeated here
  * @param direction the direction set inside the subgraph, if any
  * @param metadata the {@code id@{ key: value }} pairs routed to this subgraph, first declaration wins
+ * @param titleType how the title was written
  */
 public record FlowSubgraph(String id, String title, List<String> members, Optional<Direction> direction,
-        Map<String, String> metadata) {
+        Map<String, String> metadata, LabelType titleType) {
 
     /**
      * Creates a subgraph without metadata.
@@ -31,11 +32,26 @@ public record FlowSubgraph(String id, String title, List<String> members, Option
         this(id, title, members, direction, Map.of());
     }
 
+    /**
+     * Creates a subgraph with a title of type {@link LabelType#TEXT}.
+     *
+     * @param id the subgraph identifier
+     * @param title the title text
+     * @param members the direct member ids
+     * @param direction the direction set inside the subgraph, if any
+     * @param metadata the routed metadata pairs
+     */
+    public FlowSubgraph(String id, String title, List<String> members, Optional<Direction> direction,
+            Map<String, String> metadata) {
+        this(id, title, members, direction, metadata, LabelType.TEXT);
+    }
+
     /** Validates the subgraph and makes the member list immutable. */
     public FlowSubgraph {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(title, "title");
         Objects.requireNonNull(direction, "direction");
+        Objects.requireNonNull(titleType, "titleType");
         if (id.isEmpty()) {
             throw new IllegalArgumentException("id must not be empty");
         }
