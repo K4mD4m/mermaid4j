@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: Apache-2.0
+package io.github.k4md4m.mermaid4j.internal.text;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import org.junit.jupiter.api.Test;
+
+class TextMeasurerTest {
+
+    @Test
+    void measuresRecursiveLabelsWithoutKerning() {
+        assertEquals(112, TextMeasurer.width("This is the text!", 14));
+        assertEquals(107, TextMeasurer.width("This is the text", 14));
+        assertEquals(70, TextMeasurer.width("subgraph1", 14));
+        assertEquals(62, TextMeasurer.width("My Group", 14));
+        assertEquals(37, TextMeasurer.width("three", 14));
+        assertEquals(26, TextMeasurer.width("two", 14));
+        assertEquals(63, TextMeasurer.width("Link text", 14));
+        assertEquals(53, TextMeasurer.width("Storage", 14));
+        assertEquals(17, TextMeasurer.width("No", 14));
+    }
+
+    @Test
+    void usesFallbackAdvanceOutsideTable() {
+        assertEquals(Math.round(0.6 * 14), TextMeasurer.width("\u4e2d", 14));
+        assertEquals(Math.round(0.6 * 14), TextMeasurer.width("\uD83D\uDE00", 14));
+        assertEquals(0, TextMeasurer.width("", 14));
+    }
+}
