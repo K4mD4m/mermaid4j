@@ -2,6 +2,7 @@
 package io.github.k4md4m.mermaid4j.internal.model;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -13,8 +14,22 @@ import java.util.Optional;
  * @param members the ids of the direct members, nodes and nested subgraphs, in declaration order;
  *        a node that belongs to an earlier subgraph is not repeated here
  * @param direction the direction set inside the subgraph, if any
+ * @param metadata the {@code id@{ key: value }} pairs routed to this subgraph, first declaration wins
  */
-public record FlowSubgraph(String id, String title, List<String> members, Optional<Direction> direction) {
+public record FlowSubgraph(String id, String title, List<String> members, Optional<Direction> direction,
+        Map<String, String> metadata) {
+
+    /**
+     * Creates a subgraph without metadata.
+     *
+     * @param id the subgraph identifier
+     * @param title the title text
+     * @param members the direct member ids
+     * @param direction the direction set inside the subgraph, if any
+     */
+    public FlowSubgraph(String id, String title, List<String> members, Optional<Direction> direction) {
+        this(id, title, members, direction, Map.of());
+    }
 
     /** Validates the subgraph and makes the member list immutable. */
     public FlowSubgraph {
@@ -25,5 +40,15 @@ public record FlowSubgraph(String id, String title, List<String> members, Option
             throw new IllegalArgumentException("id must not be empty");
         }
         members = List.copyOf(members);
+        metadata = Map.copyOf(metadata);
+    }
+
+    /**
+     * Returns whether the metadata asks for the subgraph to be collapsed ({@code view: collapsed}).
+     *
+     * @return whether {@code view} is {@code collapsed}
+     */
+    public boolean collapsed() {
+        return "collapsed".equals(metadata.get("view"));
     }
 }

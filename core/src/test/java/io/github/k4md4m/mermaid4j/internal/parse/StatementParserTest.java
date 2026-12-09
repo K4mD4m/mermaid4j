@@ -133,6 +133,35 @@ class StatementParserTest {
     }
 
     @Test
+    void routesMetadataToDeclaredSubgraph() {
+        Flowchart chart = FlowchartParser.parse("""
+                flowchart TB
+                  subgraph one
+                    a1-->a2
+                  end
+                  one@{ view: collapsed }
+                  one@{ view: expanded, shape: rect }
+                """);
+        assertEquals(1, chart.subgraphs().size());
+        assertEquals(true, sub(chart, "one").collapsed());
+        assertEquals("rect", sub(chart, "one").metadata().get("shape"));
+        assertEquals(List.of("a1", "a2"), chart.nodes().stream().map(n -> n.id()).toList());
+    }
+
+    @Test
+    void metadataBeforeSubgraphDeclarationStaysOnNode() {
+        Flowchart chart = FlowchartParser.parse("""
+                flowchart TB
+                  one@{ shape: rect }
+                  subgraph one
+                    a1
+                  end
+                """);
+        assertEquals(false, sub(chart, "one").collapsed());
+        assertEquals(true, sub(chart, "one").metadata().isEmpty());
+    }
+
+    @Test
     void parsesSubgraphWithTitle() {
         Flowchart chart = FlowchartParser.parse("""
                 flowchart TB

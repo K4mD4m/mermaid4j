@@ -168,7 +168,7 @@ final class StatementParser {
             clickStatement(stripped.substring("click".length()).strip());
             return;
         }
-        if (edgeMetadata(stripped)) {
+        if (subgraphMetadata(stripped) || edgeMetadata(stripped)) {
             return;
         }
         List<String> left = group();
@@ -224,6 +224,29 @@ final class StatementParser {
         String id = text.substring(pos, q);
         pos = q + 1;
         return id;
+    }
+
+    /**
+     * Handles {@code id@{ view: collapsed }} for a closed subgraph: the pairs are merged into it,
+     * the first value of a key wins, and no node is created. Checked before edge ids, as in Mermaid.
+     */
+    private boolean subgraphMetadata(String stripped) {
+        int at = stripped.indexOf("@{");
+        if (at <= 0 || !stripped.endsWith("}")) {
+            return false;
+        }
+        String id = stripped.substring(0, at).strip();
+        for (int k = 0; k < subgraphs.size(); k++) {
+            FlowSubgraph sg = subgraphs.get(k);
+            if (sg.id().equals(id)) {
+                Map<String, String> data = new LinkedHashMap<>(metadataPairs(
+                        stripped.substring(at + 2, stripped.length() - 1)));
+                data.putAll(sg.metadata());
+                subgraphs.set(k, new FlowSubgraph(sg.id(), sg.title(), sg.members(), sg.direction(), data));
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Handles {@code e1@{ animate: true }} for a known edge id; returns whether it did. */
@@ -465,7 +488,8 @@ final class StatementParser {
         } else {
             // A repeated id merges its members into the first declaration.
             members.addAll(0, existing.members());
-            subgraphs.set(at, new FlowSubgraph(id, existing.title(), members, existing.direction()));
+            subgraphs.set(at, new FlowSubgraph(id, existing.title(), members, existing.direction(),
+                    existing.metadata()));
         }
         if (!open.isEmpty()) {
             open.peek().members.add(id);
