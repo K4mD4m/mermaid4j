@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: Apache-2.0
+package io.github.k4md4m.mermaid4j.internal.model;
+
+import java.util.Objects;
+
+/**
+ * The configuration read from the {@code config:} block of the front matter.
+ *
+ * @param look the look, such as {@code neo} or {@code classic}
+ * @param layout the layout algorithm name, such as {@code elk} or {@code dagre}
+ * @param theme the theme name
+ * @param htmlLabels whether labels are rendered as HTML
+ */
+public record FlowchartConfig(String look, String layout, String theme, boolean htmlLabels) {
+
+    /** Validates the configuration. */
+    public FlowchartConfig {
+        Objects.requireNonNull(look, "look");
+        Objects.requireNonNull(layout, "layout");
+        Objects.requireNonNull(theme, "theme");
+    }
+
+    /**
+     * Returns the defaults used when the front matter sets nothing.
+     *
+     * @return look {@code neo}, layout {@code elk}, theme {@code default}, HTML labels on
+     */
+    public static FlowchartConfig defaults() {
+        return new FlowchartConfig("neo", "elk", "default", true);
+    }
+}
