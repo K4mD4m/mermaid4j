@@ -6,6 +6,7 @@ import io.github.k4md4m.mermaid4j.internal.model.Direction;
 import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.FlowSubgraph;
+import io.github.k4md4m.mermaid4j.internal.model.LabelType;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -43,13 +44,15 @@ final class StatementParser {
     private static final class Frame {
         final String id;
         final String title;
+        final LabelType titleType;
         final int line;
         final Set<String> members = new LinkedHashSet<>();
         Optional<Direction> direction = Optional.empty();
 
-        Frame(String id, String title, int line) {
+        Frame(String id, String title, LabelType titleType, int line) {
             this.id = id;
             this.title = title;
+            this.titleType = titleType;
             this.line = line;
         }
     }
@@ -176,13 +179,16 @@ final class StatementParser {
         while (pos < text.length()) {
             EdgeLink link;
             String label;
+            LabelType labelType;
             String linkId = linkId();
             int end = EdgeLink.matchLink(text, pos, null);
             if (end >= 0) {
                 link = EdgeLink.fromToken(text.substring(pos, end).strip());
                 pos = end;
                 skipSpaces();
-                label = pipeLabel();
+                Labels piped = pipeLabel();
+                label = piped.text();
+                labelType = piped.type();
             } else {
                 int open = EdgeLink.matchStart(text, pos);
                 if (open < 0) {
@@ -191,14 +197,16 @@ final class StatementParser {
                 int[] closeAt = inlineTextEnd(open, EdgeLink.startKind(text, pos));
                 link = EdgeLink.fromParts(text.substring(pos, open).strip(),
                         text.substring(closeAt[0], closeAt[1]).strip());
-                label = unquote(text.substring(open, closeAt[0]).strip());
+                Labels inline = Labels.of(text.substring(open, closeAt[0]).strip());
+                label = inline.text();
+                labelType = inline.type();
                 pos = closeAt[1];
             }
             skipSpaces();
             List<String> right = group();
             for (String from : left) {
                 for (String to : right) {
-                    addEdge(from, to, link, label, linkId);
+                    addEdge(from, to, link, label, labelType, linkId);
                 }
             }
             left = right;
@@ -242,7 +250,7 @@ final class StatementParser {
                 Map<String, String> data = new LinkedHashMap<>(metadataPairs(
                         stripped.substring(at + 2, stripped.length() - 1)));
                 data.putAll(sg.metadata());
-                subgraphs.set(k, new FlowSubgraph(sg.id(), sg.title(), sg.members(), sg.direction(), data));
+                subgraphs.set(k, new FlowSubgraph(sg.id(), sg.title(), sg.members(), sg.direction(), data, sg.titleType()));
                 return true;
             }
         }
@@ -262,7 +270,8 @@ final class StatementParser {
                 Map<String, String> data = new LinkedHashMap<>(edge.metadata());
                 data.putAll(metadataPairs(stripped.substring(at + 2, stripped.length() - 1)));
                 edges.set(k, new FlowEdge(edge.id(), edge.from(), edge.to(), edge.stroke(),
-                        edge.startHead(), edge.endHead(), edge.length(), edge.label(), data));
+                        edge.startHead(), edge.endHead(), edge.length(), edge.label(), data,
+                        edge.labelType()));
                 return true;
             }
         }
@@ -284,7 +293,7 @@ final class StatementParser {
                 int colon = pair.indexOf(':');
                 if (colon > 0) {
                     result.put(pair.substring(0, colon).strip(),
-                            unquote(pair.substring(colon + 1).strip()));
+                            Labels.of(pair.substring(colon + 1).strip()).text());
                 }
                 cur.setLength(0);
             } else {
@@ -345,7 +354,8 @@ final class StatementParser {
         List<String> styles = new ArrayList<>(node.styles());
         styles.addAll(styleList(parts[1], false));
         nodes.put(node.id(), new FlowNode(node.id(), node.shape(), node.label(), node.classes(), styles, node.link(),
-                node.tooltip(), node.metadata()));
+                node.tooltip(), node.metadata(),
+                node.labelType()));
     }
 
     /** Handles {@code click A href "url" "tip" _blank} and callback forms; unknown nodes are ignored. */
@@ -374,7 +384,8 @@ final class StatementParser {
             List<String> classes = new ArrayList<>(node.classes());
             classes.add(name);
             nodes.put(id, new FlowNode(id, node.shape(), node.label(), classes, node.styles(), node.link(),
-                    node.tooltip(), node.metadata()));
+                    node.tooltip(), node.metadata(),
+                node.labelType()));
         }
     }
 
@@ -424,19 +435,22 @@ final class StatementParser {
         }
         String id;
         String title;
+        Labels parsed;
         int bracket = header.indexOf('[');
         if (bracket > 0 && header.endsWith("]")) {
             id = header.substring(0, bracket).strip();
-            title = unquote(header.substring(bracket + 1, header.length() - 1).strip());
+            parsed = Labels.of(header.substring(bracket + 1, header.length() - 1).strip());
+            title = parsed.text();
         } else {
-            title = unquote(header);
+            parsed = Labels.of(header);
+            title = parsed.text();
             id = title;
         }
         if (header.isEmpty() || id.isEmpty() || (id.equals(title) && hasWhitespace(id))) {
             // Mermaid's counter advances at every subgraph end, explicit ids included.
             id = null;
         }
-        Frame frame = new Frame(id, title, lineNo);
+        Frame frame = new Frame(id, title, parsed.type(), lineNo);
         open.push(frame);
     }
 
@@ -484,12 +498,13 @@ final class StatementParser {
             }
         }
         if (existing == null) {
-            subgraphs.add(new FlowSubgraph(id, frame.title, members, frame.direction));
+            subgraphs.add(new FlowSubgraph(id, frame.title, members, frame.direction, Map.of(),
+                    frame.titleType));
         } else {
             // A repeated id merges its members into the first declaration.
             members.addAll(0, existing.members());
             subgraphs.set(at, new FlowSubgraph(id, existing.title(), members, existing.direction(),
-                    existing.metadata()));
+                    existing.metadata(), existing.titleType()));
         }
         if (!open.isEmpty()) {
             open.peek().members.add(id);
@@ -525,25 +540,18 @@ final class StatementParser {
         return r;
     }
 
-    private String pipeLabel() {
+    private Labels pipeLabel() {
         if (pos >= text.length() || text.charAt(pos) != '|') {
-            return "";
+            return new Labels("", LabelType.TEXT);
         }
         int close = text.indexOf('|', pos + 1);
         if (close < 0) {
             throw error("unterminated edge label");
         }
-        String label = unquote(text.substring(pos + 1, close).strip());
+        Labels label = Labels.of(text.substring(pos + 1, close).strip());
         pos = close + 1;
         skipSpaces();
         return label;
-    }
-
-    private static String unquote(String s) {
-        if (s.length() >= 2 && s.startsWith("\"") && s.endsWith("\"")) {
-            return s.substring(1, s.length() - 1);
-        }
-        return s;
     }
 
     /** Reads {@code A & B & C} and registers the nodes. */
@@ -623,7 +631,8 @@ final class StatementParser {
         }
     }
 
-    private void addEdge(String from, String to, EdgeLink link, String label, String linkId) {
+    private void addEdge(String from, String to, EdgeLink link, String label, LabelType labelType,
+            String linkId) {
         if (edges.size() >= maxEdges) {
             throw new ParseException("More than " + maxEdges + " edges");
         }
@@ -634,7 +643,7 @@ final class StatementParser {
             id = linkId;
         }
         edges.add(new FlowEdge(id, from, to, link.stroke(), link.startHead(), link.endHead(),
-                link.length(), label));
+                link.length(), label, Map.of(), labelType));
     }
 
     private ParseException error(String message) {

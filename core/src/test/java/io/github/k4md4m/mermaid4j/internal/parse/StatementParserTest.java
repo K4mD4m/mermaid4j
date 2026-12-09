@@ -11,6 +11,7 @@ import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.FlowSubgraph;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
+import io.github.k4md4m.mermaid4j.internal.model.LabelType;
 import io.github.k4md4m.mermaid4j.internal.model.Stroke;
 import java.time.Duration;
 import java.util.List;
@@ -177,7 +178,8 @@ class StatementParserTest {
                 """);
         assertEquals(new FlowSubgraph("ide1", "one", List.of("a1", "a2"), Optional.empty()),
                 chart.subgraphs().get(0));
-        assertEquals(new FlowSubgraph("subGraph1", "Two words", List.of("b1"), Optional.empty()),
+        assertEquals(new FlowSubgraph("subGraph1", "Two words", List.of("b1"), Optional.empty(),
+                Map.of(), LabelType.STRING),
                 chart.subgraphs().get(1));
         assertEquals("plain", chart.subgraphs().get(2).title());
     }

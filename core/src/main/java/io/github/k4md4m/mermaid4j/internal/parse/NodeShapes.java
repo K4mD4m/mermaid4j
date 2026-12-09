@@ -2,6 +2,7 @@
 package io.github.k4md4m.mermaid4j.internal.parse;
 
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
+import io.github.k4md4m.mermaid4j.internal.model.LabelType;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import java.util.HashMap;
 import java.util.List;
@@ -16,9 +17,10 @@ final class NodeShapes {
      * A parsed shape: its kind, label and the index just after the closing delimiter. Metadata
      * matches may lack a shape or label (null) and carry extra keys.
      */
-    record Match(NodeShape shape, String label, int end, Map<String, String> metadata) {
+    record Match(NodeShape shape, String label, int end, Map<String, String> metadata,
+            LabelType labelType) {
         Match(NodeShape shape, String label, int end) {
-            this(shape, label, end, Map.of());
+            this(shape, label, end, Map.of(), LabelType.TEXT);
         }
     }
 
@@ -157,6 +159,7 @@ final class NodeShapes {
     private static Match fields(String body, int end) {
         String shape = null;
         String label = null;
+        LabelType type = LabelType.TEXT;
         Map<String, String> kept = new HashMap<>();
         int start = 0;
         boolean quoted = false;
@@ -171,18 +174,20 @@ final class NodeShapes {
                     continue;
                 }
                 String key = pair.substring(0, colon).strip();
-                String value = unquote(pair.substring(colon + 1).strip());
+                Labels parsed = Labels.of(pair.substring(colon + 1).strip());
+                String value = parsed.text();
                 if (key.equals("shape")) {
                     shape = value;
                 } else if (key.equals("label")) {
                     label = value;
+                    type = parsed.type();
                 } else if (KEPT_KEYS.contains(key) && !value.isEmpty()) {
                     kept.put(key, value);
                 }
             }
         }
         return new Match(shape == null || shape.isEmpty() ? null : lookup(shape),
-                label == null || label.isBlank() ? null : label, end, kept);
+                label == null || label.isBlank() ? null : label, end, kept, type);
     }
 
     /**
@@ -198,6 +203,8 @@ final class NodeShapes {
         meta.putAll(m.metadata());
         NodeShape shape = m.shape() != null ? m.shape() : old != null ? old.shape() : NodeShape.RECT;
         String label = m.label() != null ? m.label() : old != null ? old.label() : id;
+        LabelType type = m.label() != null ? m.labelType()
+                : old != null ? old.labelType() : LabelType.TEXT;
         if (meta.containsKey("icon") || meta.containsKey("img")) {
             shape = assetShape(meta, shape);
             if (m.label() == null && !m.metadata().isEmpty() && label.equals(id)) {
@@ -207,7 +214,7 @@ final class NodeShapes {
         return new FlowNode(id, shape, label, old == null ? List.of() : old.classes(),
                 old == null ? List.of() : old.styles(),
                 old == null ? Optional.empty() : old.link(),
-                old == null ? Optional.empty() : old.tooltip(), meta);
+                old == null ? Optional.empty() : old.tooltip(), meta, type);
     }
 
     private static NodeShape assetShape(Map<String, String> meta, NodeShape fallback) {
@@ -223,12 +230,6 @@ final class NodeShapes {
             case "rounded" -> NodeShape.ICON_ROUNDED;
             default -> NodeShape.ICON;
         };
-    }
-
-    private static String unquote(String value) {
-        boolean quoted = value.length() >= 2 && value.charAt(0) == '"'
-                && value.charAt(value.length() - 1) == '"';
-        return quoted ? value.substring(1, value.length() - 1) : value;
     }
 
     /**
@@ -259,9 +260,10 @@ final class NodeShapes {
             if (text.charAt(k) == '"') {
                 quoted = !quoted;
             } else if (!quoted && text.startsWith(syn.close(), k)) {
-                String label = labelText(text.substring(from, k));
+                Labels label = labelText(text.substring(from, k));
                 if (label != null) {
-                    return new Match(syn.shape(), label, k + syn.close().length());
+                    return new Match(syn.shape(), label.text(), k + syn.close().length(), Map.of(),
+                            label.type());
                 }
             }
         }
@@ -269,13 +271,14 @@ final class NodeShapes {
     }
 
     /** Returns the label, unquoting it if needed, or null when the text is not a valid label. */
-    private static String labelText(String raw) {
+    private static Labels labelText(String raw) {
         String text = raw.strip();
         if (text.length() >= 2 && text.charAt(0) == '"' && text.charAt(text.length() - 1) == '"') {
             String inner = text.substring(1, text.length() - 1);
-            return inner.indexOf('"') >= 0 ? null : inner;
+            return inner.indexOf('"') >= 0 ? null : Labels.ofInner(inner);
         }
-        return text.isEmpty() || text.indexOf('"') >= 0 || !balanced(text) ? null : text;
+        return text.isEmpty() || text.indexOf('"') >= 0 || !balanced(text) ? null
+                : new Labels(text, LabelType.TEXT);
     }
 
     /** Rejects stray delimiters such as the unmatched parenthesis in {@code A((x)}. */
