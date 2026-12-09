@@ -304,4 +304,29 @@ class StatementParserTest {
         assertEquals("linear", e.metadata().get("curve"));
         assertEquals(Map.of(), edge("-->").metadata());
     }
+
+    @Test
+    void classStatementAppliesToEdgeById() {
+        Flowchart chart = FlowchartParser.parse("graph TD\nA e1@--> B\nclass e1 animate");
+        assertEquals(List.of("animate"), chart.edges().get(0).classes());
+    }
+
+    @Test
+    void classStatementAppliesToSubgraph() {
+        Flowchart chart = FlowchartParser.parse("graph TD\nsubgraph one\nA\nend\nclass one hot");
+        assertEquals(List.of("hot"), sub(chart, "one").classes());
+    }
+
+    @Test
+    void edgeAnimatedByMetadataOrClassStyle() {
+        Flowchart plain = FlowchartParser.parse("graph TD\nA e1@--> B");
+        assertEquals(false, plain.edges().get(0).animated(plain.classDefs()));
+        Flowchart meta = FlowchartParser.parse("graph TD\nA e1@--> B\ne1@{ animate: true }");
+        assertEquals(true, meta.edges().get(0).animated(meta.classDefs()));
+        Flowchart anim = FlowchartParser.parse("graph TD\nA e1@--> B\ne1@{ animation: fast }");
+        assertEquals(true, anim.edges().get(0).animated(anim.classDefs()));
+        Flowchart cls = FlowchartParser.parse(
+                "graph TD\nA e1@--> B\nclassDef fx animation: dash 1s linear infinite\nclass e1 fx");
+        assertEquals(true, cls.edges().get(0).animated(cls.classDefs()));
+    }
 }
