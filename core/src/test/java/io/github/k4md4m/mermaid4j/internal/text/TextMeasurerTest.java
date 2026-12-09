@@ -3,6 +3,8 @@ package io.github.k4md4m.mermaid4j.internal.text;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 class TextMeasurerTest {
@@ -25,5 +27,28 @@ class TextMeasurerTest {
         assertEquals(Math.round(0.6 * 14), TextMeasurer.width("\u4e2d", 14));
         assertEquals(Math.round(0.6 * 14), TextMeasurer.width("\uD83D\uDE00", 14));
         assertEquals(0, TextMeasurer.width("", 14));
+    }
+
+    @Test
+    void wrapsLongLabelGreedily() {
+        assertEquals(List.of("This is the text", "in the box"),
+                TextMeasurer.lines("This is the text in the box", 120, 14));
+    }
+
+    @Test
+    void keepsLabelThatFitsOnOneLine() {
+        assertEquals(List.of("Link text"), TextMeasurer.lines("Link text", 120, 14));
+    }
+
+    @Test
+    void honoursExplicitBreaksAndOverlongWords() {
+        assertEquals(List.of("a", "b"), TextMeasurer.lines("a\nb", 120, 14));
+        assertEquals(List.of("supercalifragilistic", "x"),
+                TextMeasurer.lines("supercalifragilistic x", 50, 14));
+    }
+
+    @Test
+    void lineHeightIsOneAndAHalfFontSize() {
+        assertEquals(21, TextMeasurer.lineHeight(14));
     }
 }

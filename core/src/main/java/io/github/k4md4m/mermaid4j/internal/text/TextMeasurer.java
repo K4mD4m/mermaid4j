@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.k4md4m.mermaid4j.internal.text;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Measures label widths the way the reference renderer's browser does for the Recursive font:
  * every glyph advance is rounded to whole pixels, without kerning.
@@ -50,6 +53,53 @@ public final class TextMeasurer {
             sum += Math.round(advance(cp) * fontSizePx / 1000);
         }
         return sum;
+    }
+
+    /**
+     * Returns the line height used for wrapped labels.
+     *
+     * @param fontSizePx the font size in pixels
+     * @return one and a half times the font size
+     */
+    public static double lineHeight(double fontSizePx) {
+        return 1.5 * fontSizePx;
+    }
+
+    /**
+     * Wraps text greedily at a maximum width. Explicit line breaks ({@code \n}) are kept first; each
+     * resulting line is then split at spaces. A word wider than the limit stays alone on its line.
+     *
+     * @param text the text, possibly with line breaks
+     * @param maxWidthPx the maximum line width in pixels
+     * @param fontSizePx the font size in pixels
+     * @return the lines, never empty
+     */
+    public static List<String> lines(String text, double maxWidthPx, double fontSizePx) {
+        List<String> result = new ArrayList<>();
+        for (String paragraph : text.split("\n", -1)) {
+            wrapParagraph(paragraph, maxWidthPx, fontSizePx, result);
+        }
+        return result;
+    }
+
+    private static void wrapParagraph(String paragraph, double maxWidthPx, double fontSizePx,
+            List<String> out) {
+        StringBuilder line = new StringBuilder();
+        for (String word : paragraph.split(" +")) {
+            if (word.isEmpty()) {
+                continue;
+            }
+            if (line.length() > 0
+                    && width(line + " " + word, fontSizePx) > maxWidthPx) {
+                out.add(line.toString());
+                line.setLength(0);
+            }
+            if (line.length() > 0) {
+                line.append(' ');
+            }
+            line.append(word);
+        }
+        out.add(line.toString());
     }
 
     private static int advance(int codePoint) {
