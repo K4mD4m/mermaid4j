@@ -199,4 +199,36 @@ class FlowchartParserTest {
         assertEquals(2, chart.edges().size());
         assertEquals("go", chart.edges().get(0).label());
     }
+
+    @Test
+    void readsLookLayoutThemeFromFrontMatterConfig() {
+        var c = FlowchartParser.parse(
+                "---\nconfig:\n  theme: dark\n  look: classic\n  layout: dagre\n  other: x\n---\nflowchart LR\n  A-->B")
+                .config();
+        assertEquals("classic", c.look());
+        assertEquals("dagre", c.layout());
+        assertEquals("dark", c.theme());
+        assertTrue(c.htmlLabels());
+    }
+
+    @Test
+    void htmlLabelsPrefersTopLevelOverFlowchartKey() {
+        String head = "---\nconfig:\n";
+        assertEquals(false, FlowchartParser.parse(head + "  htmlLabels: false\n---\nflowchart LR\n A-->B")
+                .config().htmlLabels());
+        assertEquals(false, FlowchartParser.parse(head + "  flowchart:\n    htmlLabels: false\n---\nflowchart LR\n A-->B")
+                .config().htmlLabels());
+        assertEquals(true, FlowchartParser.parse(head + "  htmlLabels: true\n  flowchart:\n    htmlLabels: false\n---\nflowchart LR\n A-->B")
+                .config().htmlLabels());
+    }
+
+    @Test
+    void configDefaultsWhenFrontMatterHasNoConfig() {
+        var expected = io.github.k4md4m.mermaid4j.internal.model.FlowchartConfig.defaults();
+        assertEquals(expected, FlowchartParser.parse("flowchart LR\n A-->B").config());
+        assertEquals(expected, FlowchartParser.parse("---\ntitle: T\n---\nflowchart LR\n A-->B").config());
+        assertEquals("neo", expected.look());
+        assertEquals("elk", expected.layout());
+        assertTrue(expected.htmlLabels());
+    }
 }

@@ -3,6 +3,7 @@ package io.github.k4md4m.mermaid4j.internal.parse;
 
 import io.github.k4md4m.mermaid4j.internal.model.Direction;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
+import io.github.k4md4m.mermaid4j.internal.model.FlowchartConfig;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -45,6 +46,7 @@ public final class FlowchartParser {
             i++;
         }
         Optional<String> title = Optional.empty();
+        FlowchartConfig config = FlowchartConfig.defaults();
         if (i < lines.length && lines[i].strip().equals("---")) {
             int end = i + 1;
             while (end < lines.length && !lines[end].strip().equals("---")) {
@@ -54,6 +56,7 @@ public final class FlowchartParser {
                 throw new ParseException("Unterminated front matter starting at line " + (i + 1));
             }
             title = frontMatterTitle(lines, i + 1, end);
+            config = frontMatterConfig(lines, i + 1, end);
             i = end + 1;
         }
         while (i < lines.length && isBlank(lines[i])) {
@@ -70,7 +73,7 @@ public final class FlowchartParser {
         statements.read(rest, headerLine + 1);
         readBody(statements, lines, headerLine);
         statements.finish();
-        return new Flowchart(direction, title, statements.nodes(), statements.edges(),
+        return new Flowchart(direction, title, config, statements.nodes(), statements.edges(),
                 statements.subgraphs(), statements.classDefs());
     }
 
@@ -130,6 +133,75 @@ public final class FlowchartParser {
             }
         }
         return Optional.empty();
+    }
+
+    /** Reads the keys of the {@code config:} block that matter; unknown keys are ignored. */
+    private static FlowchartConfig frontMatterConfig(String[] lines, int from, int to) {
+        FlowchartConfig def = FlowchartConfig.defaults();
+        String look = def.look();
+        String layout = def.layout();
+        String theme = def.theme();
+        Boolean top = null;
+        Boolean nested = null;
+        int k = from;
+        while (k < to && !lines[k].equals("config:")) {
+            k++;
+        }
+        boolean inFlowchart = false;
+        int flowchartIndent = 0;
+        for (k++; k < to; k++) {
+            String line = lines[k];
+            String text = line.strip();
+            if (text.isEmpty() || text.startsWith("#")) {
+                continue;
+            }
+            int indent = line.length() - line.stripLeading().length();
+            if (indent == 0) {
+                break;
+            }
+            if (inFlowchart && indent <= flowchartIndent) {
+                inFlowchart = false;
+            }
+            int colon = text.indexOf(':');
+            if (colon < 0) {
+                continue;
+            }
+            String key = text.substring(0, colon).strip();
+            String value = unquote(text.substring(colon + 1).strip());
+            if (key.equals("flowchart") && value.isEmpty()) {
+                inFlowchart = true;
+                flowchartIndent = indent;
+            } else if (inFlowchart) {
+                if (key.equals("htmlLabels")) {
+                    nested = parseBool(value);
+                }
+            } else if (key.equals("look")) {
+                look = value;
+            } else if (key.equals("layout")) {
+                layout = value;
+            } else if (key.equals("theme")) {
+                theme = value;
+            } else if (key.equals("htmlLabels")) {
+                top = parseBool(value);
+            }
+        }
+        Boolean html = top != null ? top : nested;
+        return new FlowchartConfig(look, layout, theme, html == null ? def.htmlLabels() : html);
+    }
+
+    private static Boolean parseBool(String value) {
+        if (value.equals("true")) {
+            return Boolean.TRUE;
+        }
+        return value.equals("false") ? Boolean.FALSE : null;
+    }
+
+    private static String unquote(String value) {
+        if (value.length() >= 2 && (value.charAt(0) == '"' || value.charAt(0) == '\'')
+                && value.charAt(value.length() - 1) == value.charAt(0)) {
+            return value.substring(1, value.length() - 1);
+        }
+        return value;
     }
 
     /** Returns the text after the direction on the header line. */
