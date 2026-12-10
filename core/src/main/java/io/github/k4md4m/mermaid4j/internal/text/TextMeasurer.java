@@ -1,15 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.k4md4m.mermaid4j.internal.text;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Measures label widths the way the reference renderer's browser does for the Recursive font:
- * every glyph advance is rounded to whole pixels, without kerning.
+ * every glyph advance and every kerning value is rounded to whole pixels on its own.
  *
  * <p>The advance table (units per 1000 em, wght 400) covers U+0020..U+00FF and was derived from the
  * Recursive Variable font (SIL OFL 1.1, see NOTICE). Other code points use {@link #FALLBACK_ADVANCE}.
+ * Kerning pairs exist for printable ASCII only and are read from the bundled resource
+ * {@code recursive-kerning.txt}.
  */
 public final class TextMeasurer {
 
@@ -35,6 +43,13 @@ public final class TextMeasurer {
         600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600
     };
 
+    private static final int ASCII_FIRST = 0x20;
+    private static final int ASCII_LAST = 0x7E;
+    private static final int ASCII_COUNT = ASCII_LAST - ASCII_FIRST + 1;
+
+    /** Kerning in units per 1000 em, indexed by (left - 0x20) * ASCII_COUNT + (right - 0x20). */
+    private static final short[] KERNING = loadKerning();
+
     private TextMeasurer() {
     }
 
@@ -47,10 +62,13 @@ public final class TextMeasurer {
      */
     public static double width(String text, double fontSizePx) {
         double sum = 0;
+        int previous = -1;
         for (int i = 0; i < text.length(); ) {
             int cp = text.codePointAt(i);
             i += Character.charCount(cp);
             sum += Math.round(advance(cp) * fontSizePx / 1000);
+            sum += Math.round(kerning(previous, cp) * fontSizePx / 1000);
+            previous = cp;
         }
         return sum;
     }
@@ -105,5 +123,41 @@ public final class TextMeasurer {
     private static int advance(int codePoint) {
         int index = codePoint - FIRST;
         return index >= 0 && index < ADVANCES.length ? ADVANCES[index] : FALLBACK_ADVANCE;
+    }
+
+    private static int kerning(int left, int right) {
+        if (left < ASCII_FIRST || left > ASCII_LAST || right < ASCII_FIRST || right > ASCII_LAST) {
+            return 0;
+        }
+        return KERNING[(left - ASCII_FIRST) * ASCII_COUNT + (right - ASCII_FIRST)];
+    }
+
+    private static short[] loadKerning() {
+        short[] table = new short[ASCII_COUNT * ASCII_COUNT];
+        try (InputStream in = TextMeasurer.class.getResourceAsStream("recursive-kerning.txt")) {
+            if (in == null) {
+                throw new IllegalStateException("missing resource recursive-kerning.txt");
+            }
+            BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(in, StandardCharsets.US_ASCII));
+            for (String line = reader.readLine(); line != null; line = reader.readLine()) {
+                if (!line.isEmpty() && line.charAt(0) != '#') {
+                    parseKerningLine(line, table);
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return table;
+    }
+
+    private static void parseKerningLine(String line, short[] table) {
+        String[] parts = line.split(" ");
+        int left = Integer.parseInt(parts[0], 16) - ASCII_FIRST;
+        for (int i = 1; i < parts.length; i++) {
+            int colon = parts[i].indexOf(':');
+            int right = Integer.parseInt(parts[i].substring(0, colon), 16) - ASCII_FIRST;
+            table[left * ASCII_COUNT + right] = Short.parseShort(parts[i].substring(colon + 1));
+        }
     }
 }

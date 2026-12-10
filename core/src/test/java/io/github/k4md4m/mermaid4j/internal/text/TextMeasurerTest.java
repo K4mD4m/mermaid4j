@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 class TextMeasurerTest {
 
     @Test
-    void measuresRecursiveLabelsWithoutKerning() {
+    void measuresRecursiveLabels() {
         assertEquals(112, TextMeasurer.width("This is the text!", 14));
         assertEquals(107, TextMeasurer.width("This is the text", 14));
         assertEquals(70, TextMeasurer.width("subgraph1", 14));
@@ -20,6 +20,12 @@ class TextMeasurerTest {
         assertEquals(63, TextMeasurer.width("Link text", 14));
         assertEquals(53, TextMeasurer.width("Storage", 14));
         assertEquals(17, TextMeasurer.width("No", 14));
+    }
+
+    @Test
+    void appliesKerningPairs() {
+        assertEquals(24, TextMeasurer.width("Yes", 14));
+        assertEquals(38, TextMeasurer.width("token", 14));
     }
 
     @Test
