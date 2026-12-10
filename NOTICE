@@ -11,7 +11,8 @@ Copyright (c) 2014 - 2022 Knut Sveidqvist and licensed under the MIT License
 mermaid4j is an independent project and is not affiliated with or endorsed by the Mermaid project.
 
 The text width table in core/src/main/java/io/github/k4md4m/mermaid4j/internal/text/TextMeasurer.java
-contains glyph advance widths derived from the Recursive Variable font,
+and the kerning table in core/src/main/resources/io/github/k4md4m/mermaid4j/internal/text/recursive-kerning.txt
+contain glyph advance widths and kerning values derived from the Recursive Variable font,
 Copyright 2019 The Recursive Project Authors (github.com/arrowtype/recursive), licensed under the
 SIL Open Font License, Version 1.1 (https://openfontlicense.org). The font software itself is not
 redistributed.
