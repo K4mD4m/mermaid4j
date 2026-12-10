@@ -250,7 +250,8 @@ final class StatementParser {
                 Map<String, String> data = new LinkedHashMap<>(metadataPairs(
                         stripped.substring(at + 2, stripped.length() - 1)));
                 data.putAll(sg.metadata());
-                subgraphs.set(k, new FlowSubgraph(sg.id(), sg.title(), sg.members(), sg.direction(), data, sg.titleType()));
+                subgraphs.set(k, new FlowSubgraph(sg.id(), sg.title(), sg.members(), sg.direction(), data, sg.titleType(),
+                        sg.classes()));
                 return true;
             }
         }
@@ -271,7 +272,7 @@ final class StatementParser {
                 data.putAll(metadataPairs(stripped.substring(at + 2, stripped.length() - 1)));
                 edges.set(k, new FlowEdge(edge.id(), edge.from(), edge.to(), edge.stroke(),
                         edge.startHead(), edge.endHead(), edge.length(), edge.label(), data,
-                        edge.labelType()));
+                        edge.labelType(), edge.classes()));
                 return true;
             }
         }
@@ -379,6 +380,27 @@ final class StatementParser {
     }
 
     private void addClass(String id, String name) {
+        for (int k = 0; k < edges.size(); k++) {
+            FlowEdge edge = edges.get(k);
+            if (edge.id().equals(id)) {
+                List<String> classes = new ArrayList<>(edge.classes());
+                classes.add(name);
+                edges.set(k, new FlowEdge(edge.id(), edge.from(), edge.to(), edge.stroke(),
+                        edge.startHead(), edge.endHead(), edge.length(), edge.label(), edge.metadata(),
+                        edge.labelType(), classes));
+                return;
+            }
+        }
+        for (int k = 0; k < subgraphs.size(); k++) {
+            FlowSubgraph sg = subgraphs.get(k);
+            if (sg.id().equals(id)) {
+                List<String> classes = new ArrayList<>(sg.classes());
+                classes.add(name);
+                subgraphs.set(k, new FlowSubgraph(sg.id(), sg.title(), sg.members(), sg.direction(),
+                        sg.metadata(), sg.titleType(), classes));
+                return;
+            }
+        }
         FlowNode node = nodes.get(id);
         if (node != null) {
             List<String> classes = new ArrayList<>(node.classes());
@@ -504,7 +526,7 @@ final class StatementParser {
             // A repeated id merges its members into the first declaration.
             members.addAll(0, existing.members());
             subgraphs.set(at, new FlowSubgraph(id, existing.title(), members, existing.direction(),
-                    existing.metadata(), existing.titleType()));
+                    existing.metadata(), existing.titleType(), existing.classes()));
         }
         if (!open.isEmpty()) {
             open.peek().members.add(id);
