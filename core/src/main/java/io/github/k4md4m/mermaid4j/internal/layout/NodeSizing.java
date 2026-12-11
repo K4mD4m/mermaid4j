@@ -12,6 +12,9 @@ final class NodeSizing {
     private static final double FONT_SIZE = 14;
     private static final double WRAP_WIDTH = 120;
     private static final double MIN_LABEL_WIDTH = 120;
+    private static final double CIRCLE_PADDING = 16;
+    private static final double DOUBLE_CIRCLE_GAP = 12;
+    private static final int STADIUM_ARC_POINTS = 50;
 
     private NodeSizing() {
     }
@@ -35,6 +38,8 @@ final class NodeSizing {
         }
         double lh = lines.size() * TextMeasurer.lineHeight(FONT_SIZE);
         double lw = Math.max(natural, MIN_LABEL_WIDTH);
+        // Wrapped text fills its wrapping width; a single short line keeps its natural width.
+        double circleWidth = lines.size() > 1 ? WRAP_WIDTH : natural;
         return switch (shape) {
             case ROUND -> new double[] {lw + 30, lh + 30, lw, lh};
             case DIAMOND -> new double[] {lw + lh + 30, lw + lh + 30, lw, lh};
@@ -48,8 +53,9 @@ final class NodeSizing {
             case WINDOW_PANE -> new double[] {lw + 42, lh + 34, lw, lh};
             case SLOPED_RECT -> new double[] {lw + 32, (lh + 24) * 1.5, lw, lh};
             case TRIANGLE, FLIPPED_TRIANGLE -> triangle(lw, lh);
-            case CIRCLE -> circle(natural, lh, 30);
-            case DOUBLE_CIRCLE -> circle(natural, lh, 40);
+            case CIRCLE -> circle(circleWidth, lh, 0);
+            case DOUBLE_CIRCLE -> circle(circleWidth, lh, DOUBLE_CIRCLE_GAP);
+            case STADIUM -> stadium(lw, lh);
             default -> new double[] {lw + 32, lh + 24, lw, lh};
         };
     }
@@ -72,9 +78,22 @@ final class NodeSizing {
         return new double[] {s, s, lw, lh};
     }
 
-    private static double[] circle(double natural, double lh, double padding) {
-        double d = Math.max(natural, lh) + padding;
-        return new double[] {d, d, natural, lh};
+    /**
+     * Circles are sized from half the diagonal of the label box (no minimum width) plus 16 px; a double circle adds
+     * the gap of its outer ring (12 px) to that radius.
+     */
+    private static double[] circle(double width, double lh, double extra) {
+        double d = 2 * (Math.hypot(width, lh) / 2 + CIRCLE_PADDING + extra);
+        return new double[] {d, d, width, lh};
+    }
+
+    /** Stadium: padding 40 by 24, wide enough for the end caps to clear the label and at least 1.5 times as wide as tall. */
+    private static double[] stadium(double lw, double lh) {
+        double h = lh + 24;
+        double inscribed = h * Math.cos(Math.PI / (2 * (STADIUM_ARC_POINTS - 1)));
+        double capWidth = Math.sqrt(Math.max(0, inscribed * inscribed - lh * lh));
+        double w = Math.max(lw + h / 4 + 40, Math.max(1.5 * h + (h - inscribed), lw + 40 + h - capWidth));
+        return new double[] {w, h, lw, lh};
     }
 
     /** Shapes that ignore their label: {width, height, 0, 0}, or {@code null} for the others. */
