@@ -38,10 +38,27 @@ final class NodeSizing {
         return switch (shape) {
             case ROUND -> new double[] {lw + 30, lh + 30, lw, lh};
             case DIAMOND -> new double[] {lw + lh + 30, lw + lh + 30, lw, lh};
+            case PARALLELOGRAM, PARALLELOGRAM_ALT, TRAPEZOID -> leaning(lw, lh, 30, 15);
+            case INV_TRAPEZOID -> leaning(lw, lh, 60, 30);
+            case HEXAGON -> hexagon(lw, lh);
+            case SUBROUTINE -> new double[] {lw + 44, lh + 12, lw, lh};
+            case NOTCHED_RECT -> new double[] {lw + 56, lh + 48, lw, lh};
             case CIRCLE -> circle(natural, lh, 30);
             case DOUBLE_CIRCLE -> circle(natural, lh, 40);
             default -> new double[] {lw + 32, lh + 24, lw, lh};
         };
+    }
+
+    /** Parallelogram and trapezoids: the slanted sides add the box height to the width of the bounding box. */
+    private static double[] leaning(double lw, double lh, double padX, double padY) {
+        double h = lh + padY;
+        return new double[] {lw + padX + h, h, lw, lh};
+    }
+
+    /** Hexagon: the points sit a 3.5th of the height inside the box on both sides. */
+    private static double[] hexagon(double lw, double lh) {
+        double h = lh + 70;
+        return new double[] {lw + 32 + 2 * h / 3.5, h, lw, lh};
     }
 
     private static double[] circle(double natural, double lh, double padding) {

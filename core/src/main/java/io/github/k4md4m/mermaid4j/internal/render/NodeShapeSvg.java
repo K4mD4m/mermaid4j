@@ -99,7 +99,7 @@ final class NodeShapeSvg {
         double r = width / 2;
         double t = -height / 2;
         double b = height / 2;
-        double k = height / 4;
+        double k = shape == NodeShape.HEXAGON ? height / 3.5 : height / 2;
         double[] p = switch (shape) {
             case DIAMOND -> new double[] {0, t, r, 0, 0, b, l, 0};
             case PARALLELOGRAM -> new double[] {l + k, t, r, t, r - k, b, l, b};
