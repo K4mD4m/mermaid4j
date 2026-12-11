@@ -207,4 +207,34 @@ class FlowchartSvgTest {
         assertFalse(out.contains("onclick"));
         assertFalse(out.contains("javascript:"));
     }
+
+    @Test
+    void rendersCollapsedSubgraphAsNode() throws Exception {
+        Document doc = parse(svg("""
+                flowchart TD
+                    Start --> one
+                    subgraph one [My <Group>]
+                        A --> B
+                    end
+                    one --> End
+                    one@{ view: collapsed }
+                """));
+        List<Element> boxes = withClass(doc, "rect", "collapsed-group");
+        assertEquals(1, boxes.size());
+        assertEquals("65", boxes.get(0).getAttribute("height"));
+        assertEquals(3, withClass(doc, "circle", "collapsed-indicator").size());
+        assertEquals(1, withClass(doc, "line", "collapsed-separator").size());
+        assertEquals(0, withClass(doc, "g", "cluster").size());
+        assertEquals(2, withClass(doc, "path", "flowchart-link").size());
+        assertFalse(doc.getDocumentElement().getTextContent().contains("A"));
+        Element group = null;
+        NodeList gs = doc.getElementsByTagName("g");
+        for (int i = 0; i < gs.getLength(); i++) {
+            if ("my-svg-one".equals(((Element) gs.item(i)).getAttribute("id"))) {
+                group = (Element) gs.item(i);
+            }
+        }
+        assertNotNull(group);
+        assertTrue(group.getTextContent().contains("My <Group>"));
+    }
 }
