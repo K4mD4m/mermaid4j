@@ -37,4 +37,20 @@ class NodeSizingTest {
         assertEquals(176, m[0], 0.01);
         assertEquals(90, m[1], 0.01);
     }
+
+    @Test
+    void straightPathShapesFollowMermaidPaddings() {
+        assertSize(NodeShape.TEXT, 135, 57);
+        assertSize(NodeShape.ASYMMETRIC, 178.5, 66);
+        assertSize(NodeShape.WINDOW_PANE, 162, 76);
+        assertSize(NodeShape.SLOPED_RECT, 152, 99);
+        assertSize(NodeShape.TRIANGLE, 192, 192);
+        assertSize(NodeShape.FLIPPED_TRIANGLE, 192, 192);
+    }
+
+    private static void assertSize(NodeShape shape, double width, double height) {
+        double[] m = NodeSizing.measure(shape, LABEL);
+        assertEquals(width, m[0], 0.01, shape.name());
+        assertEquals(height, m[1], 0.01, shape.name());
+    }
 }

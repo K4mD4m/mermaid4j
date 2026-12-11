@@ -19,6 +19,7 @@ final class NodeShapeSvg {
     private static final double NOTCH = 12;
     private static final double SUBROUTINE_BAR = 8;
     private static final double SMALL_RADIUS = 7;
+    private static final double PANE_BAR = 10;
 
     private NodeShapeSvg() {
     }
@@ -43,6 +44,11 @@ final class NodeShapeSvg {
             case SMALL_CIRCLE -> w.empty("circle", "class", "state-start", "r", num(SMALL_RADIUS));
             case DOUBLE_CIRCLE -> doubleCircle(w, width);
             case STADIUM -> group(w, rounded(width, height, height / 2));
+            case ASYMMETRIC -> group(w, asymmetric(width, height));
+            case WINDOW_PANE -> group(w, windowPane(width, height));
+            case SLOPED_RECT -> group(w, slopedRect(width, height));
+            case TRIANGLE -> group(w, triangle(width, height, 1));
+            case FLIPPED_TRIANGLE -> group(w, triangle(width, height, -1));
             default -> group(w, box(width, height));
         }
     }
@@ -127,6 +133,44 @@ final class NodeShapeSvg {
                 + " l 0," + num(height - 2 * ry)
                 + " a " + num(rx) + "," + num(ry) + " 0 0 0 " + num(width) + ",0"
                 + " l 0," + num(-(height - 2 * ry));
+    }
+
+    /** Rectangle with a notch cut into the left side; the notch depth is a quarter of the label box height. */
+    private static String asymmetric(double width, double height) {
+        double l = -width / 2;
+        double r = width / 2;
+        double t = -height / 2;
+        double b = height / 2;
+        return "M " + num(l) + "," + num(t) + " L " + num(l + height / 4) + ",0 L " + num(l) + "," + num(b)
+                + " L " + num(r) + "," + num(b) + " L " + num(r) + "," + num(t) + " Z";
+    }
+
+    /** Rectangle with a 10px bar along the top and the left side. */
+    private static String windowPane(double width, double height) {
+        double l = -width / 2;
+        double r = width / 2;
+        double t = -height / 2;
+        double b = height / 2;
+        return "M " + num(l) + "," + num(t) + " L " + num(r) + "," + num(t) + " L " + num(r) + "," + num(b)
+                + " L " + num(l) + "," + num(b) + " L " + num(l) + "," + num(t)
+                + " M " + num(l) + "," + num(t + PANE_BAR) + " L " + num(r) + "," + num(t + PANE_BAR)
+                + " M " + num(l + PANE_BAR) + "," + num(t) + " L " + num(l + PANE_BAR) + "," + num(b);
+    }
+
+    /** Rectangle whose top edge slopes up to the right; the box is a third taller than the rectangle. */
+    private static String slopedRect(double width, double height) {
+        double l = -width / 2;
+        double r = width / 2;
+        double h = height / 1.5;
+        return "M " + num(l) + "," + num(-h / 4) + " L " + num(l) + "," + num(3 * h / 4)
+                + " L " + num(r) + "," + num(3 * h / 4) + " L " + num(r) + "," + num(-3 * h / 4) + " Z";
+    }
+
+    /** Triangle with the apex up ({@code dir} 1) or down ({@code dir} -1). */
+    private static String triangle(double width, double height, int dir) {
+        double base = dir * height / 2;
+        return "M " + num(-width / 2) + "," + num(base) + " L " + num(width / 2) + "," + num(base)
+                + " L 0," + num(-base) + " Z";
     }
 
     private static String box(double width, double height) {
