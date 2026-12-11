@@ -31,10 +31,10 @@ class ParityRunnerTest {
 
     @Test
     void renderingErrorFailsStructureAndSkipsGeometry() {
-        Result result = ParityRunner.compare("flowchart/a", "flowchart LR\n  A --> B\n", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
+        Result result = ParityRunner.compare("flowchart/a", "not a diagram\n", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
         assertEquals(Outcome.FAIL, result.levels().get("structure"));
         assertEquals(Outcome.SKIPPED, result.levels().get("geometry"));
-        assertTrue(result.detail().startsWith("UnsupportedOperationException"));
+        assertTrue(result.detail().matches("(?s)\\w+Exception: .*"), result.detail());
     }
 
     @Test
