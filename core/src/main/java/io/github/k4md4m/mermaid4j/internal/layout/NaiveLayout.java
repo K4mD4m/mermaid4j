@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: Apache-2.0
+package io.github.k4md4m.mermaid4j.internal.layout;
+
+import io.github.k4md4m.mermaid4j.internal.model.Direction;
+import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
+import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
+import io.github.k4md4m.mermaid4j.internal.model.FlowSubgraph;
+import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
+import io.github.k4md4m.mermaid4j.internal.text.LabelText;
+import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * A simple grid layout: nodes are ranked by the longest path along the edges, each rank is one row
+ * (or column) of nodes, and edges are straight lines between box borders. It does not try to
+ * reduce crossings or to keep subgraph members together.
+ */
+public final class NaiveLayout {
+
+    private static final double SPACING = 40;
+    private static final double ORIGIN = 12;
+    private static final double CLUSTER_PADDING = 8;
+    private static final double LINE_HEIGHT = 21;
+    private static final double FONT_SIZE = 14;
+    private static final double EDGE_LABEL_WRAP = 200;
+    private static final double LOOP_OFFSET = 20;
+
+    private NaiveLayout() {
+    }
+
+    /**
+     * Lays out a flowchart.
+     *
+     * @param chart the parsed flowchart
+     * @return the placed nodes, edges and subgraphs; the content starts at 12, 12
+     */
+    public static Layout layout(Flowchart chart) {
+        List<FlowNode> nodes = chart.nodes();
+        int n = nodes.size();
+        Map<String, Integer> index = new HashMap<>();
+        double[][] sizes = new double[n][];
+        for (int i = 0; i < n; i++) {
+            index.put(nodes.get(i).id(), i);
+            sizes[i] = NodeSizing.measure(nodes.get(i).shape(), nodes.get(i).label());
+        }
+        double[][] centers = place(chart, ranks(chart, index), sizes);
+        Map<String, double[]> rects = new HashMap<>();
+        List<double[]> clusterRects = clusters(chart, index, centers, sizes, rects);
+        double[] shift = shift(centers, sizes, clusterRects);
+
+        List<NodeBox> boxes = new ArrayList<>();
+        Map<String, double[]> byId = new HashMap<>();
+        for (FlowSubgraph sub : chart.subgraphs()) {
+            double[] r = rects.get(sub.id());
+            byId.put(sub.id(), new double[] {r[0] + shift[0], r[1] + shift[1], r[2], r[3]});
+        }
+        for (int i = 0; i < n; i++) {
+            double cx = centers[i][0] + shift[0];
+            double cy = centers[i][1] + shift[1];
+            boxes.add(new NodeBox(nodes.get(i).id(), cx, cy, sizes[i][0], sizes[i][1], sizes[i][2], sizes[i][3]));
+            byId.put(nodes.get(i).id(), new double[] {cx - sizes[i][0] / 2, cy - sizes[i][1] / 2, sizes[i][0], sizes[i][1]});
+        }
+        List<ClusterBox> clusterBoxes = new ArrayList<>();
+        for (int i = 0; i < chart.subgraphs().size(); i++) {
+            double[] r = byId.get(chart.subgraphs().get(i).id());
+            double[] c = clusterRects.get(i);
+            clusterBoxes.add(new ClusterBox(chart.subgraphs().get(i).id(), r[0], r[1], r[2], r[3], c[4], LINE_HEIGHT));
+        }
+        List<EdgeRoute> routes = routes(chart, byId);
+        return withBounds(boxes, routes, clusterBoxes);
+    }
+
+    /** Assigns each node the length of the longest path that reaches it; edges closing a cycle are ignored. */
+    private static int[] ranks(Flowchart chart, Map<String, Integer> index) {
+        int n = chart.nodes().size();
+        List<int[]> edges = new ArrayList<>();
+        for (FlowEdge e : chart.edges()) {
+            Integer from = index.get(e.from());
+            Integer to = index.get(e.to());
+            if (from != null && to != null) {
+                edges.add(new int[] {from, to});
+            }
+        }
+        List<List<Integer>> out = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            out.add(new ArrayList<>());
+        }
+        for (int k = 0; k < edges.size(); k++) {
+            out.get(edges.get(k)[0]).add(k);
+        }
+        boolean[] back = new boolean[edges.size()];
+        int[] order = depthFirst(n, edges, out, back);
+        int[] rank = new int[n];
+        for (int p = n - 1; p >= 0; p--) {
+            int u = order[p];
+            for (int k : out.get(u)) {
+                if (!back[k]) {
+                    int v = edges.get(k)[1];
+                    rank[v] = Math.max(rank[v], rank[u] + 1);
+                }
+            }
+        }
+        return rank;
+    }
+
+    /** Iterative depth-first search; returns the nodes in post-order and marks the back edges. */
+    private static int[] depthFirst(int n, List<int[]> edges, List<List<Integer>> out, boolean[] back) {
+        int[] state = new int[n];
+        int[] next = new int[n];
+        int[] post = new int[n];
+        int count = 0;
+        int[] stack = new int[n];
+        for (int root = 0; root < n; root++) {
+            if (state[root] != 0) {
+                continue;
+            }
+            int top = 0;
+            stack[top++] = root;
+            state[root] = 1;
+            while (top > 0) {
+                int u = stack[top - 1];
+                if (next[u] < out.get(u).size()) {
+                    int k = out.get(u).get(next[u]++);
+                    int v = edges.get(k)[1];
+                    if (state[v] == 1) {
+                        back[k] = true;
+                    } else if (state[v] == 0) {
+                        state[v] = 1;
+                        stack[top++] = v;
+                    }
+                } else {
+                    state[u] = 2;
+                    post[count++] = u;
+                    top--;
+                }
+            }
+        }
+        // post holds post-order; the caller walks it backwards to get a topological order
+        return post;
+    }
+
+    /** Places the nodes on a grid, one rank per row (top-bottom) or column (left-right). */
+    private static double[][] place(Flowchart chart, int[] rank, double[][] sizes) {
+        int n = sizes.length;
+        boolean vertical = chart.direction() == Direction.TB || chart.direction() == Direction.BT;
+        int ranks = 0;
+        for (int r : rank) {
+            ranks = Math.max(ranks, r + 1);
+        }
+        double[] bandSize = new double[ranks];
+        double[] bandSpan = new double[ranks];
+        for (int i = 0; i < n; i++) {
+            double main = sizes[i][vertical ? 1 : 0];
+            double cross = sizes[i][vertical ? 0 : 1];
+            bandSize[rank[i]] = Math.max(bandSize[rank[i]], main);
+            bandSpan[rank[i]] += (bandSpan[rank[i]] > 0 ? SPACING : 0) + cross;
+        }
+        double widest = 0;
+        double total = 0;
+        double[] bandStart = new double[ranks];
+        for (int r = 0; r < ranks; r++) {
+            widest = Math.max(widest, bandSpan[r]);
+            bandStart[r] = total;
+            total += bandSize[r] + (r + 1 < ranks ? SPACING : 0);
+        }
+        double[] cursor = new double[ranks];
+        double[][] centers = new double[n][];
+        boolean reversed = chart.direction() == Direction.BT || chart.direction() == Direction.RL;
+        for (int i = 0; i < n; i++) {
+            int r = rank[i];
+            double cross = sizes[i][vertical ? 0 : 1];
+            double start = (widest - bandSpan[r]) / 2 + cursor[r];
+            cursor[r] += cross + SPACING;
+            double main = bandStart[r] + bandSize[r] / 2;
+            main = reversed ? total - main : main;
+            double across = start + cross / 2;
+            centers[i] = vertical ? new double[] {across, main} : new double[] {main, across};
+        }
+        return centers;
+    }
+
+    /** Computes subgraph rectangles {x, y, width, height, titleWidth} in the order of the subgraph list. */
+    private static List<double[]> clusters(Flowchart chart, Map<String, Integer> index, double[][] centers,
+            double[][] sizes, Map<String, double[]> rects) {
+        List<double[]> result = new ArrayList<>();
+        for (FlowSubgraph sub : chart.subgraphs()) {
+            double[] box = {Double.MAX_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE};
+            for (String member : sub.members()) {
+                Integer i = index.get(member);
+                double[] r = i != null
+                        ? new double[] {centers[i][0] - sizes[i][0] / 2, centers[i][1] - sizes[i][1] / 2, sizes[i][0], sizes[i][1]}
+                        : rects.get(member);
+                if (r != null) {
+                    box[0] = Math.min(box[0], r[0]);
+                    box[1] = Math.min(box[1], r[1]);
+                    box[2] = Math.max(box[2], r[0] + r[2]);
+                    box[3] = Math.max(box[3], r[1] + r[3]);
+                }
+            }
+            if (box[0] == Double.MAX_VALUE) {
+                box = new double[] {0, 0, 0, 0};
+            }
+            double titleWidth = TextMeasurer.width(LabelText.parse(sub.title()).plainText(), FONT_SIZE);
+            double width = Math.max(box[2] - box[0] + 2 * CLUSTER_PADDING, titleWidth + 2 * CLUSTER_PADDING);
+            double x = (box[0] + box[2]) / 2 - width / 2;
+            double y = box[1] - CLUSTER_PADDING - LINE_HEIGHT;
+            double height = box[3] - box[1] + 2 * CLUSTER_PADDING + LINE_HEIGHT;
+            double[] rect = {x, y, width, height, titleWidth};
+            rects.put(sub.id(), rect);
+            result.add(rect);
+        }
+        return result;
+    }
+
+    /** Returns the translation that moves the top-left of the content to the origin. */
+    private static double[] shift(double[][] centers, double[][] sizes, List<double[]> clusters) {
+        double minX = Double.MAX_VALUE;
+        double minY = Double.MAX_VALUE;
+        for (int i = 0; i < centers.length; i++) {
+            minX = Math.min(minX, centers[i][0] - sizes[i][0] / 2);
+            minY = Math.min(minY, centers[i][1] - sizes[i][1] / 2);
+        }
+        for (double[] c : clusters) {
+            minX = Math.min(minX, c[0]);
+            minY = Math.min(minY, c[1]);
+        }
+        if (minX == Double.MAX_VALUE) {
+            return new double[] {0, 0};
+        }
+        return new double[] {ORIGIN - minX, ORIGIN - minY};
+    }
+
+    private static List<EdgeRoute> routes(Flowchart chart, Map<String, double[]> boxes) {
+        List<EdgeRoute> routes = new ArrayList<>();
+        for (int i = 0; i < chart.edges().size(); i++) {
+            FlowEdge edge = chart.edges().get(i);
+            double[] from = boxes.get(edge.from());
+            double[] to = boxes.get(edge.to());
+            if (from == null || to == null) {
+                continue;
+            }
+            List<Point> points = edge.from().equals(edge.to()) ? loop(from) : straight(from, to);
+            Point a = points.get(0);
+            Point b = points.get(points.size() - 1);
+            Point mid = new Point((a.x() + b.x()) / 2, (a.y() + b.y()) / 2);
+            double[] label = labelSize(edge);
+            routes.add(new EdgeRoute(i, points, mid, label[0], label[1]));
+        }
+        return routes;
+    }
+
+    private static double[] labelSize(FlowEdge edge) {
+        if (edge.label().isEmpty()) {
+            return new double[] {0, 0};
+        }
+        double width = 0;
+        List<String> lines = TextMeasurer.lines(LabelText.parse(edge.label()).plainText(), EDGE_LABEL_WRAP, FONT_SIZE);
+        for (String line : lines) {
+            width = Math.max(width, TextMeasurer.width(line, FONT_SIZE));
+        }
+        return new double[] {width, lines.size() * LINE_HEIGHT};
+    }
+
+    private static List<Point> straight(double[] from, double[] to) {
+        double fx = from[0] + from[2] / 2;
+        double fy = from[1] + from[3] / 2;
+        double tx = to[0] + to[2] / 2;
+        double ty = to[1] + to[3] / 2;
+        return List.of(border(from, tx - fx, ty - fy), border(to, fx - tx, fy - ty));
+    }
+
+    /** The point where a ray from the center of the box in the given direction leaves the box. */
+    private static Point border(double[] box, double dx, double dy) {
+        double cx = box[0] + box[2] / 2;
+        double cy = box[1] + box[3] / 2;
+        if (dx == 0 && dy == 0) {
+            return new Point(cx + box[2] / 2, cy);
+        }
+        double sx = dx == 0 ? Double.POSITIVE_INFINITY : box[2] / 2 / Math.abs(dx);
+        double sy = dy == 0 ? Double.POSITIVE_INFINITY : box[3] / 2 / Math.abs(dy);
+        double s = Math.min(sx, sy);
+        return new Point(cx + dx * s, cy + dy * s);
+    }
+
+    private static List<Point> loop(double[] box) {
+        double right = box[0] + box[2];
+        double cy = box[1] + box[3] / 2;
+        double q = box[3] / 4;
+        return List.of(new Point(right, cy - q), new Point(right + LOOP_OFFSET, cy - q),
+                new Point(right + LOOP_OFFSET, cy + q), new Point(right, cy + q));
+    }
+
+    private static Layout withBounds(List<NodeBox> nodes, List<EdgeRoute> routes, List<ClusterBox> clusters) {
+        double[] box = {Double.MAX_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE};
+        for (NodeBox b : nodes) {
+            grow(box, b.cx() - b.width() / 2, b.cy() - b.height() / 2, b.width(), b.height());
+        }
+        for (ClusterBox c : clusters) {
+            grow(box, c.x(), c.y(), c.width(), c.height());
+        }
+        for (EdgeRoute r : routes) {
+            for (Point p : r.points()) {
+                grow(box, p.x(), p.y(), 0, 0);
+            }
+            if (r.labelWidth() > 0) {
+                grow(box, r.label().x() - r.labelWidth() / 2, r.label().y() - r.labelHeight() / 2, r.labelWidth(),
+                        r.labelHeight());
+            }
+        }
+        if (box[0] == Double.MAX_VALUE) {
+            box = new double[] {ORIGIN, ORIGIN, ORIGIN, ORIGIN};
+        }
+        return new Layout(nodes, routes, clusters, box[0], box[1], box[2] - box[0], box[3] - box[1]);
+    }
+
+    private static void grow(double[] box, double x, double y, double width, double height) {
+        box[0] = Math.min(box[0], x);
+        box[1] = Math.min(box[1], y);
+        box[2] = Math.max(box[2], x + width);
+        box[3] = Math.max(box[3], y + height);
+    }
+}

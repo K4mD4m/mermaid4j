@@ -2,10 +2,18 @@
 package io.github.k4md4m.mermaid4j.internal.render;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.k4md4m.mermaid4j.internal.layout.NaiveLayout;
+import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
+import io.github.k4md4m.mermaid4j.internal.parse.FlowchartParser;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.Test;
 import org.w3c.dom.Document;
@@ -15,20 +23,39 @@ import org.w3c.dom.NodeList;
 
 class FlowchartSvgTest {
 
-    @Test
-    void writesRootWithViewBoxAndGroupOrder() throws Exception {
+    private static String svg(String source) {
+        Flowchart chart = FlowchartParser.parse(source);
+        return FlowchartSvg.render(chart, NaiveLayout.layout(chart));
+    }
+
+    private static Document parse(String xml) throws Exception {
         DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
         f.setNamespaceAware(true);
-        Document doc = f.newDocumentBuilder()
-                .parse(new ByteArrayInputStream(FlowchartSvg.render(12, 12, 152, 45).getBytes(StandardCharsets.UTF_8)));
+        return f.newDocumentBuilder().parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private static List<Element> withClass(Document doc, String tag, String cls) {
+        List<Element> result = new ArrayList<>();
+        NodeList all = doc.getElementsByTagName(tag);
+        for (int i = 0; i < all.getLength(); i++) {
+            Element e = (Element) all.item(i);
+            if (List.of(e.getAttribute("class").split(" ")).contains(cls)) {
+                result.add(e);
+            }
+        }
+        return result;
+    }
+
+    @Test
+    void writesRootWithViewBoxAndGroupOrder() throws Exception {
+        Document doc = parse(svg("flowchart LR\n  A"));
         Element svg = doc.getDocumentElement();
         assertEquals("my-svg", svg.getAttribute("id"));
         assertEquals("4 4 168 61", svg.getAttribute("viewBox"));
         assertTrue(svg.getAttribute("style").startsWith("max-width: 168px;"));
         assertEquals(12, doc.getElementsByTagName("marker").getLength());
 
-        Element root = (Element) doc.getElementsByTagName("g").item(1);
-        assertEquals("root", root.getAttribute("class"));
+        Element root = withClass(doc, "g", "root").get(0);
         NodeList kids = root.getChildNodes();
         String[] expected = {"clusters", "edges edgePaths", "edgeLabels", "nodes"};
         int i = 0;
@@ -38,5 +65,146 @@ class FlowchartSvgTest {
             }
         }
         assertEquals(4, i);
+    }
+
+    @Test
+    void writesNodeWithShapeAndLabel() throws Exception {
+        Document doc = parse(svg("flowchart LR\n  A[Hello]"));
+        Element node = withClass(doc, "g", "node").get(0);
+        assertEquals("my-svg-flowchart-A-0", node.getAttribute("id"));
+        assertEquals("translate(88, 34.5)", node.getAttribute("transform"));
+        Element rect = (Element) node.getFirstChild();
+        assertEquals("rect", rect.getTagName());
+        assertEquals("basic label-container", rect.getAttribute("class"));
+        Element label = withClass(doc, "g", "label").get(0);
+        assertEquals("translate(-60, -10.5)", label.getAttribute("transform"));
+        assertEquals("Hello", label.getTextContent());
+        assertEquals(1, withClass(doc, "span", "nodeLabel").size());
+    }
+
+    @Test
+    void writesEdgeWithPointsAndMarkers() throws Exception {
+        Document doc = parse(svg("flowchart LR\n  A --> B\n  B <--> A\n  A --x B\n  A --- B"));
+        List<Element> edges = withClass(doc, "path", "flowchart-link");
+        assertEquals(4, edges.size());
+        Element first = edges.get(0);
+        assertEquals("my-svg-L_A_B_0", first.getAttribute("id"));
+        assertEquals("L_A_B_0", first.getAttribute("data-id"));
+        assertEquals("true", first.getAttribute("data-edge"));
+        assertEquals("edge-thickness-normal edge-pattern-solid flowchart-link", first.getAttribute("class"));
+        assertEquals("url(#my-svg_flowchart-v2-pointEnd-margin)", first.getAttribute("marker-end"));
+        assertFalse(first.hasAttribute("marker-start"));
+        String json = new String(Base64.getDecoder().decode(first.getAttribute("data-points")), StandardCharsets.UTF_8);
+        assertEquals("[{\"x\":164,\"y\":34.5},{\"x\":204,\"y\":34.5}]", json);
+        assertEquals("M 164,34.5 L 204,34.5", first.getAttribute("d"));
+
+        Element both = edges.get(1);
+        assertEquals("url(#my-svg_flowchart-v2-pointStart-margin)", both.getAttribute("marker-start"));
+        assertEquals("url(#my-svg_flowchart-v2-pointEnd-margin)", both.getAttribute("marker-end"));
+        assertEquals("url(#my-svg_flowchart-v2-crossEnd-margin)", edges.get(2).getAttribute("marker-end"));
+        assertFalse(edges.get(3).hasAttribute("marker-end"));
+    }
+
+    @Test
+    void usesPlainMarkersForAnimatedEdgeAndKeepsCustomId() throws Exception {
+        Document doc = parse(svg("flowchart LR\n  A e1@--> B\n  e1@{ animate: true }"));
+        Element edge = withClass(doc, "path", "flowchart-link").get(0);
+        assertEquals("e1", edge.getAttribute("data-id"));
+        assertEquals("my-svg-e1", edge.getAttribute("id"));
+        assertEquals("url(#my-svg_flowchart-v2-pointEnd)", edge.getAttribute("marker-end"));
+        assertTrue(edge.getAttribute("class").contains("edge-animation-fast"));
+    }
+
+    @Test
+    void usesPlainMarkersForClassicLook() throws Exception {
+        Document doc = parse(svg("---\nconfig:\n  look: classic\n---\nflowchart LR\n  A --> B"));
+        Element edge = withClass(doc, "path", "flowchart-link").get(0);
+        assertEquals("url(#my-svg_flowchart-v2-pointEnd)", edge.getAttribute("marker-end"));
+    }
+
+    @Test
+    void mapsStrokeToClasses() throws Exception {
+        Document doc = parse(svg("flowchart LR\n  A ==> B\n  A -.-> B\n  A ~~~ B"));
+        List<Element> edges = withClass(doc, "path", "flowchart-link");
+        assertTrue(edges.get(0).getAttribute("class").startsWith("edge-thickness-thick edge-pattern-solid"));
+        assertTrue(edges.get(1).getAttribute("class").startsWith("edge-thickness-normal edge-pattern-dotted"));
+        assertTrue(edges.get(2).getAttribute("class").startsWith("edge-thickness-invisible edge-pattern-solid"));
+        assertFalse(edges.get(2).hasAttribute("marker-end"));
+    }
+
+    @Test
+    void writesEdgeLabelOnlyForLabelledEdges() throws Exception {
+        Document doc = parse(svg("flowchart LR\n  A -->|yes| B\n  B --> C"));
+        List<Element> labels = withClass(doc, "g", "edgeLabel");
+        assertEquals(1, labels.size());
+        Element inner = withClass(doc, "g", "label").get(0);
+        assertEquals("L_A_B_0", inner.getAttribute("data-id"));
+        assertEquals("yes", inner.getTextContent());
+        assertTrue(labels.get(0).getAttribute("transform").startsWith("translate("));
+    }
+
+    @Test
+    void writesClusterRectAndTitle() throws Exception {
+        Document doc = parse(svg("flowchart TD\n  subgraph S [My Group]\n    A --> B\n  end"));
+        Element cluster = withClass(doc, "g", "cluster").get(0);
+        assertEquals("my-svg-S", cluster.getAttribute("id"));
+        Element rect = (Element) cluster.getFirstChild();
+        assertEquals("rect", rect.getTagName());
+        assertEquals("12", rect.getAttribute("x"));
+        assertEquals("12", rect.getAttribute("y"));
+        assertEquals("My Group", withClass(doc, "g", "cluster-label").get(0).getTextContent());
+    }
+
+    @Test
+    void writesFrontMatterTitle() throws Exception {
+        Document doc = parse(svg("---\ntitle: My Title\n---\nflowchart LR\n  A"));
+        Element title = withClass(doc, "text", "flowchartTitleText").get(0);
+        assertEquals("My Title", title.getTextContent());
+        assertEquals("-50", doc.getDocumentElement().getAttribute("viewBox").split(" ")[1]);
+    }
+
+    @Test
+    void escapesLabelMarkup() throws Exception {
+        String out = svg("flowchart LR\n  A[\"<script>&\"]");
+        assertFalse(out.contains("<script"));
+        Document doc = parse(out);
+        assertEquals(0, doc.getElementsByTagName("script").getLength());
+        assertEquals("<script>&", doc.getElementsByTagName("p").item(0).getTextContent());
+        assertTrue(out.contains("&lt;script&gt;&amp;"));
+    }
+
+    @Test
+    void escapesIdsClassesAndTooltips() throws Exception {
+        String out = svg("flowchart LR\n  A:::c1 --> B\n  click A \"https://example.com\" \"tip <b>&\"");
+        Document doc = parse(out);
+        Element node = withClass(doc, "g", "node").get(0);
+        assertEquals("tip <b>&", node.getAttribute("title"));
+        assertTrue(node.getAttribute("class").contains("c1"));
+        assertFalse(out.contains("<b>"));
+    }
+
+    @Test
+    void linksOnlyHttpUrls() throws Exception {
+        Document doc = parse(svg("flowchart LR\n  A --> B\n  click A \"https://example.com/x?a=1&b=2\" _blank"));
+        Element a = (Element) doc.getElementsByTagName("a").item(0);
+        assertEquals("https://example.com/x?a=1&b=2", a.getAttributeNS("http://www.w3.org/1999/xlink", "href"));
+        assertEquals("_blank", a.getAttribute("target"));
+        assertTrue(a.getFirstChild() instanceof Element g && g.getAttribute("class").contains("clickable"));
+    }
+
+    @Test
+    void omitsNonHttpLink() throws Exception {
+        for (String url : new String[] {"javascript:alert(1)", "data:text/html,x", "ftp://example.com/x", "/relative"}) {
+            Document doc = parse(svg("flowchart LR\n  A\n  click A \"" + url + "\""));
+            assertEquals(0, doc.getElementsByTagName("a").getLength(), url);
+            assertNotNull(withClass(doc, "g", "node").get(0));
+        }
+    }
+
+    @Test
+    void neverEmitsCallbackOrEventHandlers() {
+        String out = svg("flowchart LR\n  A\n  click A call callbackFn()\n  click A href \"javascript:x\"");
+        assertFalse(out.contains("onclick"));
+        assertFalse(out.contains("javascript:"));
     }
 }

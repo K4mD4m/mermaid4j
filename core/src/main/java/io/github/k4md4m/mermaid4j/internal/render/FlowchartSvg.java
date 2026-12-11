@@ -1,28 +1,74 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.k4md4m.mermaid4j.internal.render;
 
-/** Writes the fixed skeleton of a flowchart SVG: root element, markers and the four content groups. */
+import static io.github.k4md4m.mermaid4j.internal.render.SvgWriter.num;
+
+import io.github.k4md4m.mermaid4j.internal.layout.ClusterBox;
+import io.github.k4md4m.mermaid4j.internal.layout.EdgeRoute;
+import io.github.k4md4m.mermaid4j.internal.layout.Layout;
+import io.github.k4md4m.mermaid4j.internal.layout.NodeBox;
+import io.github.k4md4m.mermaid4j.internal.layout.Point;
+import io.github.k4md4m.mermaid4j.internal.model.ArrowHead;
+import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
+import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
+import io.github.k4md4m.mermaid4j.internal.model.FlowSubgraph;
+import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
+import io.github.k4md4m.mermaid4j.internal.model.NodeLink;
+import io.github.k4md4m.mermaid4j.internal.model.Stroke;
+import io.github.k4md4m.mermaid4j.internal.text.LabelText;
+import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+/** Writes a laid-out flowchart as an SVG document with the structure Mermaid produces. */
 public final class FlowchartSvg {
 
     private static final String SVG_ID = "my-svg";
     private static final String MARKER_PREFIX = SVG_ID + "_flowchart-v2-";
     private static final String ARROW_PATH = "arrowMarkerPath";
+    private static final String XHTML = "http://www.w3.org/1999/xhtml";
     private static final double PADDING = 8;
+    private static final double TITLE_FONT_SIZE = 18;
+    private static final double TITLE_OFFSET = 37;
+    private static final double TITLE_ASCENT = 17;
+    private static final double NODE_WRAP_WIDTH = 120;
+    private static final double EDGE_WRAP_WIDTH = 200;
+    private static final int MAX_URL_LENGTH = 2048;
+    private static final Set<String> LINK_TARGETS = Set.of("_blank", "_self", "_parent", "_top");
+    private static final String STYLE = String.join("",
+            "#my-svg{font-family:sans-serif;font-size:16px;fill:#333;}",
+            "#my-svg .node rect,#my-svg .node circle,#my-svg .node polygon,#my-svg .node path{",
+            "fill:#ececff;stroke:#9370db;stroke-width:1px;}",
+            "#my-svg .cluster rect{fill:#ffffde;stroke:#aaaa33;stroke-width:1px;}",
+            "#my-svg .flowchart-link{stroke:#333;fill:none;stroke-width:2px;}",
+            "#my-svg .edge-thickness-thick{stroke-width:3.5px;}",
+            "#my-svg .edge-pattern-dotted{stroke-dasharray:3;}",
+            "#my-svg .edge-thickness-invisible{stroke:none;}",
+            "#my-svg .marker{fill:#333;stroke:#333;}",
+            "#my-svg .nodeLabel,#my-svg .edgeLabel{color:#333;}",
+            "#my-svg .labelBkg{background-color:rgba(232,232,232,0.5);}",
+            "#my-svg .flowchartTitleText{text-anchor:middle;font-size:18px;fill:#333;}");
 
     private FlowchartSvg() {}
 
     /**
-     * Renders an empty flowchart for the given content bounding box.
+     * Renders a flowchart.
      *
-     * @param x left edge of the content
-     * @param y top edge of the content
-     * @param width content width
-     * @param height content height
+     * @param chart the parsed flowchart
+     * @param layout the layout of {@code chart}: node boxes in node order, cluster boxes in subgraph order
      * @return the SVG document
      */
-    public static String render(double x, double y, double width, double height) {
-        double vw = width + 2 * PADDING;
-        String viewBox = num(x - PADDING) + " " + num(y - PADDING) + " " + num(vw) + " " + num(height + 2 * PADDING);
+    public static String render(Flowchart chart, Layout layout) {
+        double[] bounds = bounds(chart, layout);
+        double vw = bounds[2] + 2 * PADDING;
+        String viewBox = num(bounds[0] - PADDING) + " " + num(bounds[1] - PADDING) + " " + num(vw) + " "
+                + num(bounds[3] + 2 * PADDING);
         SvgWriter w = new SvgWriter();
         w.start(
                 "svg",
@@ -35,16 +81,239 @@ public final class FlowchartSvg {
                 "viewBox", viewBox,
                 "role", "graphics-document document",
                 "aria-roledescription", "flowchart-v2");
+        w.start("style").text(STYLE).end();
         w.start("g");
         markers(w);
         w.start("g", "class", "root");
-        for (String[] group : new String[][] {
-            {"clusters"}, {"edges edgePaths"}, {"edgeLabels"}, {"nodes"}
-        }) {
-            w.start("g", "class", group[0]).end();
-        }
-        w.end().end().end();
+        clusters(w, chart, layout);
+        edges(w, chart, layout);
+        edgeLabels(w, chart, layout);
+        nodes(w, chart, layout);
+        w.end().end();
+        chart.title().ifPresent(t -> title(w, t, layout));
+        w.end();
         return w.finish();
+    }
+
+    /** The content box {x, y, width, height}, grown to include the title. */
+    private static double[] bounds(Flowchart chart, Layout layout) {
+        double x = layout.x();
+        double y = layout.y();
+        double right = x + layout.width();
+        double bottom = y + layout.height();
+        if (chart.title().isPresent()) {
+            double tw = TextMeasurer.width(chart.title().get(), TITLE_FONT_SIZE);
+            double center = x + layout.width() / 2;
+            x = Math.min(x, center - tw / 2);
+            right = Math.max(right, center + tw / 2);
+            y = layout.y() - TITLE_OFFSET - TITLE_ASCENT;
+        }
+        return new double[] {x, y, right - x, bottom - y};
+    }
+
+    private static void title(SvgWriter w, String title, Layout layout) {
+        w.start("text", "class", "flowchartTitleText", "text-anchor", "middle",
+                "x", num(layout.x() + layout.width() / 2), "y", num(layout.y() - TITLE_OFFSET)).text(title).end();
+    }
+
+    private static void clusters(SvgWriter w, Flowchart chart, Layout layout) {
+        w.start("g", "class", "clusters");
+        // Outer subgraphs come first; the model lists a nested subgraph before its parent.
+        for (int i = layout.clusters().size() - 1; i >= 0; i--) {
+            ClusterBox c = layout.clusters().get(i);
+            FlowSubgraph sub = chart.subgraphs().get(i);
+            w.start("g", "class", "cluster", "id", SVG_ID + "-" + c.id(), "data-look", "neo");
+            w.empty("rect", "x", num(c.x()), "y", num(c.y()), "width", num(c.width()), "height", num(c.height()));
+            w.start("g", "class", "cluster-label",
+                    "transform", "translate(" + num(c.x() + (c.width() - c.titleWidth()) / 2) + ", " + num(c.y()) + ")");
+            htmlLabel(w, c.titleWidth(), c.titleHeight(), "display: table-cell; white-space: nowrap; line-height: 1.5;",
+                    "nodeLabel", plain(sub.title()));
+            w.end().end();
+        }
+        w.end();
+    }
+
+    private static void edges(SvgWriter w, Flowchart chart, Layout layout) {
+        w.start("g", "class", "edges edgePaths");
+        for (EdgeRoute route : layout.edges()) {
+            FlowEdge e = chart.edges().get(route.index());
+            boolean animated = e.animated(chart.classDefs());
+            // The classic look and animated edges use markers without the extra margin.
+            boolean plainMarkers = animated || "classic".equals(chart.config().look());
+            List<String> attrs = new ArrayList<>(List.of(
+                    "id", SVG_ID + "-" + e.id(),
+                    "d", pathData(route.points()),
+                    "class", edgeClasses(e, animated),
+                    "data-edge", "true",
+                    "data-et", "edge",
+                    "data-id", e.id(),
+                    "data-points", dataPoints(route.points()),
+                    "data-look", "neo"));
+            marker(attrs, "marker-start", e.startHead(), "Start", plainMarkers);
+            marker(attrs, "marker-end", e.endHead(), "End", plainMarkers);
+            w.empty("path", attrs.toArray(new String[0]));
+        }
+        w.end();
+    }
+
+    private static String edgeClasses(FlowEdge e, boolean animated) {
+        String thickness = switch (e.stroke()) {
+            case THICK -> "thick";
+            case INVISIBLE -> "invisible";
+            default -> "normal";
+        };
+        String pattern = e.stroke() == Stroke.DOTTED ? "dotted" : "solid";
+        String animation = !animated ? "" : " edge-animation-" + ("slow".equals(e.metadata().get("animation")) ? "slow" : "fast");
+        return "edge-thickness-" + thickness + " edge-pattern-" + pattern + " flowchart-link" + animation;
+    }
+
+    private static void marker(List<String> attrs, String name, ArrowHead head, String side, boolean plain) {
+        if (head == ArrowHead.NONE) {
+            return;
+        }
+        String kind = switch (head) {
+            case CIRCLE -> "circle";
+            case CROSS -> "cross";
+            default -> "point";
+        };
+        attrs.add(name);
+        attrs.add("url(#" + MARKER_PREFIX + kind + side + (plain ? "" : "-margin") + ")");
+    }
+
+    private static String pathData(List<Point> points) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < points.size(); i++) {
+            sb.append(i == 0 ? "M " : " L ").append(num(points.get(i).x())).append(',').append(num(points.get(i).y()));
+        }
+        return sb.toString();
+    }
+
+    private static String dataPoints(List<Point> points) {
+        StringBuilder json = new StringBuilder("[");
+        for (int i = 0; i < points.size(); i++) {
+            json.append(i == 0 ? "" : ",").append("{\"x\":").append(num(points.get(i).x())).append(",\"y\":")
+                    .append(num(points.get(i).y())).append('}');
+        }
+        json.append(']');
+        return Base64.getEncoder().encodeToString(json.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void edgeLabels(SvgWriter w, Flowchart chart, Layout layout) {
+        w.start("g", "class", "edgeLabels");
+        for (EdgeRoute route : layout.edges()) {
+            FlowEdge e = chart.edges().get(route.index());
+            if (e.label().isEmpty()) {
+                continue;
+            }
+            w.start("g", "class", "edgeLabel",
+                    "transform", "translate(" + num(route.label().x()) + ", " + num(route.label().y()) + ")");
+            w.start("g", "class", "label", "data-id", e.id(), "transform", offset(route.labelWidth(), route.labelHeight()));
+            htmlLabel(w, route.labelWidth(), route.labelHeight(),
+                    "display: table-cell; white-space: nowrap; line-height: 1.5; max-width: "
+                            + num(EDGE_WRAP_WIDTH) + "px; text-align: center;",
+                    "edgeLabel", plain(e.label()));
+            w.end().end();
+        }
+        w.end();
+    }
+
+    private static void nodes(SvgWriter w, Flowchart chart, Layout layout) {
+        w.start("g", "class", "nodes");
+        for (int i = 0; i < chart.nodes().size(); i++) {
+            node(w, chart.nodes().get(i), layout.nodes().get(i), i);
+        }
+        w.end();
+    }
+
+    private static void node(SvgWriter w, FlowNode node, NodeBox box, int index) {
+        Optional<String[]> link = node.link().flatMap(FlowchartSvg::safeLink);
+        link.ifPresent(l -> {
+            if (l[1].isEmpty()) {
+                w.start("a", "xlink:href", l[0]);
+            } else {
+                w.start("a", "xlink:href", l[0], "target", l[1]);
+            }
+        });
+        StringBuilder classes = new StringBuilder("node default");
+        for (String c : node.classes()) {
+            classes.append(' ').append(c);
+        }
+        if (link.isPresent()) {
+            classes.append(" clickable");
+        }
+        List<String> attrs = new ArrayList<>(List.of(
+                "class", classes.toString(),
+                "id", SVG_ID + "-flowchart-" + node.id() + "-" + index,
+                "data-look", "neo",
+                "transform", "translate(" + num(box.cx()) + ", " + num(box.cy()) + ")"));
+        node.tooltip().ifPresent(t -> {
+            attrs.add("title");
+            attrs.add(t);
+        });
+        w.start("g", attrs.toArray(new String[0]));
+        NodeShapeSvg.write(w, node.shape(), box.width(), box.height());
+        if (NodeShapeSvg.hasLabel(node.shape())) {
+            w.start("g", "class", "label", "transform", offset(box.labelWidth(), box.labelHeight()));
+            htmlLabel(w, box.labelWidth(), box.labelHeight(),
+                    "display: table; white-space: nowrap; line-height: 1.5; max-width: " + num(NODE_WRAP_WIDTH)
+                            + "px; text-align: center; width: " + num(box.labelWidth()) + "px;",
+                    "nodeLabel", NodeShapeSvg.labelText(node.shape(), plain(node.label())));
+            w.end();
+        }
+        w.end();
+        if (link.isPresent()) {
+            w.end();
+        }
+    }
+
+    /**
+     * Returns {href, target} for a link that may be emitted: only absolute {@code http} and
+     * {@code https} URLs without whitespace or control characters. The target is empty unless it is a
+     * standard browsing context name.
+     */
+    private static Optional<String[]> safeLink(NodeLink link) {
+        if (link.url().isEmpty()) {
+            return Optional.empty();
+        }
+        String url = link.url().get().strip();
+        if (url.isEmpty() || url.length() > MAX_URL_LENGTH) {
+            return Optional.empty();
+        }
+        for (int i = 0; i < url.length(); i++) {
+            if (url.charAt(i) <= ' ' || url.charAt(i) == 0x7f) {
+                return Optional.empty();
+            }
+        }
+        try {
+            URI uri = new URI(url);
+            String scheme = uri.getScheme();
+            boolean http = "http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme);
+            if (!http || uri.getHost() == null) {
+                return Optional.empty();
+            }
+        } catch (URISyntaxException e) {
+            return Optional.empty();
+        }
+        String target = link.target().filter(LINK_TARGETS::contains).orElse("");
+        return Optional.of(new String[] {url, target});
+    }
+
+    private static String offset(double width, double height) {
+        return "translate(" + num(-width / 2) + ", " + num(-height / 2) + ")";
+    }
+
+    private static String plain(String source) {
+        return LabelText.parse(source).plainText();
+    }
+
+    /** Writes {@code foreignObject > div > span > p > text}, the HTML label structure Mermaid uses. */
+    private static void htmlLabel(SvgWriter w, double width, double height, String divStyle, String spanClass,
+            String text) {
+        w.start("foreignObject", "width", num(width), "height", num(height));
+        w.start("div", "xmlns", XHTML, "style", divStyle);
+        w.start("span", "class", spanClass);
+        w.start("p").text(text).end();
+        w.end().end().end();
     }
 
     private static void markers(SvgWriter w) {
@@ -108,11 +377,6 @@ public final class FlowchartSvg {
                     "class", ARROW_PATH,
                     "style", style);
         }
-    }
-
-    /** Formats a number without a trailing {@code .0}. */
-    private static String num(double v) {
-        return v == Math.rint(v) && Math.abs(v) < 1e15 ? Long.toString((long) v) : Double.toString(v);
     }
 
     /** Max width with at most six significant digits. */
