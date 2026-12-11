@@ -43,6 +43,11 @@ final class NodeSizing {
             case HEXAGON -> hexagon(lw, lh);
             case SUBROUTINE -> new double[] {lw + 44, lh + 12, lw, lh};
             case NOTCHED_RECT -> new double[] {lw + 56, lh + 48, lw, lh};
+            case TEXT -> new double[] {lw + 15, lh + 15, lw, lh};
+            case ASYMMETRIC -> new double[] {lw + 42 + (lh + 24) / 4, lh + 24, lw, lh};
+            case WINDOW_PANE -> new double[] {lw + 42, lh + 34, lw, lh};
+            case SLOPED_RECT -> new double[] {lw + 32, (lh + 24) * 1.5, lw, lh};
+            case TRIANGLE, FLIPPED_TRIANGLE -> triangle(lw, lh);
             case CIRCLE -> circle(natural, lh, 30);
             case DOUBLE_CIRCLE -> circle(natural, lh, 40);
             default -> new double[] {lw + 32, lh + 24, lw, lh};
@@ -59,6 +64,12 @@ final class NodeSizing {
     private static double[] hexagon(double lw, double lh) {
         double h = lh + 70;
         return new double[] {lw + 32 + 2 * h / 3.5, h, lw, lh};
+    }
+
+    /** Triangles are as tall as they are wide: the label width plus 30, plus the label height. */
+    private static double[] triangle(double lw, double lh) {
+        double s = lw + 30 + lh;
+        return new double[] {s, s, lw, lh};
     }
 
     private static double[] circle(double natural, double lh, double padding) {

@@ -124,4 +124,33 @@ class NodeShapeSvgTest {
         String first = shape(NodeShape.HEXAGON).getAttribute("points").split(" ")[1];
         assertEquals("-38.571", first.split(",")[0].substring(0, 7));
     }
+
+    @Test
+    void straightPathShapesFillTheirBox() throws Exception {
+        NodeShape[] shapes = {NodeShape.ASYMMETRIC, NodeShape.WINDOW_PANE, NodeShape.SLOPED_RECT,
+            NodeShape.TRIANGLE, NodeShape.FLIPPED_TRIANGLE};
+        for (NodeShape s : shapes) {
+            double[] box = pathBox(shape(s).getElementsByTagName("path").item(0).getAttributes()
+                    .getNamedItem("d").getNodeValue());
+            assertEquals(-50, box[0], 0.001, s.name());
+            assertEquals(50, box[2], 0.001, s.name());
+            assertEquals(-20, box[1], 0.001, s.name());
+            assertEquals(20, box[3], 0.001, s.name());
+        }
+    }
+
+    /** Bounding box {minX, minY, maxX, maxY} of the absolute points of a path made of M and L commands. */
+    private static double[] pathBox(String d) {
+        double[] box = {1e9, 1e9, -1e9, -1e9};
+        for (String pair : d.replaceAll("[MLZ]", " ").trim().split("\\s+")) {
+            String[] xy = pair.split(",");
+            double x = Double.parseDouble(xy[0]);
+            double y = Double.parseDouble(xy[1]);
+            box[0] = Math.min(box[0], x);
+            box[1] = Math.min(box[1], y);
+            box[2] = Math.max(box[2], x);
+            box[3] = Math.max(box[3], y);
+        }
+        return box;
+    }
 }
