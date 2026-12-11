@@ -53,4 +53,31 @@ class NodeSizingTest {
         assertEquals(width, m[0], 0.01, shape.name());
         assertEquals(height, m[1], 0.01, shape.name());
     }
+
+    @Test
+    void circleRadiusIsHalfTheLabelDiagonalPlusPadding() {
+        double[] m = NodeSizing.measure(NodeShape.CIRCLE, LABEL);
+        assertEquals(Math.hypot(m[2], m[3]) + 32, m[0], 0.01);
+        assertEquals(m[0], m[1], 0.01);
+    }
+
+    @Test
+    void doubleCircleOuterRingIsTwelvePixelsBeyondTheInnerOne() {
+        double[] circle = NodeSizing.measure(NodeShape.CIRCLE, LABEL);
+        double[] dbl = NodeSizing.measure(NodeShape.DOUBLE_CIRCLE, LABEL);
+        assertEquals(circle[0] + 24, dbl[0], 0.01);
+    }
+
+    @Test
+    void shortCircleLabelIsNotStretchedToTheMinimumWidth() {
+        double[] m = NodeSizing.measure(NodeShape.CIRCLE, "A");
+        assertEquals(true, m[0] < 90);
+    }
+
+    @Test
+    void stadiumIsTallerByTheVerticalPaddingAndWiderThanTheLabel() {
+        double[] m = NodeSizing.measure(NodeShape.STADIUM, LABEL);
+        assertEquals(m[3] + 24, m[1], 0.01);
+        assertEquals(true, m[0] >= m[2] + 40 + m[1] / 4);
+    }
 }

@@ -96,7 +96,7 @@ final class NodeShapeSvg {
     private static void doubleCircle(SvgWriter w, double width) {
         w.start("g", "class", CONTAINER);
         w.empty("circle", "class", "outer-circle", "r", num(width / 2));
-        w.empty("circle", "class", "inner-circle", "r", num(width / 2 - 5));
+        w.empty("circle", "class", "inner-circle", "r", num(width / 2 - 12));
         w.end();
     }
 
