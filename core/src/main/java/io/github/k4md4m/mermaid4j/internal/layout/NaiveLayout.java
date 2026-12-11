@@ -46,7 +46,8 @@ public final class NaiveLayout {
             index.put(nodes.get(i).id(), i);
             sizes[i] = NodeSizing.measure(nodes.get(i).shape(), nodes.get(i).label());
         }
-        double[][] centers = place(chart, ranks(chart, index), sizes);
+        int[] rank = ranks(chart, index);
+        double[][] centers = place(chart, rank, sizes, labelGaps(chart, index, rank));
         Map<String, double[]> rects = new HashMap<>();
         List<double[]> clusterRects = clusters(chart, index, centers, sizes, rects);
         double[] shift = shift(centers, sizes, clusterRects);
@@ -142,8 +143,46 @@ public final class NaiveLayout {
         return post;
     }
 
+    /**
+     * Returns the gap after each rank. Mermaid puts every labelled edge into a label rank between its
+     * two node ranks, so such a gap is the spacing, the widest label along the main axis, and the
+     * spacing again; a gap without labels stays at the spacing. A multi-rank edge puts its label in
+     * the middle gap.
+     */
+    private static double[] labelGaps(Flowchart chart, Map<String, Integer> index, int[] rank) {
+        int ranks = 0;
+        for (int r : rank) {
+            ranks = Math.max(ranks, r + 1);
+        }
+        double[] gaps = new double[Math.max(ranks, 1)];
+        java.util.Arrays.fill(gaps, SPACING);
+        boolean vertical = chart.direction() == Direction.TB || chart.direction() == Direction.BT;
+        double[] label = new double[ranks];
+        for (FlowEdge e : chart.edges()) {
+            Integer from = index.get(e.from());
+            Integer to = index.get(e.to());
+            if (from == null || to == null || e.label().isEmpty()) {
+                continue;
+            }
+            int lo = Math.min(rank[from], rank[to]);
+            int hi = Math.max(rank[from], rank[to]);
+            if (hi == lo) {
+                continue;
+            }
+            double[] size = labelSize(e);
+            int gap = lo + (hi - lo - 1) / 2;
+            label[gap] = Math.max(label[gap], size[vertical ? 1 : 0]);
+        }
+        for (int r = 0; r < ranks; r++) {
+            if (label[r] > 0) {
+                gaps[r] = SPACING + label[r] + SPACING;
+            }
+        }
+        return gaps;
+    }
+
     /** Places the nodes on a grid, one rank per row (top-bottom) or column (left-right). */
-    private static double[][] place(Flowchart chart, int[] rank, double[][] sizes) {
+    private static double[][] place(Flowchart chart, int[] rank, double[][] sizes, double[] gaps) {
         int n = sizes.length;
         boolean vertical = chart.direction() == Direction.TB || chart.direction() == Direction.BT;
         int ranks = 0;
@@ -164,7 +203,7 @@ public final class NaiveLayout {
         for (int r = 0; r < ranks; r++) {
             widest = Math.max(widest, bandSpan[r]);
             bandStart[r] = total;
-            total += bandSize[r] + (r + 1 < ranks ? SPACING : 0);
+            total += bandSize[r] + (r + 1 < ranks ? gaps[r] : 0);
         }
         double[] cursor = new double[ranks];
         double[][] centers = new double[n][];

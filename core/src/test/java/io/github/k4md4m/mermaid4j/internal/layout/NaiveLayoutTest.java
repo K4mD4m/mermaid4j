@@ -96,6 +96,17 @@ class NaiveLayoutTest {
     }
 
     @Test
+    void labelledEdgeAddsLabelRank() {
+        Layout l = layout("flowchart LR\n  A -->|text| B");
+        EdgeRoute r = l.edges().get(0);
+        double gap = node(l, "B").cx() - node(l, "A").cx() - 152;
+        assertEquals(80 + r.labelWidth(), gap, 1e-9);
+        assertEquals(node(l, "A").cx() + 76 + 40 + r.labelWidth() / 2, r.label().x(), 1e-9);
+        Layout td = layout("flowchart TD\n  A -->|text| B");
+        assertEquals(45 + 80 + 21, node(td, "B").cy() - node(td, "A").cy());
+    }
+
+    @Test
     void surroundsSubgraphMembers() {
         Layout l = layout("flowchart TD\n  subgraph S [Group]\n    A --> B\n  end");
         ClusterBox c = l.clusters().get(0);
