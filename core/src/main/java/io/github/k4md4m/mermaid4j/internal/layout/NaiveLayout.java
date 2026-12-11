@@ -31,6 +31,10 @@ public final class NaiveLayout {
     private static final double EDGE_LABEL_WRAP = 200;
     private static final double LOOP_OFFSET = 20;
     private static final double PORT_MARGIN = 10;
+    private static final double NODE_WRAP = 120;
+    private static final double COLLAPSED_MIN_WIDTH = 80;
+    private static final double COLLAPSED_SEPARATOR_GAP = 8;
+    private static final double COLLAPSED_INDICATOR_ROW = 20;
 
     private NaiveLayout() {
     }
@@ -38,17 +42,21 @@ public final class NaiveLayout {
     /**
      * Lays out a flowchart.
      *
-     * @param chart the parsed flowchart
+     * @param source the parsed flowchart
      * @return the placed nodes, edges and subgraphs; the content starts at 12, 12
      */
-    public static Layout layout(Flowchart chart) {
+    public static Layout layout(Flowchart source) {
+        Set<String> collapsedIds = new HashSet<>();
+        Flowchart chart = collapse(source, collapsedIds);
         List<FlowNode> nodes = chart.nodes();
         int n = nodes.size();
         Map<String, Integer> index = new HashMap<>();
         double[][] sizes = new double[n][];
         for (int i = 0; i < n; i++) {
             index.put(nodes.get(i).id(), i);
-            sizes[i] = NodeSizing.measure(nodes.get(i).shape(), nodes.get(i).label());
+            sizes[i] = collapsedIds.contains(nodes.get(i).id())
+                    ? collapsedSize(nodes.get(i).label())
+                    : NodeSizing.measure(nodes.get(i).shape(), nodes.get(i).label());
         }
         int[] rank = ranks(chart, index);
         double[][] centers = place(chart, rank, sizes, labelGaps(chart, index, rank));
@@ -76,6 +84,81 @@ public final class NaiveLayout {
         }
         List<EdgeRoute> routes = routes(chart, byId);
         return withBounds(boxes, routes, clusterBoxes);
+    }
+
+    /**
+     * Replaces every collapsed subgraph by a single rectangle node with the subgraph title, and drops its
+     * members and the subgraphs nested in it. Edges are kept: those with a dropped end are skipped later.
+     * The ids of the collapsed subgraphs are added to {@code collapsedIds}.
+     */
+    private static Flowchart collapse(Flowchart chart, Set<String> collapsedIds) {
+        Map<String, FlowSubgraph> subs = new HashMap<>();
+        for (FlowSubgraph sub : chart.subgraphs()) {
+            subs.put(sub.id(), sub);
+        }
+        Set<String> hidden = new HashSet<>();
+        for (FlowSubgraph sub : chart.subgraphs()) {
+            if (sub.collapsed()) {
+                collapsedIds.add(sub.id());
+                hide(sub, subs, hidden);
+            }
+        }
+        if (collapsedIds.isEmpty()) {
+            return chart;
+        }
+        List<FlowNode> nodes = new ArrayList<>();
+        Set<String> placed = new HashSet<>();
+        for (FlowNode node : chart.nodes()) {
+            if (collapsedIds.contains(node.id()) && !hidden.contains(node.id())) {
+                nodes.add(collapsedNode(subs.get(node.id())));
+                placed.add(node.id());
+            } else if (!hidden.contains(node.id())) {
+                nodes.add(node);
+            }
+        }
+        for (String id : collapsedIds) {
+            if (!hidden.contains(id) && !placed.contains(id)) {
+                nodes.add(collapsedNode(subs.get(id)));
+            }
+        }
+        List<FlowSubgraph> kept = new ArrayList<>();
+        for (FlowSubgraph sub : chart.subgraphs()) {
+            if (!collapsedIds.contains(sub.id()) && !hidden.contains(sub.id())) {
+                kept.add(sub);
+            }
+        }
+        return new Flowchart(chart.direction(), chart.title(), chart.config(), nodes, chart.edges(), kept,
+                chart.classDefs());
+    }
+
+    /** Marks all members of a collapsed subgraph, at any depth, as hidden. */
+    private static void hide(FlowSubgraph sub, Map<String, FlowSubgraph> subs, Set<String> hidden) {
+        for (String member : sub.members()) {
+            if (hidden.add(member) && subs.containsKey(member)) {
+                hide(subs.get(member), subs, hidden);
+            }
+        }
+    }
+
+    private static FlowNode collapsedNode(FlowSubgraph sub) {
+        return new FlowNode(sub.id(), NodeShape.RECT, sub.title());
+    }
+
+    /**
+     * Size of a collapsed group, from Mermaid's {@code collapsedGroup} shape: the title plus the separator gap
+     * and the indicator row, padded by 8 on every side, and at least 80 wide.
+     *
+     * @return {width, height, labelWidth, labelHeight}
+     */
+    private static double[] collapsedSize(String title) {
+        List<String> lines = TextMeasurer.lines(LabelText.parse(title).plainText(), NODE_WRAP, FONT_SIZE);
+        double lw = 0;
+        for (String line : lines) {
+            lw = Math.max(lw, TextMeasurer.width(line, FONT_SIZE));
+        }
+        double lh = lines.size() * LINE_HEIGHT;
+        return new double[] {Math.max(lw + 2 * CLUSTER_PADDING, COLLAPSED_MIN_WIDTH),
+            lh + COLLAPSED_SEPARATOR_GAP + COLLAPSED_INDICATOR_ROW + 2 * CLUSTER_PADDING, lw, lh};
     }
 
     /** Assigns each node the length of the longest path that reaches it; edges closing a cycle are ignored. */

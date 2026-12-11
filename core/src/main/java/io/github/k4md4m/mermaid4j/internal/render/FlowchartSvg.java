@@ -34,6 +34,8 @@ public final class FlowchartSvg {
     private static final String ARROW_PATH = "arrowMarkerPath";
     private static final String XHTML = "http://www.w3.org/1999/xhtml";
     private static final double PADDING = 8;
+    private static final double COLLAPSED_SEPARATOR_GAP = 8;
+    private static final double COLLAPSED_INDICATOR_ROW = 20;
     private static final double TITLE_FONT_SIZE = 18;
     private static final double TITLE_OFFSET = 37;
     private static final double TITLE_ASCENT = 17;
@@ -46,6 +48,9 @@ public final class FlowchartSvg {
             "#my-svg .node rect,#my-svg .node circle,#my-svg .node polygon,#my-svg .node path{",
             "fill:#ececff;stroke:#9370db;stroke-width:1px;}",
             "#my-svg .cluster rect{fill:#ffffde;stroke:#aaaa33;stroke-width:1px;}",
+            "#my-svg .node .collapsed-group{fill:#ffffde;stroke:#aaaa33;}",
+            "#my-svg .node .collapsed-separator{stroke:#aaaa33;}",
+            "#my-svg .node .collapsed-indicator{fill:#aaaa33;}",
             "#my-svg .flowchart-link{stroke:#333;fill:none;stroke-width:2px;}",
             "#my-svg .edge-thickness-thick{stroke-width:3.5px;}",
             "#my-svg .edge-pattern-dotted{stroke-dasharray:3;}",
@@ -121,7 +126,7 @@ public final class FlowchartSvg {
         // Outer subgraphs come first; the model lists a nested subgraph before its parent.
         for (int i = layout.clusters().size() - 1; i >= 0; i--) {
             ClusterBox c = layout.clusters().get(i);
-            FlowSubgraph sub = chart.subgraphs().get(i);
+            FlowSubgraph sub = subgraph(chart, c.id());
             w.start("g", "class", "cluster", "id", SVG_ID + "-" + c.id(), "data-look", "neo");
             w.empty("rect", "x", num(c.x()), "y", num(c.y()), "width", num(c.width()), "height", num(c.height()));
             w.start("g", "class", "cluster-label",
@@ -131,6 +136,15 @@ public final class FlowchartSvg {
             w.end().end();
         }
         w.end();
+    }
+
+    private static FlowSubgraph subgraph(Flowchart chart, String id) {
+        for (FlowSubgraph sub : chart.subgraphs()) {
+            if (sub.id().equals(id)) {
+                return sub;
+            }
+        }
+        throw new IllegalStateException("no subgraph " + id);
     }
 
     private static void edges(SvgWriter w, Flowchart chart, Layout layout) {
@@ -219,8 +233,53 @@ public final class FlowchartSvg {
 
     private static void nodes(SvgWriter w, Flowchart chart, Layout layout) {
         w.start("g", "class", "nodes");
-        for (int i = 0; i < chart.nodes().size(); i++) {
-            node(w, chart.nodes().get(i), layout.nodes().get(i), i);
+        for (NodeBox box : layout.nodes()) {
+            FlowSubgraph collapsed = collapsedSubgraph(chart, box.id());
+            if (collapsed != null) {
+                collapsedGroup(w, collapsed, box);
+                continue;
+            }
+            for (int i = 0; i < chart.nodes().size(); i++) {
+                if (chart.nodes().get(i).id().equals(box.id())) {
+                    node(w, chart.nodes().get(i), box, i);
+                    break;
+                }
+            }
+        }
+        w.end();
+    }
+
+    private static FlowSubgraph collapsedSubgraph(Flowchart chart, String id) {
+        for (FlowSubgraph sub : chart.subgraphs()) {
+            if (sub.collapsed() && sub.id().equals(id)) {
+                return sub;
+            }
+        }
+        return null;
+    }
+
+    /** Writes a collapsed subgraph: rounded box, title, dashed separator and three indicator dots. */
+    private static void collapsedGroup(SvgWriter w, FlowSubgraph sub, NodeBox box) {
+        double x = -box.width() / 2;
+        double y = -box.height() / 2;
+        double labelShift = -(COLLAPSED_SEPARATOR_GAP + COLLAPSED_INDICATOR_ROW) / 2;
+        double separatorY = y + PADDING + box.labelHeight() + COLLAPSED_SEPARATOR_GAP;
+        w.start("g", "class", "node", "id", SVG_ID + "-" + sub.id(), "data-look", "neo",
+                "transform", "translate(" + num(box.cx()) + ", " + num(box.cy()) + ")");
+        w.empty("rect", "class", "basic label-container collapsed-group", "rx", "8", "ry", "8", "x", num(x),
+                "y", num(y), "width", num(box.width()), "height", num(box.height()));
+        w.start("g", "class", "label", "transform",
+                "translate(" + num(-box.labelWidth() / 2) + ", " + num(-box.labelHeight() / 2 + labelShift) + ")");
+        htmlLabel(w, box.labelWidth(), box.labelHeight(),
+                "display: table-cell; white-space: nowrap; line-height: 1.5; max-width: " + num(NODE_WRAP_WIDTH)
+                        + "px; text-align: center;",
+                "nodeLabel", plain(sub.title()));
+        w.end();
+        w.empty("line", "class", "collapsed-separator", "x1", num(x + PADDING), "y1", num(separatorY),
+                "x2", num(x + box.width() - PADDING), "y2", num(separatorY), "stroke-dasharray", "3, 3");
+        for (int i = -1; i <= 1; i++) {
+            w.empty("circle", "class", "collapsed-indicator", "cx", num(i * 10),
+                    "cy", num(separatorY + COLLAPSED_INDICATOR_ROW / 2), "r", "2.5");
         }
         w.end();
     }
