@@ -110,4 +110,18 @@ class NodeShapeSvgTest {
         assertEquals("", NodeShapeSvg.labelText(NodeShape.HOURGLASS, "text"));
         assertEquals("text", NodeShapeSvg.labelText(NodeShape.RECT, "text"));
     }
+
+    @Test
+    void parallelogramSlantIsHalfTheHeight() throws Exception {
+        assertEquals("-30,-20 50,-20 30,20 -50,20", shape(NodeShape.PARALLELOGRAM).getAttribute("points"));
+        assertEquals("-50,-20 30,-20 50,20 -30,20", shape(NodeShape.PARALLELOGRAM_ALT).getAttribute("points"));
+        assertEquals("-30,-20 30,-20 50,20 -50,20", shape(NodeShape.TRAPEZOID).getAttribute("points"));
+        assertEquals("-50,-20 50,-20 30,20 -30,20", shape(NodeShape.INV_TRAPEZOID).getAttribute("points"));
+    }
+
+    @Test
+    void hexagonInsetIsHeightOverThreePointFive() throws Exception {
+        String first = shape(NodeShape.HEXAGON).getAttribute("points").split(" ")[1];
+        assertEquals("-38.571", first.split(",")[0].substring(0, 7));
+    }
 }
