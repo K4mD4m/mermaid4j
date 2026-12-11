@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: Apache-2.0
+package io.github.k4md4m.mermaid4j.internal.render;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import javax.xml.parsers.DocumentBuilderFactory;
+import org.junit.jupiter.api.Test;
+import org.w3c.dom.Element;
+
+class NodeShapeSvgTest {
+
+    private static Element shape(NodeShape shape) throws Exception {
+        SvgWriter w = new SvgWriter().start("g");
+        NodeShapeSvg.write(w, shape, 100, 40);
+        String xml = w.end().finish();
+        Element g = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8))).getDocumentElement();
+        return (Element) g.getFirstChild();
+    }
+
+    private static int pointCount(Element polygon) {
+        return polygon.getAttribute("points").split(" ").length;
+    }
+
+    @Test
+    void rectShapesUseRectWithLabelContainer() throws Exception {
+        for (NodeShape s : new NodeShape[] {NodeShape.RECT, NodeShape.DATA_STORE, NodeShape.TEXT}) {
+            Element e = shape(s);
+            assertEquals("rect", e.getTagName());
+            assertEquals("basic label-container", e.getAttribute("class"));
+            assertEquals("-50", e.getAttribute("x"));
+            assertEquals("100", e.getAttribute("width"));
+        }
+    }
+
+    @Test
+    void roundedRectHasRadiusTwelve() throws Exception {
+        Element e = shape(NodeShape.ROUND);
+        assertEquals("rect", e.getTagName());
+        assertEquals("12", e.getAttribute("rx"));
+        assertEquals("12", e.getAttribute("ry"));
+    }
+
+    @Test
+    void polygonsHaveMermaidPointCounts() throws Exception {
+        for (NodeShape s : new NodeShape[] {NodeShape.DIAMOND, NodeShape.PARALLELOGRAM, NodeShape.PARALLELOGRAM_ALT,
+            NodeShape.TRAPEZOID, NodeShape.INV_TRAPEZOID}) {
+            assertEquals(4, pointCount(shape(s)), s.name());
+        }
+        assertEquals(6, pointCount(shape(NodeShape.HEXAGON)));
+        assertEquals(6, pointCount(shape(NodeShape.NOTCHED_RECT)));
+        assertEquals(10, pointCount(shape(NodeShape.SUBROUTINE)));
+        assertEquals("polygon", shape(NodeShape.DIAMOND).getTagName());
+    }
+
+    @Test
+    void cylindersUseOnePath() throws Exception {
+        for (NodeShape s : new NodeShape[] {NodeShape.CYLINDER, NodeShape.LINED_CYLINDER, NodeShape.H_CYLINDER}) {
+            Element e = shape(s);
+            assertEquals("path", e.getTagName());
+            assertTrue(e.getAttribute("class").contains("outer-path"));
+        }
+    }
+
+    @Test
+    void circlesUseCircleElements() throws Exception {
+        Element circle = shape(NodeShape.CIRCLE);
+        assertEquals("circle", circle.getTagName());
+        assertEquals("50", circle.getAttribute("r"));
+        assertEquals("7", shape(NodeShape.SMALL_CIRCLE).getAttribute("r"));
+        assertEquals("g", shape(NodeShape.DOUBLE_CIRCLE).getTagName());
+        assertEquals(2, shape(NodeShape.DOUBLE_CIRCLE).getElementsByTagName("circle").getLength());
+    }
+
+    @Test
+    void otherShapesUseGroupWithOnePath() throws Exception {
+        for (NodeShape s : new NodeShape[] {NodeShape.STADIUM, NodeShape.ASYMMETRIC, NodeShape.CLOUD,
+            NodeShape.DOCUMENT, NodeShape.FORK, NodeShape.HOURGLASS, NodeShape.BOLT}) {
+            Element e = shape(s);
+            assertEquals("g", e.getTagName(), s.name());
+            assertTrue(e.getAttribute("class").contains("outer-path"));
+            assertEquals(1, e.getElementsByTagName("path").getLength());
+        }
+    }
+
+    @Test
+    void everyShapeProducesAnElement() throws Exception {
+        for (NodeShape s : NodeShape.values()) {
+            assertTrue(shape(s) != null, s.name());
+        }
+    }
+
+    @Test
+    void someShapesShowNoLabel() {
+        for (NodeShape s : new NodeShape[] {NodeShape.SMALL_CIRCLE, NodeShape.FRAMED_CIRCLE,
+            NodeShape.FILLED_CIRCLE, NodeShape.FORK, NodeShape.BOLT, NodeShape.CROSSED_CIRCLE}) {
+            assertFalse(NodeShapeSvg.hasLabel(s), s.name());
+        }
+        assertTrue(NodeShapeSvg.hasLabel(NodeShape.RECT));
+        assertTrue(NodeShapeSvg.hasLabel(NodeShape.HOURGLASS));
+    }
+
+    @Test
+    void hourglassHasEmptyLabelText() {
+        assertEquals("", NodeShapeSvg.labelText(NodeShape.HOURGLASS, "text"));
+        assertEquals("text", NodeShapeSvg.labelText(NodeShape.RECT, "text"));
+    }
+}

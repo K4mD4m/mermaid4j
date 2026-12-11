@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: Apache-2.0
+package io.github.k4md4m.mermaid4j.internal.layout;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.k4md4m.mermaid4j.internal.parse.FlowchartParser;
+import org.junit.jupiter.api.Test;
+
+class NaiveLayoutTest {
+
+    private static Layout layout(String source) {
+        return NaiveLayout.layout(FlowchartParser.parse(source));
+    }
+
+    private static NodeBox node(Layout l, String id) {
+        return l.nodes().stream().filter(n -> n.id().equals(id)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void placesSingleNodeAtOrigin() {
+        Layout l = layout("flowchart TD\n  A");
+        NodeBox a = node(l, "A");
+        assertEquals(152, a.width());
+        assertEquals(45, a.height());
+        assertEquals(12 + 76, a.cx());
+        assertEquals(12 + 22.5, a.cy());
+        assertEquals(12, l.x());
+        assertEquals(12, l.y());
+        assertEquals(152, l.width());
+        assertEquals(45, l.height());
+    }
+
+    @Test
+    void stacksRanksTopDownWithSpacing() {
+        Layout l = layout("flowchart TD\n  A --> B --> C");
+        assertEquals(node(l, "A").cy() + 45 + 40, node(l, "B").cy());
+        assertEquals(node(l, "B").cy() + 45 + 40, node(l, "C").cy());
+        assertEquals(node(l, "A").cx(), node(l, "C").cx());
+    }
+
+    @Test
+    void ranksByLongestPath() {
+        Layout l = layout("flowchart TD\n  A --> B --> C\n  A --> C");
+        assertTrue(node(l, "C").cy() > node(l, "B").cy());
+    }
+
+    @Test
+    void placesSiblingsSideBySide() {
+        Layout l = layout("flowchart TD\n  A --> B\n  A --> C");
+        assertEquals(node(l, "B").cy(), node(l, "C").cy());
+        assertEquals(node(l, "B").cx() + 152 + 40, node(l, "C").cx());
+    }
+
+    @Test
+    void leftToRightUsesColumns() {
+        Layout l = layout("flowchart LR\n  A --> B");
+        assertEquals(node(l, "A").cy(), node(l, "B").cy());
+        assertEquals(node(l, "A").cx() + 152 + 40, node(l, "B").cx());
+    }
+
+    @Test
+    void reversedDirectionsFlipTheOrder() {
+        Layout bt = layout("flowchart BT\n  A --> B");
+        assertTrue(node(bt, "A").cy() > node(bt, "B").cy());
+        Layout rl = layout("flowchart RL\n  A --> B");
+        assertTrue(node(rl, "A").cx() > node(rl, "B").cx());
+    }
+
+    @Test
+    void survivesCyclesAndSelfLoops() {
+        Layout l = layout("flowchart TD\n  A --> B --> C --> A\n  C --> C");
+        assertEquals(3, l.nodes().size());
+        assertEquals(4, l.edges().size());
+        assertTrue(node(l, "A").cy() < node(l, "B").cy());
+        assertTrue(node(l, "B").cy() < node(l, "C").cy());
+    }
+
+    @Test
+    void routesEdgesBorderToBorder() {
+        Layout l = layout("flowchart LR\n  A --> B");
+        EdgeRoute r = l.edges().get(0);
+        assertEquals(2, r.points().size());
+        assertEquals(12 + 152, r.points().get(0).x(), 1e-9);
+        assertEquals(12 + 152 + 40, r.points().get(1).x(), 1e-9);
+        assertEquals(0, r.labelWidth());
+    }
+
+    @Test
+    void measuresEdgeLabels() {
+        Layout l = layout("flowchart LR\n  A -->|yes| B");
+        EdgeRoute r = l.edges().get(0);
+        assertTrue(r.labelWidth() > 0);
+        assertEquals(21, r.labelHeight());
+        assertEquals((r.points().get(0).x() + r.points().get(1).x()) / 2, r.label().x(), 1e-9);
+    }
+
+    @Test
+    void surroundsSubgraphMembers() {
+        Layout l = layout("flowchart TD\n  subgraph S [Group]\n    A --> B\n  end");
+        ClusterBox c = l.clusters().get(0);
+        assertEquals("S", c.id());
+        NodeBox a = node(l, "A");
+        NodeBox b = node(l, "B");
+        assertTrue(c.x() < a.cx() - a.width() / 2);
+        assertTrue(c.y() + 21 < a.cy() - a.height() / 2);
+        assertTrue(c.y() + c.height() > b.cy() + b.height() / 2);
+        assertEquals(12, l.x());
+        assertEquals(12, l.y());
+        assertEquals(c.x(), l.x());
+    }
+
+    @Test
+    void endsEdgeToSubgraphOnTheClusterBox() {
+        Layout l = layout("flowchart TD\n  X --> S\n  subgraph S\n    A\n  end");
+        ClusterBox c = l.clusters().get(0);
+        EdgeRoute r = l.edges().get(0);
+        Point end = r.points().get(1);
+        boolean onBorder = Math.abs(end.x() - c.x()) < 1e-9 || Math.abs(end.x() - (c.x() + c.width())) < 1e-9
+                || Math.abs(end.y() - c.y()) < 1e-9 || Math.abs(end.y() - (c.y() + c.height())) < 1e-9;
+        assertTrue(onBorder);
+    }
+
+    @Test
+    void emptyChartHasEmptyBounds() {
+        Layout l = layout("flowchart TD");
+        assertEquals(0, l.nodes().size());
+        assertEquals(0, l.width());
+    }
+}

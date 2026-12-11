@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: Apache-2.0
+package io.github.k4md4m.mermaid4j.internal.layout;
+
+import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
+import io.github.k4md4m.mermaid4j.internal.text.LabelText;
+import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
+import java.util.List;
+
+/** Computes the size of a node box and of its label from the label text, following Mermaid's padding. */
+final class NodeSizing {
+
+    private static final double FONT_SIZE = 14;
+    private static final double WRAP_WIDTH = 120;
+    private static final double MIN_LABEL_WIDTH = 120;
+
+    private NodeSizing() {
+    }
+
+    /**
+     * Measures a node.
+     *
+     * @param shape the node shape
+     * @param label the label source text
+     * @return {width, height, labelWidth, labelHeight}; the label size is 0 for shapes without text
+     */
+    static double[] measure(NodeShape shape, String label) {
+        double[] fixed = fixedSize(shape);
+        if (fixed != null) {
+            return fixed;
+        }
+        List<String> lines = TextMeasurer.lines(LabelText.parse(label).plainText(), WRAP_WIDTH, FONT_SIZE);
+        double natural = 0;
+        for (String line : lines) {
+            natural = Math.max(natural, TextMeasurer.width(line, FONT_SIZE));
+        }
+        double lh = lines.size() * TextMeasurer.lineHeight(FONT_SIZE);
+        double lw = Math.max(natural, MIN_LABEL_WIDTH);
+        return switch (shape) {
+            case ROUND -> new double[] {lw + 30, lh + 30, lw, lh};
+            case DIAMOND -> new double[] {lw + lh + 30, lw + lh + 30, lw, lh};
+            case CIRCLE -> circle(natural, lh, 30);
+            case DOUBLE_CIRCLE -> circle(natural, lh, 40);
+            default -> new double[] {lw + 32, lh + 24, lw, lh};
+        };
+    }
+
+    private static double[] circle(double natural, double lh, double padding) {
+        double d = Math.max(natural, lh) + padding;
+        return new double[] {d, d, natural, lh};
+    }
+
+    /** Shapes that ignore their label: {width, height, 0, 0}, or {@code null} for the others. */
+    private static double[] fixedSize(NodeShape shape) {
+        return switch (shape) {
+            case SMALL_CIRCLE, FRAMED_CIRCLE, FILLED_CIRCLE -> new double[] {14, 14, 0, 0};
+            case FORK -> new double[] {70, 10, 0, 0};
+            case BOLT -> new double[] {35, 70, 0, 0};
+            case CROSSED_CIRCLE -> new double[] {60, 60, 0, 0};
+            case HOURGLASS -> new double[] {30, 30, 0, 0};
+            default -> null;
+        };
+    }
+}

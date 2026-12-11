@@ -45,7 +45,11 @@ final class SvgWriter {
         return out.toString();
     }
 
-    /** Escapes {@code & < > " '} for use in XML text or attribute values. */
+    /**
+     * Escapes {@code & < > " '} for use in XML text or attribute values and drops characters that
+     * XML 1.0 cannot represent: C0 controls except tab, line feed and carriage return, U+FFFE, U+FFFF
+     * and unpaired surrogates.
+     */
     static String escape(String s) {
         StringBuilder b = new StringBuilder(s.length() + 8);
         for (int i = 0; i < s.length(); i++) {
@@ -56,10 +60,33 @@ final class SvgWriter {
                 case '>' -> b.append("&gt;");
                 case '"' -> b.append("&quot;");
                 case '\'' -> b.append("&apos;");
-                default -> b.append(c);
+                default -> {
+                    if (Character.isHighSurrogate(c) && i + 1 < s.length()
+                            && Character.isLowSurrogate(s.charAt(i + 1))) {
+                        b.append(c).append(s.charAt(++i));
+                    } else if (validXmlChar(c)) {
+                        b.append(c);
+                    }
+                }
             }
         }
         return b.toString();
+    }
+
+    private static boolean validXmlChar(char c) {
+        if (c < 0x20) {
+            return c == '\t' || c == '\n' || c == '\r';
+        }
+        return !Character.isSurrogate(c) && c != '\uFFFE' && c != '\uFFFF';
+    }
+
+    /** Formats a number with at most three decimals, never in scientific notation. */
+    static String num(double v) {
+        if (Double.isNaN(v) || Double.isInfinite(v)) {
+            return "0";
+        }
+        String s = java.math.BigDecimal.valueOf(Math.round(v * 1000) / 1000.0).stripTrailingZeros().toPlainString();
+        return s.equals("-0") ? "0" : s;
     }
 
     private void tag(String name, String[] attrs) {
