@@ -95,8 +95,8 @@ class FlowchartSvgTest {
         assertEquals("url(#my-svg_flowchart-v2-pointEnd-margin)", first.getAttribute("marker-end"));
         assertFalse(first.hasAttribute("marker-start"));
         String json = new String(Base64.getDecoder().decode(first.getAttribute("data-points")), StandardCharsets.UTF_8);
-        assertEquals("[{\"x\":164,\"y\":34.5},{\"x\":204,\"y\":34.5}]", json);
-        assertEquals("M 164,34.5 L 204,34.5", first.getAttribute("d"));
+        assertEquals("[{\"x\":164,\"y\":27},{\"x\":204,\"y\":27}]", json);
+        assertEquals("M 164,27 L 204,27", first.getAttribute("d"));
 
         Element both = edges.get(1);
         assertEquals("url(#my-svg_flowchart-v2-pointStart-margin)", both.getAttribute("marker-start"));

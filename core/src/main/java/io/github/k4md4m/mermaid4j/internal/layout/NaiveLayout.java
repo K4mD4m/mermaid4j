@@ -6,12 +6,15 @@ import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.FlowSubgraph;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
+import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.text.LabelText;
 import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * A simple grid layout: nodes are ranked by the longest path along the edges, each rank is one row
@@ -27,6 +30,7 @@ public final class NaiveLayout {
     private static final double FONT_SIZE = 14;
     private static final double EDGE_LABEL_WRAP = 200;
     private static final double LOOP_OFFSET = 20;
+    private static final double PORT_MARGIN = 10;
 
     private NaiveLayout() {
     }
@@ -273,6 +277,14 @@ public final class NaiveLayout {
     }
 
     private static List<EdgeRoute> routes(Flowchart chart, Map<String, double[]> boxes) {
+        Map<String, Double> ports = ports(chart, boxes);
+        Set<String> rects = new HashSet<>();
+        for (FlowNode node : chart.nodes()) {
+            if (node.shape() == NodeShape.RECT) {
+                rects.add(node.id());
+            }
+        }
+        boolean vertical = chart.direction() == Direction.TB || chart.direction() == Direction.BT;
         List<EdgeRoute> routes = new ArrayList<>();
         for (int i = 0; i < chart.edges().size(); i++) {
             FlowEdge edge = chart.edges().get(i);
@@ -281,7 +293,14 @@ public final class NaiveLayout {
             if (from == null || to == null) {
                 continue;
             }
-            List<Point> points = edge.from().equals(edge.to()) ? loop(from) : straight(from, to);
+            List<Point> points;
+            if (edge.from().equals(edge.to())) {
+                points = loop(from);
+            } else {
+                Double fp = rects.contains(edge.from()) ? ports.get(i + ":from") : null;
+                Double tp = rects.contains(edge.to()) ? ports.get(i + ":to") : null;
+                points = fp == null && tp == null ? straight(from, to) : ported(from, to, fp, tp, vertical);
+            }
             Point a = points.get(0);
             Point b = points.get(points.size() - 1);
             Point mid = new Point((a.x() + b.x()) / 2, (a.y() + b.y()) / 2);
@@ -289,6 +308,70 @@ public final class NaiveLayout {
             routes.add(new EdgeRoute(i, points, mid, label[0], label[1]));
         }
         return routes;
+    }
+
+    /**
+     * Spreads the edges that leave or enter the same side of a node evenly along that side, like Mermaid's ports.
+     * Returns the cross-axis coordinate of each edge end, keyed {@code <edge>:from} or {@code <edge>:to}; edges
+     * between nodes of the same rank and self-loops get no entry.
+     */
+    private static Map<String, Double> ports(Flowchart chart, Map<String, double[]> boxes) {
+        boolean vertical = chart.direction() == Direction.TB || chart.direction() == Direction.BT;
+        int main = vertical ? 1 : 0;
+        int cross = 1 - main;
+        Map<String, List<double[]>> sides = new HashMap<>();
+        for (int i = 0; i < chart.edges().size(); i++) {
+            FlowEdge edge = chart.edges().get(i);
+            double[] from = boxes.get(edge.from());
+            double[] to = boxes.get(edge.to());
+            if (from == null || to == null || edge.from().equals(edge.to())) {
+                continue;
+            }
+            double delta = to[main] + to[main + 2] / 2 - from[main] - from[main + 2] / 2;
+            if (Math.abs(delta) < 1e-6) {
+                continue;
+            }
+            String sign = delta > 0 ? "+" : "-";
+            String other = delta > 0 ? "-" : "+";
+            sides.computeIfAbsent(edge.from() + sign, k -> new ArrayList<>())
+                    .add(new double[] {i, 0, to[cross] + to[cross + 2] / 2});
+            sides.computeIfAbsent(edge.to() + other, k -> new ArrayList<>())
+                    .add(new double[] {i, 1, from[cross] + from[cross + 2] / 2});
+        }
+        Map<String, Double> ports = new HashMap<>();
+        for (Map.Entry<String, List<double[]>> side : sides.entrySet()) {
+            List<double[]> ends = side.getValue();
+            ends.sort((x, y) -> Double.compare(x[2], y[2]));
+            String id = side.getKey().substring(0, side.getKey().length() - 1);
+            double[] box = boxes.get(id);
+            int n = ends.size();
+            for (int k = 0; k < n; k++) {
+                double pos = box[cross] + PORT_MARGIN + (box[cross + 2] - 2 * PORT_MARGIN) * (k + 1) / (n + 1);
+                ports.put((int) ends.get(k)[0] + (ends.get(k)[1] == 0 ? ":from" : ":to"), pos);
+            }
+        }
+        return ports;
+    }
+
+    /** A straight edge whose ends sit at the given cross-axis ports; a null port falls back to the box border. */
+    private static List<Point> ported(double[] from, double[] to, Double fp, Double tp, boolean vertical) {
+        int main = vertical ? 1 : 0;
+        boolean forward = to[main] + to[main + 2] / 2 > from[main] + from[main + 2] / 2;
+        double fm = forward ? from[main] + from[main + 2] : from[main];
+        double tm = forward ? to[main] : to[main] + to[main + 2];
+        Point a = fp == null ? null : vertical ? new Point(fp, fm) : new Point(fm, fp);
+        Point b = tp == null ? null : vertical ? new Point(tp, tm) : new Point(tm, tp);
+        if (a == null) {
+            a = border(from, b.x() - center(from, 0), b.y() - center(from, 1));
+        }
+        if (b == null) {
+            b = border(to, a.x() - center(to, 0), a.y() - center(to, 1));
+        }
+        return List.of(a, b);
+    }
+
+    private static double center(double[] box, int axis) {
+        return box[axis] + box[axis + 2] / 2;
     }
 
     private static double[] labelSize(FlowEdge edge) {

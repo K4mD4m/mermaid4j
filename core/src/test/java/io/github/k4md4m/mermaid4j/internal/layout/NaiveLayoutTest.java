@@ -138,4 +138,16 @@ class NaiveLayoutTest {
         assertEquals(0, l.nodes().size());
         assertEquals(0, l.width());
     }
+
+    @Test
+    void spreadsEdgeEndpointsAlongSide() {
+        Layout l = layout("flowchart TD\n  A --> B\n  A --> C\n  A --> D");
+        NodeBox a = node(l, "A");
+        double left = a.cx() - a.width() / 2;
+        for (int k = 0; k < 3; k++) {
+            Point p = l.edges().get(k).points().get(0);
+            assertEquals(left + 10 + (a.width() - 20) * (k + 1) / 4, p.x(), 1e-6);
+            assertEquals(a.cy() + a.height() / 2, p.y(), 1e-6);
+        }
+    }
 }
