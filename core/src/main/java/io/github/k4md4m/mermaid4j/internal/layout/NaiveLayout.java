@@ -62,7 +62,8 @@ public final class NaiveLayout {
         double[][] centers = place(chart, rank, sizes, labelGaps(chart, index, rank));
         Map<String, double[]> rects = new HashMap<>();
         List<double[]> clusterRects = clusters(chart, index, centers, sizes, rects);
-        double[] shift = shift(centers, sizes, clusterRects);
+        double[][] over = overflows(chart, sizes, collapsedIds);
+        double[] shift = shift(centers, sizes, over, clusterRects);
 
         List<NodeBox> boxes = new ArrayList<>();
         Map<String, double[]> byId = new HashMap<>();
@@ -83,7 +84,7 @@ public final class NaiveLayout {
             clusterBoxes.add(new ClusterBox(chart.subgraphs().get(i).id(), r[0], r[1], r[2], r[3], c[4], LINE_HEIGHT));
         }
         List<EdgeRoute> routes = routes(chart, byId);
-        return withBounds(boxes, routes, clusterBoxes);
+        return withBounds(boxes, over, routes, clusterBoxes);
     }
 
     /**
@@ -342,12 +343,12 @@ public final class NaiveLayout {
     }
 
     /** Returns the translation that moves the top-left of the content to the origin. */
-    private static double[] shift(double[][] centers, double[][] sizes, List<double[]> clusters) {
+    private static double[] shift(double[][] centers, double[][] sizes, double[][] over, List<double[]> clusters) {
         double minX = Double.MAX_VALUE;
         double minY = Double.MAX_VALUE;
         for (int i = 0; i < centers.length; i++) {
-            minX = Math.min(minX, centers[i][0] - sizes[i][0] / 2);
-            minY = Math.min(minY, centers[i][1] - sizes[i][1] / 2);
+            minX = Math.min(minX, centers[i][0] - sizes[i][0] / 2 - over[i][0]);
+            minY = Math.min(minY, centers[i][1] - sizes[i][1] / 2 - over[i][1]);
         }
         for (double[] c : clusters) {
             minX = Math.min(minX, c[0]);
@@ -361,10 +362,10 @@ public final class NaiveLayout {
 
     private static List<EdgeRoute> routes(Flowchart chart, Map<String, double[]> boxes) {
         Map<String, Double> ports = ports(chart, boxes);
-        Set<String> rects = new HashSet<>();
+        Set<String> diamonds = new HashSet<>();
         for (FlowNode node : chart.nodes()) {
-            if (node.shape() == NodeShape.RECT) {
-                rects.add(node.id());
+            if (node.shape() == NodeShape.DIAMOND) {
+                diamonds.add(node.id());
             }
         }
         boolean vertical = chart.direction() == Direction.TB || chart.direction() == Direction.BT;
@@ -377,16 +378,24 @@ public final class NaiveLayout {
                 continue;
             }
             List<Point> points;
+            boolean ported = false;
             if (edge.from().equals(edge.to())) {
                 points = loop(from);
             } else {
-                Double fp = rects.contains(edge.from()) ? ports.get(i + ":from") : null;
-                Double tp = rects.contains(edge.to()) ? ports.get(i + ":to") : null;
-                points = fp == null && tp == null ? straight(from, to) : ported(from, to, fp, tp, vertical);
+                Double fp = ports.get(i + ":from");
+                Double tp = ports.get(i + ":to");
+                ported = fp != null || tp != null;
+                points = ported
+                        ? ported(from, to, fp, tp, vertical, diamonds.contains(edge.from()), diamonds.contains(edge.to()))
+                        : straight(from, to);
             }
             Point a = points.get(0);
             Point b = points.get(points.size() - 1);
             Point mid = new Point((a.x() + b.x()) / 2, (a.y() + b.y()) / 2);
+            if (ported) {
+                // Mermaid centres the label across the gap on the main axis, at the target end's cross coordinate.
+                mid = vertical ? new Point(b.x(), mid.y()) : new Point(mid.x(), b.y());
+            }
             double[] label = labelSize(edge);
             routes.add(new EdgeRoute(i, points, mid, label[0], label[1]));
         }
@@ -437,11 +446,18 @@ public final class NaiveLayout {
     }
 
     /** A straight edge whose ends sit at the given cross-axis ports; a null port falls back to the box border. */
-    private static List<Point> ported(double[] from, double[] to, Double fp, Double tp, boolean vertical) {
+    private static List<Point> ported(double[] from, double[] to, Double fp, Double tp, boolean vertical,
+            boolean fromDiamond, boolean toDiamond) {
         int main = vertical ? 1 : 0;
         boolean forward = to[main] + to[main + 2] / 2 > from[main] + from[main + 2] / 2;
         double fm = forward ? from[main] + from[main + 2] : from[main];
         double tm = forward ? to[main] : to[main] + to[main + 2];
+        if (fromDiamond && fp != null) {
+            fm = onDiamond(from, main, fp, forward);
+        }
+        if (toDiamond && tp != null) {
+            tm = onDiamond(to, main, tp, !forward);
+        }
         Point a = fp == null ? null : vertical ? new Point(fp, fm) : new Point(fm, fp);
         Point b = tp == null ? null : vertical ? new Point(tp, tm) : new Point(tm, tp);
         if (a == null) {
@@ -451,6 +467,14 @@ public final class NaiveLayout {
             b = border(to, a.x() - center(to, 0), a.y() - center(to, 1));
         }
         return List.of(a, b);
+    }
+
+    /** Main-axis coordinate where a diamond's outline meets the cross-axis position {@code port}. */
+    private static double onDiamond(double[] box, int main, double port, boolean positiveSide) {
+        int cross = 1 - main;
+        double half = box[cross + 2] / 2;
+        double depth = Math.max(0, 1 - Math.abs(port - center(box, cross)) / half) * box[main + 2] / 2;
+        return center(box, main) + (positiveSide ? depth : -depth);
     }
 
     private static double center(double[] box, int axis) {
@@ -498,10 +522,24 @@ public final class NaiveLayout {
                 new Point(right + LOOP_OFFSET, cy + q), new Point(right, cy + q));
     }
 
-    private static Layout withBounds(List<NodeBox> nodes, List<EdgeRoute> routes, List<ClusterBox> clusters) {
+    /** Per node, how far the drawn shape reaches past its layout box on each side: {horizontal, vertical}. */
+    private static double[][] overflows(Flowchart chart, double[][] sizes, Set<String> collapsedIds) {
+        double[][] over = new double[sizes.length][];
+        for (int i = 0; i < sizes.length; i++) {
+            FlowNode node = chart.nodes().get(i);
+            over[i] = collapsedIds.contains(node.id()) ? new double[] {0, 0}
+                    : NodeSizing.overflow(node.shape(), sizes[i][0], sizes[i][1]);
+        }
+        return over;
+    }
+
+    private static Layout withBounds(List<NodeBox> nodes, double[][] over, List<EdgeRoute> routes,
+            List<ClusterBox> clusters) {
         double[] box = {Double.MAX_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE};
-        for (NodeBox b : nodes) {
-            grow(box, b.cx() - b.width() / 2, b.cy() - b.height() / 2, b.width(), b.height());
+        for (int i = 0; i < nodes.size(); i++) {
+            NodeBox b = nodes.get(i);
+            grow(box, b.cx() - b.width() / 2 - over[i][0], b.cy() - b.height() / 2 - over[i][1],
+                    b.width() + 2 * over[i][0], b.height() + 2 * over[i][1]);
         }
         for (ClusterBox c : clusters) {
             grow(box, c.x(), c.y(), c.width(), c.height());
