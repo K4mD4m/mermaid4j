@@ -150,4 +150,25 @@ class NaiveLayoutTest {
             assertEquals(a.cy() + a.height() / 2, p.y(), 1e-6);
         }
     }
+
+    @Test
+    void diamondEdgeEndsSitOnTheOutlineAtThePort() {
+        Layout l = layout("flowchart TD\n A{x} --> B\n A --> C\n A --> D");
+        NodeBox a = l.nodes().get(0);
+        for (EdgeRoute r : l.edges()) {
+            Point p = r.points().get(0);
+            double sum = Math.abs(p.x() - a.cx()) / (a.width() / 2) + Math.abs(p.y() - a.cy()) / (a.height() / 2);
+            assertEquals(1.0, sum, 1e-6);
+        }
+    }
+
+    @Test
+    void edgeLabelSitsMidGapAtTheTargetPortCoordinate() {
+        Layout l = layout("flowchart TD\n A(x) -->|hi| B\n A --> C");
+        EdgeRoute r = l.edges().get(0);
+        Point a = r.points().get(0);
+        Point b = r.points().get(1);
+        assertEquals(b.x(), r.label().x(), 1e-6);
+        assertEquals((a.y() + b.y()) / 2, r.label().y(), 1e-6);
+    }
 }
