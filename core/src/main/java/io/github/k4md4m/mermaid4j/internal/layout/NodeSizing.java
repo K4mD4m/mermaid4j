@@ -56,6 +56,10 @@ final class NodeSizing {
             case CYLINDER -> cylinder(lw, lh, 24, 24);
             case LINED_CYLINDER -> cylinder(lw, lh, 32, 48);
             case H_CYLINDER -> tiltedCylinder(lw, lh);
+            case DOCUMENT -> new double[] {Math.max(lw + 32, 14), 1.5 * (lh + 24), lw, lh};
+            case LINED_DOCUMENT -> new double[] {1.1 * (lw + 32), 1.5 * (lh + 24), lw, lh};
+            case TAGGED_DOCUMENT -> new double[] {1.1 * (lw + 30), 1.25 * (lh + 30), lw, lh};
+            case STACKED_DOCUMENT -> new double[] {lw + 32 + 20, 1.375 * (lh + 36) + 20, lw, lh};
             case CIRCLE -> circle(circleWidth, lh, 0);
             case DOUBLE_CIRCLE -> circle(circleWidth, lh, DOUBLE_CIRCLE_GAP);
             case STADIUM -> stadium(lw, lh);
@@ -80,6 +84,10 @@ final class NodeSizing {
             default -> new double[] {0, 0};
         };
     }
+
+    // Document shapes: the layout box is the bounding box of the drawn outline, which includes the wave. Mermaid
+    // pads the label by 16/12 (doc, lin-doc, docs: 16/36 vertically) or 15 (tag-doc), then adds the wave amplitude
+    // (an eighth or a quarter of the padded height) below the box; WaveShapes inverts these formulas.
 
     /** Cap radius of a cylinder whose capped dimension (the width of an upright one) is {@code span}. */
     private static double capRadius(double span) {
