@@ -60,6 +60,10 @@ final class NodeSizing {
             case LINED_DOCUMENT -> new double[] {1.1 * (lw + 32), 1.5 * (lh + 24), lw, lh};
             case TAGGED_DOCUMENT -> new double[] {1.1 * (lw + 30), 1.25 * (lh + 30), lw, lh};
             case STACKED_DOCUMENT -> new double[] {lw + 32 + 20, 1.375 * (lh + 36) + 20, lw, lh};
+            case DATA_STORE -> new double[] {lw + 60, lh + 30, lw, lh};
+            case DELAY -> delay(lw, lh);
+            case CURVED_TRAPEZOID -> curvedTrapezoid(lw, lh);
+            case BOW_RECT -> bowRect(lw, lh);
             case CIRCLE -> circle(circleWidth, lh, 0);
             case DOUBLE_CIRCLE -> circle(circleWidth, lh, DOUBLE_CIRCLE_GAP);
             case STADIUM -> stadium(lw, lh);
@@ -121,6 +125,33 @@ final class NodeSizing {
         double h = lh + 12;
         double rx = h / 2 / (2.5 + h / 50);
         return new double[] {lw + 12 + rx, h, lw, lh};
+    }
+
+    /** Cap clearance: how far a half circle of radius {@code h / 2} must sit from the label corners. */
+    private static double capClearance(double h, double lh) {
+        double r = h / 2;
+        return r - Math.sqrt(Math.max(0, r * r - lh * lh / 4));
+    }
+
+    /** Delay: a rectangle with a half-round right end; the label keeps clear of the cap. */
+    private static double[] delay(double lw, double lh) {
+        double h = lh + 24;
+        return new double[] {lw + 2 * capClearance(h, lh) + 32, h, lw, lh};
+    }
+
+    /** Display: pointed left side, round right side; at least a quarter wider than the padded label. */
+    private static double[] curvedTrapezoid(double lw, double lh) {
+        double h = lh + 24;
+        double side = Math.max(h / 4, capClearance(h, lh));
+        double w = Math.max(lw + 32 + 2 * side, (lw + 32) * 1.25);
+        return new double[] {w, h, lw, lh};
+    }
+
+    /** Stored data: the concave arcs of height h/2 by rx add one sagitta (= rx) to the padded width. */
+    private static double[] bowRect(double lw, double lh) {
+        double h = lh + 12;
+        double rx = h / 2 / (2.5 + h / 50);
+        return new double[] {lw + 32 + rx, h, lw, lh};
     }
 
     /** Triangles are as tall as they are wide: the label width plus 30, plus the label height. */
