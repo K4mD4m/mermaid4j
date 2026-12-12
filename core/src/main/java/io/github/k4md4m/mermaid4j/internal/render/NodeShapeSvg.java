@@ -50,6 +50,13 @@ final class NodeShapeSvg {
             case SLOPED_RECT -> group(w, slopedRect(width, height));
             case TRIANGLE -> group(w, triangle(width, height, 1));
             case FLIPPED_TRIANGLE -> group(w, triangle(width, height, -1));
+            case DOCUMENT, LINED_DOCUMENT, TAGGED_DOCUMENT, STACKED_DOCUMENT -> {
+                w.start("g", "class", OUTER_PATH);
+                for (String d : WaveShapes.paths(shape, width, height)) {
+                    w.empty("path", "d", d);
+                }
+                w.end();
+            }
             default -> group(w, box(width, height));
         }
     }

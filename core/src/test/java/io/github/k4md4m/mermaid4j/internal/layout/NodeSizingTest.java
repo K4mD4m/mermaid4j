@@ -74,6 +74,20 @@ class NodeSizingTest {
         assertEquals(0, NodeSizing.overflow(NodeShape.RECT, 100, 40)[1], 0.001);
     }
 
+    @Test
+    void documentShapesUseTheBoundingBoxOfTheirOutline() {
+        double[] doc = NodeSizing.measure(NodeShape.DOCUMENT, "Document");
+        assertEquals(152, doc[0], 0.01);
+        assertEquals(67.5, doc[1], 0.01);
+        assertEquals(167.2, NodeSizing.measure(NodeShape.LINED_DOCUMENT, "Lined document")[0], 0.01);
+        double[] tag = NodeSizing.measure(NodeShape.TAGGED_DOCUMENT, "Tagged document");
+        assertEquals(165, tag[0], 0.01);
+        assertEquals(63.75, tag[1], 0.01);
+        double[] docs = NodeSizing.measure(NodeShape.STACKED_DOCUMENT, "Multiple documents");
+        assertEquals(172, docs[0], 0.01);
+        assertEquals(127.25, docs[1], 0.01);
+    }
+
     private static void assertSize(NodeShape shape, double width, double height) {
         double[] m = NodeSizing.measure(shape, LABEL);
         assertEquals(width, m[0], 0.01, shape.name());
