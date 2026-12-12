@@ -40,6 +40,18 @@ class NaiveLayoutTest {
     }
 
     @Test
+    void widensGapWhenEdgesCross() {
+        Layout l = layout("flowchart TB\n  A --> C\n  A --> D\n  B --> C\n  B --> D");
+        assertEquals(node(l, "A").cy() + 45 + 80, node(l, "C").cy());
+    }
+
+    @Test
+    void keepsGapWhenEdgesDoNotCross() {
+        Layout l = layout("flowchart TB\n  A --> C\n  B --> D");
+        assertEquals(node(l, "A").cy() + 45 + 40, node(l, "C").cy());
+    }
+
+    @Test
     void ranksByLongestPath() {
         Layout l = layout("flowchart TD\n  A --> B --> C\n  A --> C");
         assertTrue(node(l, "C").cy() > node(l, "B").cy());
