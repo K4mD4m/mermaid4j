@@ -120,4 +120,32 @@ class NodeSizingTest {
         assertEquals(m[3] + 24, m[1], 0.01);
         assertEquals(true, m[0] >= m[2] + 40 + m[1] / 4);
     }
+
+    @Test
+    void dataStoreIsPaddedByThirtyAndFifteenPerSide() {
+        double[] m = NodeSizing.measure(NodeShape.DATA_STORE, LABEL);
+        assertEquals(m[2] + 60, m[0], 0.01);
+        assertEquals(m[3] + 30, m[1], 0.01);
+    }
+
+    @Test
+    void delayMatchesMermaidReference() {
+        double[] m = NodeSizing.measure(NodeShape.DELAY, "Delay");
+        assertEquals(157.19, m[0], 0.05);
+        assertEquals(45, m[1], 0.01);
+    }
+
+    @Test
+    void curvedTrapezoidMatchesMermaidReference() {
+        double[] m = NodeSizing.measure(NodeShape.CURVED_TRAPEZOID, "Display");
+        assertEquals(190, m[0], 0.01);
+        assertEquals(45, m[1], 0.01);
+    }
+
+    @Test
+    void bowRectMatchesMermaidReference() {
+        double[] m = NodeSizing.measure(NodeShape.BOW_RECT, "Stored data");
+        assertEquals(157.2, m[0], 0.05);
+        assertEquals(33, m[1], 0.01);
+    }
 }
