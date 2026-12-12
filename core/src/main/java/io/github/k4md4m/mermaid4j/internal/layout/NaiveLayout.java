@@ -266,7 +266,34 @@ public final class NaiveLayout {
                 gaps[r] = SPACING + label[r] + SPACING;
             }
         }
+        widenCrossingGaps(chart, index, rank, gaps);
         return gaps;
+    }
+
+    /**
+     * Widens a gap to twice the spacing when two edges between the same two adjacent ranks swap their
+     * cross-axis order, so that Mermaid's separate edge tracks fit between the ranks.
+     */
+    private static void widenCrossingGaps(Flowchart chart, Map<String, Integer> index, int[] rank, double[] gaps) {
+        List<int[]> spans = new ArrayList<>();
+        for (FlowEdge e : chart.edges()) {
+            Integer from = index.get(e.from());
+            Integer to = index.get(e.to());
+            if (from == null || to == null || Math.abs(rank[from] - rank[to]) != 1) {
+                continue;
+            }
+            spans.add(rank[from] < rank[to] ? new int[] {from, to} : new int[] {to, from});
+        }
+        for (int i = 0; i < spans.size(); i++) {
+            for (int j = i + 1; j < spans.size(); j++) {
+                int[] a = spans.get(i);
+                int[] b = spans.get(j);
+                // within a rank the node index is the cross-axis order
+                if (rank[a[0]] == rank[b[0]] && (a[0] - b[0]) * (a[1] - b[1]) < 0) {
+                    gaps[rank[a[0]]] = Math.max(gaps[rank[a[0]]], 2 * SPACING);
+                }
+            }
+        }
     }
 
     /** Places the nodes on a grid, one rank per row (top-bottom) or column (left-right). */
