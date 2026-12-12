@@ -154,7 +154,9 @@ flowchart/docs-082 geometry
 flowchart/docs-082 structure
 flowchart/docs-083 geometry
 flowchart/docs-083 structure
+flowchart/docs-084 geometry
 flowchart/docs-084 structure
+flowchart/docs-085 geometry
 flowchart/docs-085 structure
 flowchart/docs-086 geometry
 flowchart/docs-086 structure
