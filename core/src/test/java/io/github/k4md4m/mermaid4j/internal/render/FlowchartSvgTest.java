@@ -68,6 +68,15 @@ class FlowchartSvgTest {
     }
 
     @Test
+    void writesMarkdownLabelAsTextRowsWithoutHtmlLabels() throws Exception {
+        Document doc = parse(svg("---\nconfig:\n  htmlLabels: false\n---\nflowchart LR\n  A(\"`The **cat**\n  in`\")"));
+        assertEquals(0, doc.getElementsByTagName("foreignObject").getLength());
+        assertEquals(2, withClass(doc, "tspan", "text-outer-tspan").size());
+        assertEquals("bold", withClass(doc, "tspan", "text-inner-tspan").get(1).getAttribute("font-weight"));
+        assertEquals("The cat" + "in", doc.getElementsByTagName("text").item(0).getTextContent());
+    }
+
+    @Test
     void writesNodeWithShapeAndLabel() throws Exception {
         Document doc = parse(svg("flowchart LR\n  A[Hello]"));
         Element node = withClass(doc, "g", "node").get(0);
