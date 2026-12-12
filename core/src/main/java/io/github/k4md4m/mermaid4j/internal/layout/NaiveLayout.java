@@ -62,7 +62,8 @@ public final class NaiveLayout {
         double[][] centers = place(chart, rank, sizes, labelGaps(chart, index, rank));
         Map<String, double[]> rects = new HashMap<>();
         List<double[]> clusterRects = clusters(chart, index, centers, sizes, rects);
-        double[] shift = shift(centers, sizes, clusterRects);
+        double[][] over = overflows(chart, sizes, collapsedIds);
+        double[] shift = shift(centers, sizes, over, clusterRects);
 
         List<NodeBox> boxes = new ArrayList<>();
         Map<String, double[]> byId = new HashMap<>();
@@ -83,7 +84,7 @@ public final class NaiveLayout {
             clusterBoxes.add(new ClusterBox(chart.subgraphs().get(i).id(), r[0], r[1], r[2], r[3], c[4], LINE_HEIGHT));
         }
         List<EdgeRoute> routes = routes(chart, byId);
-        return withBounds(boxes, routes, clusterBoxes);
+        return withBounds(boxes, over, routes, clusterBoxes);
     }
 
     /**
@@ -342,12 +343,12 @@ public final class NaiveLayout {
     }
 
     /** Returns the translation that moves the top-left of the content to the origin. */
-    private static double[] shift(double[][] centers, double[][] sizes, List<double[]> clusters) {
+    private static double[] shift(double[][] centers, double[][] sizes, double[][] over, List<double[]> clusters) {
         double minX = Double.MAX_VALUE;
         double minY = Double.MAX_VALUE;
         for (int i = 0; i < centers.length; i++) {
-            minX = Math.min(minX, centers[i][0] - sizes[i][0] / 2);
-            minY = Math.min(minY, centers[i][1] - sizes[i][1] / 2);
+            minX = Math.min(minX, centers[i][0] - sizes[i][0] / 2 - over[i][0]);
+            minY = Math.min(minY, centers[i][1] - sizes[i][1] / 2 - over[i][1]);
         }
         for (double[] c : clusters) {
             minX = Math.min(minX, c[0]);
@@ -498,10 +499,24 @@ public final class NaiveLayout {
                 new Point(right + LOOP_OFFSET, cy + q), new Point(right, cy + q));
     }
 
-    private static Layout withBounds(List<NodeBox> nodes, List<EdgeRoute> routes, List<ClusterBox> clusters) {
+    /** Per node, how far the drawn shape reaches past its layout box on each side: {horizontal, vertical}. */
+    private static double[][] overflows(Flowchart chart, double[][] sizes, Set<String> collapsedIds) {
+        double[][] over = new double[sizes.length][];
+        for (int i = 0; i < sizes.length; i++) {
+            FlowNode node = chart.nodes().get(i);
+            over[i] = collapsedIds.contains(node.id()) ? new double[] {0, 0}
+                    : NodeSizing.overflow(node.shape(), sizes[i][0], sizes[i][1]);
+        }
+        return over;
+    }
+
+    private static Layout withBounds(List<NodeBox> nodes, double[][] over, List<EdgeRoute> routes,
+            List<ClusterBox> clusters) {
         double[] box = {Double.MAX_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE};
-        for (NodeBox b : nodes) {
-            grow(box, b.cx() - b.width() / 2, b.cy() - b.height() / 2, b.width(), b.height());
+        for (int i = 0; i < nodes.size(); i++) {
+            NodeBox b = nodes.get(i);
+            grow(box, b.cx() - b.width() / 2 - over[i][0], b.cy() - b.height() / 2 - over[i][1],
+                    b.width() + 2 * over[i][0], b.height() + 2 * over[i][1]);
         }
         for (ClusterBox c : clusters) {
             grow(box, c.x(), c.y(), c.width(), c.height());
