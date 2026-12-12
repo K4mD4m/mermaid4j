@@ -53,11 +53,37 @@ final class NodeSizing {
             case WINDOW_PANE -> new double[] {lw + 42, lh + 34, lw, lh};
             case SLOPED_RECT -> new double[] {lw + 32, (lh + 24) * 1.5, lw, lh};
             case TRIANGLE, FLIPPED_TRIANGLE -> triangle(lw, lh);
+            case CYLINDER -> cylinder(lw, lh, 24, 24);
+            case LINED_CYLINDER -> cylinder(lw, lh, 32, 48);
+            case H_CYLINDER -> tiltedCylinder(lw, lh);
             case CIRCLE -> circle(circleWidth, lh, 0);
             case DOUBLE_CIRCLE -> circle(circleWidth, lh, DOUBLE_CIRCLE_GAP);
             case STADIUM -> stadium(lw, lh);
             default -> new double[] {lw + 32, lh + 24, lw, lh};
         };
+    }
+
+    /**
+     * Returns how far the drawn shape reaches past its layout box on each side. Cylinder caps are drawn outside
+     * the box Mermaid hands to the layout: by one vertical radius for the upright cylinders, by one horizontal
+     * radius for the horizontal one.
+     *
+     * @param shape the node shape
+     * @param width the layout width
+     * @param height the layout height
+     * @return {horizontal, vertical} overflow per side
+     */
+    static double[] overflow(NodeShape shape, double width, double height) {
+        return switch (shape) {
+            case CYLINDER, LINED_CYLINDER -> new double[] {0, capRadius(width)};
+            case H_CYLINDER -> new double[] {capRadius(height), 0};
+            default -> new double[] {0, 0};
+        };
+    }
+
+    /** Cap radius of a cylinder whose capped dimension (the width of an upright one) is {@code span}. */
+    private static double capRadius(double span) {
+        return span / 2 / (2.5 + span / 50);
     }
 
     /** Parallelogram and trapezoids: the slanted sides add the box height to the width of the bounding box. */
@@ -70,6 +96,23 @@ final class NodeSizing {
     private static double[] hexagon(double lw, double lh) {
         double h = lh + 70;
         return new double[] {lw + 32 + 2 * h / 3.5, h, lw, lh};
+    }
+
+    /**
+     * Cylinders: the vertical radius follows from the width ({@code ry = rx / (2.5 + w / 50)}); the two caps add
+     * three radii to the height.
+     */
+    private static double[] cylinder(double lw, double lh, double padX, double padY) {
+        double w = lw + padX;
+        double ry = w / 2 / (2.5 + w / 50);
+        return new double[] {w, lh + padY + ry, lw, lh};
+    }
+
+    /** Horizontal cylinder: the caps are on the sides, so the width grows by three horizontal radii. */
+    private static double[] tiltedCylinder(double lw, double lh) {
+        double h = lh + 12;
+        double rx = h / 2 / (2.5 + h / 50);
+        return new double[] {lw + 12 + rx, h, lw, lh};
     }
 
     /** Triangles are as tall as they are wide: the label width plus 30, plus the label height. */

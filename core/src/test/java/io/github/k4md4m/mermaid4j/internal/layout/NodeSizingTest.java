@@ -48,6 +48,32 @@ class NodeSizingTest {
         assertSize(NodeShape.FLIPPED_TRIANGLE, 192, 192);
     }
 
+    @Test
+    void cylindersAddOneCapRadiusToTheHeight() {
+        double[] m = NodeSizing.measure(NodeShape.CYLINDER, "Database");
+        assertEquals(144, m[0], 0.01);
+        assertEquals(21 + 24 + 72 / (2.5 + 144 / 50.0), m[1], 0.01);
+        double[] lined = NodeSizing.measure(NodeShape.LINED_CYLINDER, "Disk storage");
+        assertEquals(152, lined[0], 0.01);
+        assertEquals(82.718, lined[1], 0.01);
+    }
+
+    @Test
+    void horizontalCylinderGrowsByOneCapRadius() {
+        double[] m = NodeSizing.measure(NodeShape.H_CYLINDER, "Direct access storage");
+        assertEquals(139.542, m[0], 0.01);
+        assertEquals(54, m[1], 0.01);
+    }
+
+    @Test
+    void cylinderCapsOverflowTheLayoutBox() {
+        double[] up = NodeSizing.overflow(NodeShape.CYLINDER, 144, 58.38);
+        assertEquals(0, up[0], 0.001);
+        assertEquals(13.383, up[1], 0.01);
+        assertEquals(7.542, NodeSizing.overflow(NodeShape.H_CYLINDER, 139.54, 54)[0], 0.01);
+        assertEquals(0, NodeSizing.overflow(NodeShape.RECT, 100, 40)[1], 0.001);
+    }
+
     private static void assertSize(NodeShape shape, double width, double height) {
         double[] m = NodeSizing.measure(shape, LABEL);
         assertEquals(width, m[0], 0.01, shape.name());

@@ -38,8 +38,9 @@ final class NodeShapeSvg {
             case ROUND -> rect(w, width, height, ROUND_RADIUS);
             case DIAMOND, PARALLELOGRAM, PARALLELOGRAM_ALT, TRAPEZOID, INV_TRAPEZOID, HEXAGON, NOTCHED_RECT,
                     SUBROUTINE -> w.empty("polygon", "class", "label-container", "points", points(shape, width, height));
-            case CYLINDER, H_CYLINDER, LINED_CYLINDER -> w.empty("path", "class", OUTER_PATH, "d",
-                    cylinder(width, height));
+            case CYLINDER -> w.empty("path", "class", OUTER_PATH, "d", cylinder(width, height, false));
+            case LINED_CYLINDER -> w.empty("path", "class", OUTER_PATH, "d", cylinder(width, height, true));
+            case H_CYLINDER -> w.empty("path", "class", OUTER_PATH, "d", tiltedCylinder(width, height));
             case CIRCLE -> w.empty("circle", "class", CONTAINER, "r", num(width / 2));
             case SMALL_CIRCLE -> w.empty("circle", "class", "state-start", "r", num(SMALL_RADIUS));
             case DOUBLE_CIRCLE -> doubleCircle(w, width);
@@ -124,15 +125,35 @@ final class NodeShapeSvg {
         return sb.toString();
     }
 
-    private static String cylinder(double width, double height) {
+    /** Upright cylinder; the caps are drawn above and below the layout box, the lined variant adds a second rim. */
+    private static String cylinder(double width, double height, boolean lined) {
         double rx = width / 2;
-        double ry = Math.min(height / 8, rx);
-        return "M " + num(-rx) + "," + num(-height / 2 + ry)
-                + " a " + num(rx) + "," + num(ry) + " 0 0 0 " + num(width) + ",0"
-                + " a " + num(rx) + "," + num(ry) + " 0 0 0 " + num(-width) + ",0"
-                + " l 0," + num(height - 2 * ry)
-                + " a " + num(rx) + "," + num(ry) + " 0 0 0 " + num(width) + ",0"
-                + " l 0," + num(-(height - 2 * ry));
+        double ry = rx / (2.5 + width / 50);
+        String arc = " a " + num(rx) + "," + num(ry) + " 0 0 0 ";
+        String d = "M " + num(-rx) + "," + num(-height / 2)
+                + arc + num(width) + ",0"
+                + arc + num(-width) + ",0"
+                + " l 0," + num(height)
+                + arc + num(width) + ",0"
+                + " l 0," + num(-height);
+        if (lined) {
+            d += " M " + num(-rx) + "," + num(-height / 2 + height * 0.1) + arc + num(width) + ",0";
+        }
+        return d;
+    }
+
+    /** Horizontal cylinder; the caps are drawn left and right of the layout box. */
+    private static String tiltedCylinder(double width, double height) {
+        double ry = height / 2;
+        double rx = ry / (2.5 + height / 50);
+        String arc = " a " + num(rx) + "," + num(ry) + " 0 0 ";
+        return "M " + num(-width / 2) + "," + num(height / 2)
+                + arc + "1 0," + num(-height)
+                + " l " + num(width) + ",0"
+                + arc + "1 0," + num(height)
+                + " M " + num(width / 2) + "," + num(-height / 2)
+                + arc + "0 0," + num(height)
+                + " l " + num(-width) + ",0";
     }
 
     /** Rectangle with a notch cut into the left side; the notch depth is a quarter of the label box height. */
