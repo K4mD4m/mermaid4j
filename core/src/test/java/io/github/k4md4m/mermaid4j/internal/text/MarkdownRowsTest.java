@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: Apache-2.0
+package io.github.k4md4m.mermaid4j.internal.text;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class MarkdownRowsTest {
+
+    @Test
+    void splitsRowsAndStripsBoldMarkers() {
+        List<List<MarkdownRows.Word>> rows = MarkdownRows.split("The **cat**\n  in the hat", true, 1000, 16);
+        assertEquals(2, rows.size());
+        assertEquals(new MarkdownRows.Word("The", false, false), rows.get(0).get(0));
+        assertEquals(new MarkdownRows.Word(" cat", true, false), rows.get(0).get(1));
+        assertEquals(3, rows.get(1).size());
+        assertEquals(new MarkdownRows.Word("in", false, false), rows.get(1).get(0));
+    }
+
+    @Test
+    void marksItalicAndKeepsUnderscoreInsideWords() {
+        List<MarkdownRows.Word> row = MarkdownRows.split("*a b* snake_case", true, 1000, 16).get(0);
+        assertEquals(new MarkdownRows.Word("a", false, true), row.get(0));
+        assertEquals(new MarkdownRows.Word(" b", false, true), row.get(1));
+        assertEquals(new MarkdownRows.Word(" snake_case", false, false), row.get(2));
+    }
+
+    @Test
+    void wrapsRowsAtMaxWidth() {
+        assertEquals(2, MarkdownRows.split("The dog in the hog", false, 100, 16).size());
+    }
+
+    @Test
+    void leavesMarkersAloneOutsideMarkdown() {
+        assertEquals("**x**", MarkdownRows.split("**x**", false, 1000, 16).get(0).get(0).text());
+    }
+}
