@@ -457,9 +457,25 @@ public final class NaiveLayout {
                 mid = vertical ? new Point(b.x(), mid.y()) : new Point(mid.x(), b.y());
             }
             double[] label = labelSize(edge);
+            if (ported && !edge.label().isEmpty()) {
+                mid = labelNearTarget(from, to, vertical, mid, label);
+            }
             routes.add(new EdgeRoute(i, points, mid, label[0], label[1]));
         }
         return routes;
+    }
+
+    /**
+     * Keeps the label one spacing away from the target rank. In a gap that is exactly as tall as the label plus
+     * both spacings this is the middle of the gap; in a wider gap Mermaid leaves the extra room before the label.
+     */
+    private static Point labelNearTarget(double[] from, double[] to, boolean vertical, Point mid, double[] label) {
+        int main = vertical ? 1 : 0;
+        boolean forward = center(to, main) > center(from, main);
+        double edge = forward ? to[main] : to[main] + to[main + 2];
+        double half = label[vertical ? 1 : 0] / 2;
+        double pos = forward ? edge - SPACING - half : edge + SPACING + half;
+        return vertical ? new Point(mid.x(), pos) : new Point(pos, mid.y());
     }
 
     /**
