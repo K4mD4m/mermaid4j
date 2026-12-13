@@ -86,7 +86,9 @@ flowchart/docs-044 geometry
 flowchart/docs-044 structure
 flowchart/docs-045 geometry
 flowchart/docs-045 structure
+flowchart/docs-046 geometry
 flowchart/docs-046 structure
+flowchart/docs-047 geometry
 flowchart/docs-047 structure
 flowchart/docs-048 geometry
 flowchart/docs-048 structure
