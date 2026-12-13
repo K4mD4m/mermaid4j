@@ -129,7 +129,9 @@ flowchart/docs-066 structure
 flowchart/docs-067 geometry
 flowchart/docs-067 structure
 flowchart/docs-068 structure
+flowchart/docs-069 geometry
 flowchart/docs-069 structure
+flowchart/docs-070 geometry
 flowchart/docs-070 structure
 flowchart/docs-071 geometry
 flowchart/docs-071 structure
