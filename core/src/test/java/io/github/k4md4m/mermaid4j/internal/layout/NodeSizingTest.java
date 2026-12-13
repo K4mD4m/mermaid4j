@@ -159,4 +159,11 @@ class NodeSizingTest {
         assertEquals(both[2] + 36 + 2.5 * r, both[0], 0.01);
         assertEquals(both[3] + 24 + 2 * r, both[1], 0.01);
     }
+
+    @Test
+    void sizesFlagWithWaveAmplitude() {
+        double[] m = NodeSizing.measure(NodeShape.FLAG, "Paper tape");
+        assertEquals(m[2] + 32, m[0], 0.01);
+        assertEquals(1.5 * (m[3] + 20), m[1], 0.01);
+    }
 }

@@ -60,6 +60,7 @@ final class NodeSizing {
             case LINED_DOCUMENT -> new double[] {1.1 * (lw + 32), 1.5 * (lh + 24), lw, lh};
             case TAGGED_DOCUMENT -> new double[] {1.1 * (lw + 30), 1.25 * (lh + 30), lw, lh};
             case STACKED_DOCUMENT -> new double[] {lw + 32 + 20, 1.375 * (lh + 36) + 20, lw, lh};
+            case FLAG -> new double[] {lw + 32, 1.5 * (lh + 20), lw, lh};
             case DATA_STORE -> new double[] {lw + 60, lh + 30, lw, lh};
             case DELAY -> delay(lw, lh);
             case CURVED_TRAPEZOID -> curvedTrapezoid(lw, lh);
