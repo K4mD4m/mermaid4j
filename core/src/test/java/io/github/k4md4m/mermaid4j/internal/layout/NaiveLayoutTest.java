@@ -183,4 +183,10 @@ class NaiveLayoutTest {
         assertEquals(b.x(), r.label().x(), 1e-6);
         assertEquals((a.y() + b.y()) / 2, r.label().y(), 1e-6);
     }
+
+    @Test
+    void placesLoneNodeAtMeanOfItsNeighbours() {
+        Layout l = layout("flowchart TD\n  A --> B\n  B --> C\n  C --> D\n  D --> B\n  B --> E");
+        assertEquals((node(l, "C").cx() + node(l, "B").cx()) / 2, node(l, "D").cx(), 1e-6);
+    }
 }
