@@ -84,6 +84,19 @@ public final class TextMeasurer {
     }
 
     /**
+     * Returns the height of an SVG {@code <text>} label (htmlLabels off), as the browser reports it for
+     * the bounding box of the text element. Rows are {@code tspan}s placed {@code 1.1em} apart (see
+     * {@code createText.ts}); the last row adds the glyph box of one line, 17px at 14px.
+     *
+     * @param rows the number of rows, at least one
+     * @param fontSizePx the font size in pixels
+     * @return the height in pixels, 32.4 for two rows at 14px
+     */
+    public static double svgTextHeight(int rows, double fontSizePx) {
+        return (Math.max(rows, 1) - 1) * 1.1 * fontSizePx + fontSizePx * 17 / 14;
+    }
+
+    /**
      * Wraps text greedily at a maximum width. Explicit line breaks ({@code \n}) are kept first; each
      * resulting line is then split at spaces. A word wider than the limit stays alone on its line.
      *
