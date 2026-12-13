@@ -120,6 +120,7 @@ flowchart/docs-061 structure
 flowchart/docs-062 geometry
 flowchart/docs-062 structure
 flowchart/docs-063 structure
+flowchart/docs-064 geometry
 flowchart/docs-064 structure
 flowchart/docs-065 geometry
 flowchart/docs-065 structure
