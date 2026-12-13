@@ -180,7 +180,9 @@ flowchart/docs-093 geometry
 flowchart/docs-093 structure
 flowchart/docs-094 geometry
 flowchart/docs-094 structure
+flowchart/docs-095 geometry
 flowchart/docs-095 structure
+flowchart/docs-096 geometry
 flowchart/docs-096 structure
 flowchart/docs-097 geometry
 flowchart/docs-097 structure
