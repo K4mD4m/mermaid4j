@@ -60,6 +60,7 @@ public final class NaiveLayout {
         }
         int[] rank = ranks(chart, index);
         double[][] centers = place(chart, rank, sizes, labelGaps(chart, index, rank));
+        centerLoneNodes(chart, index, rank, centers);
         Map<String, double[]> rects = new HashMap<>();
         List<double[]> clusterRects = clusters(chart, index, centers, sizes, rects);
         double[][] over = overflows(chart, sizes, collapsedIds);
@@ -292,6 +293,38 @@ public final class NaiveLayout {
                 if (rank[a[0]] == rank[b[0]] && (a[0] - b[0]) * (a[1] - b[1]) < 0) {
                     gaps[rank[a[0]]] = Math.max(gaps[rank[a[0]]], 2 * SPACING);
                 }
+            }
+        }
+    }
+
+    /**
+     * Moves a node that is alone in its rank to the mean cross-axis position of its neighbours, as ELK does,
+     * instead of leaving it in the middle of the widest rank.
+     */
+    private static void centerLoneNodes(Flowchart chart, Map<String, Integer> index, int[] rank,
+            double[][] centers) {
+        int cross = chart.direction() == Direction.TB || chart.direction() == Direction.BT ? 0 : 1;
+        int[] count = new int[centers.length + 1];
+        for (int r : rank) {
+            count[r]++;
+        }
+        for (int i = 0; i < centers.length; i++) {
+            if (count[rank[i]] != 1) {
+                continue;
+            }
+            double sum = 0;
+            int neighbours = 0;
+            for (FlowEdge e : chart.edges()) {
+                Integer from = index.get(e.from());
+                Integer to = index.get(e.to());
+                if (from == null || to == null || from.equals(to) || (from != i && to != i)) {
+                    continue;
+                }
+                sum += centers[from == i ? to : from][cross];
+                neighbours++;
+            }
+            if (neighbours > 0) {
+                centers[i][cross] = sum / neighbours;
             }
         }
     }
