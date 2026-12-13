@@ -148,4 +148,15 @@ class NodeSizingTest {
         assertEquals(157.2, m[0], 0.05);
         assertEquals(33, m[1], 0.01);
     }
+
+    @Test
+    void sizesRightBraceAndBraces() {
+        double[] right = NodeSizing.measure(NodeShape.BRACE_RIGHT, "Comment");
+        double[] both = NodeSizing.measure(NodeShape.BRACES, "Comment");
+        double r = Math.max(5, (right[3] + 24) / 10);
+        assertEquals(right[2] + 36 + 2 * r, right[0], 0.01);
+        assertEquals(right[3] + 24 + 2 * r, right[1], 0.01);
+        assertEquals(both[2] + 36 + 2.5 * r, both[0], 0.01);
+        assertEquals(both[3] + 24 + 2 * r, both[1], 0.01);
+    }
 }

@@ -64,6 +64,8 @@ final class NodeSizing {
             case DELAY -> delay(lw, lh);
             case CURVED_TRAPEZOID -> curvedTrapezoid(lw, lh);
             case BOW_RECT -> bowRect(lw, lh);
+            case BRACE_RIGHT -> braces(lw, lh, 2);
+            case BRACES -> braces(lw, lh, 2.5);
             case CIRCLE -> circle(circleWidth, lh, 0);
             case DOUBLE_CIRCLE -> circle(circleWidth, lh, DOUBLE_CIRCLE_GAP);
             case STADIUM -> stadium(lw, lh);
@@ -152,6 +154,13 @@ final class NodeSizing {
         double h = lh + 12;
         double rx = h / 2 / (2.5 + h / 50);
         return new double[] {lw + 32 + rx, h, lw, lh};
+    }
+
+    /** Curly braces: padding 36 by 24; the brace radius is a tenth of the height (at least 5) and widens the box. */
+    private static double[] braces(double lw, double lh, double radiusFactor) {
+        double h = lh + 24;
+        double r = Math.max(5, h / 10);
+        return new double[] {lw + 36 + radiusFactor * r, h + 2 * r, lw, lh};
     }
 
     /** Triangles are as tall as they are wide: the label width plus 30, plus the label height. */
