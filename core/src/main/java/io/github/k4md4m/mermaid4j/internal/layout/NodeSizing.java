@@ -5,6 +5,7 @@ import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.text.LabelText;
 import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
 import java.util.List;
+import java.util.Map;
 
 /** Computes the size of a node box and of its label from the label text, following Mermaid's padding. */
 final class NodeSizing {
@@ -12,6 +13,8 @@ final class NodeSizing {
     private static final double FONT_SIZE = 14;
     private static final double WRAP_WIDTH = 120;
     private static final double MIN_LABEL_WIDTH = 120;
+    /** The label box of an icon or image is 4 px taller than its text lines. */
+    private static final double MEDIA_LABEL_EXTRA = 4;
     private static final double CIRCLE_PADDING = 16;
     private static final double DOUBLE_CIRCLE_GAP = 12;
     private static final int STADIUM_ARC_POINTS = 50;
@@ -27,6 +30,21 @@ final class NodeSizing {
      * @return {width, height, labelWidth, labelHeight}; the label size is 0 for shapes without text
      */
     static double[] measure(NodeShape shape, String label) {
+        return measure(shape, label, Map.of());
+    }
+
+    /**
+     * Measures a node, using its metadata for icon and image nodes.
+     *
+     * @param shape the node shape
+     * @param label the label source text
+     * @param metadata the node metadata ({@code w} and {@code h} size icons and images)
+     * @return {width, height, labelWidth, labelHeight}; the label size is 0 for shapes without text
+     */
+    static double[] measure(NodeShape shape, String label, Map<String, String> metadata) {
+        if (MediaBox.isMedia(shape)) {
+            return media(shape, label, metadata);
+        }
         double[] fixed = fixedSize(shape);
         if (fixed != null) {
             return fixed;
@@ -72,6 +90,22 @@ final class NodeSizing {
             case STADIUM -> stadium(lw, lh);
             default -> new double[] {lw + 32, lh + 24, lw, lh};
         };
+    }
+
+    /**
+     * Icons and images: the label sits above or below the picture with an 8 px gap, the outer box is as wide as
+     * the wider of the two, and the label has no minimum width.
+     */
+    private static double[] media(NodeShape shape, String label, Map<String, String> metadata) {
+        double[] box = MediaBox.size(shape, metadata);
+        List<String> lines = TextMeasurer.lines(LabelText.parse(label).plainText(), WRAP_WIDTH, FONT_SIZE);
+        double natural = 0;
+        for (String line : lines) {
+            natural = Math.max(natural, TextMeasurer.width(line, FONT_SIZE));
+        }
+        double lw = lines.size() > 1 ? WRAP_WIDTH : natural;
+        double lh = lines.size() * TextMeasurer.lineHeight(FONT_SIZE) + MEDIA_LABEL_EXTRA;
+        return new double[] {Math.max(box[0], lw), box[1] + lh + MediaBox.LABEL_GAP, lw, lh};
     }
 
     /**

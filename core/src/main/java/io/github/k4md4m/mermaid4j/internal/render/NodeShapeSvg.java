@@ -3,6 +3,9 @@ package io.github.k4md4m.mermaid4j.internal.render;
 
 import static io.github.k4md4m.mermaid4j.internal.render.SvgWriter.num;
 
+import io.github.k4md4m.mermaid4j.internal.layout.MediaBox;
+import io.github.k4md4m.mermaid4j.internal.layout.NodeBox;
+import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 
 /**
@@ -58,6 +61,29 @@ final class NodeShapeSvg {
                 w.end();
             }
             default -> group(w, box(width, height));
+        }
+    }
+
+    /**
+     * Writes an icon or image node: the picture box, shifted away from the label, and for an image with an
+     * {@code http} or {@code https} address the image element. Icon glyphs are not drawn.
+     *
+     * @param w the writer, positioned inside the node group
+     * @param node the icon or image node
+     * @param box the placed node
+     * @param labelTop whether the label is above the picture
+     */
+    static void writeMedia(SvgWriter w, FlowNode node, NodeBox box, boolean labelTop) {
+        double[] size = MediaBox.size(node.shape(), node.metadata());
+        double shift = (box.labelHeight() + MediaBox.LABEL_GAP) / 2 * (labelTop ? 1 : -1);
+        w.start("g", "class", OUTER_PATH, "transform", "translate(0," + num(shift) + ")");
+        w.empty("path", "d", box(size[0], size[1]));
+        w.end();
+        String img = node.metadata().getOrDefault("img", "");
+        if (node.shape() == NodeShape.IMAGE_SQUARE && (img.startsWith("https://") || img.startsWith("http://"))
+                && img.chars().allMatch(c -> c > ' ' && c != 0x7f)) {
+            w.empty("image", "href", img, "width", num(size[0]), "height", num(size[1]), "preserveAspectRatio", "none",
+                    "transform", "translate(" + num(-size[0] / 2) + "," + num(shift - size[1] / 2) + ")");
         }
     }
 

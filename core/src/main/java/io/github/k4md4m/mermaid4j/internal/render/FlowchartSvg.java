@@ -6,6 +6,7 @@ import static io.github.k4md4m.mermaid4j.internal.render.SvgWriter.num;
 import io.github.k4md4m.mermaid4j.internal.layout.ClusterBox;
 import io.github.k4md4m.mermaid4j.internal.layout.EdgeRoute;
 import io.github.k4md4m.mermaid4j.internal.layout.Layout;
+import io.github.k4md4m.mermaid4j.internal.layout.MediaBox;
 import io.github.k4md4m.mermaid4j.internal.layout.NodeBox;
 import io.github.k4md4m.mermaid4j.internal.layout.Point;
 import io.github.k4md4m.mermaid4j.internal.model.ArrowHead;
@@ -320,9 +321,16 @@ public final class FlowchartSvg {
             attrs.add(t);
         });
         w.start("g", attrs.toArray(new String[0]));
-        NodeShapeSvg.write(w, node.shape(), box.width(), box.height());
+        boolean media = MediaBox.isMedia(node.shape());
+        boolean top = "t".equals(node.metadata().get("pos"));
+        if (media) {
+            NodeShapeSvg.writeMedia(w, node, box, top);
+        } else {
+            NodeShapeSvg.write(w, node.shape(), box.width(), box.height());
+        }
         if (NodeShapeSvg.hasLabel(node.shape())) {
-            w.start("g", "class", "label", "transform", offset(box.labelWidth(), box.labelHeight()));
+            String labelOffset = media ? mediaLabelOffset(box, top) : offset(box.labelWidth(), box.labelHeight());
+            w.start("g", "class", "label", "transform", labelOffset);
             String text = NodeShapeSvg.labelText(node.shape(), plain(node.label()));
             if (htmlLabels) {
                 htmlLabel(w, box.labelWidth(), box.labelHeight(),
@@ -370,6 +378,12 @@ public final class FlowchartSvg {
         }
         String target = link.target().filter(LINK_TARGETS::contains).orElse("");
         return Optional.of(new String[] {url, target});
+    }
+
+    /** Label of an icon or image: above or below the picture, flush with the edge of the outer box. */
+    private static String mediaLabelOffset(NodeBox box, boolean top) {
+        double y = top ? -box.height() / 2 : box.height() / 2 - box.labelHeight();
+        return "translate(" + num(-box.labelWidth() / 2) + ", " + num(y) + ")";
     }
 
     private static String offset(double width, double height) {
