@@ -189,4 +189,34 @@ class NaiveLayoutTest {
         Layout l = layout("flowchart TD\n  A --> B\n  B --> C\n  C --> D\n  D --> B\n  B --> E");
         assertEquals((node(l, "C").cx() + node(l, "B").cx()) / 2, node(l, "D").cx(), 1e-6);
     }
+
+    @Test
+    void keepsEdgeLabelOneSpacingAboveTargetInWideGap() {
+        Layout l = layout("flowchart TD\n  A --> B\n  B -- yes --> C\n  C --> D\n  D --> B\n  B -- no ----> E");
+        NodeBox c = node(l, "C");
+        EdgeRoute r = l.edges().stream().filter(e -> e.labelWidth() > 0).findFirst().orElseThrow();
+        assertEquals(c.cy() - c.height() / 2 - 40 - r.labelHeight() / 2, r.label().y(), 1e-6);
+    }
+
+    @Test
+    void keepsEdgeLabelOneSpacingFromTargetInLeftRight() {
+        Layout l = layout("flowchart LR\n  A --> B\n  B -- yes --> C\n  C --> D\n  D --> B\n  B -- no ----> E");
+        NodeBox c = node(l, "C");
+        EdgeRoute r = l.edges().stream().filter(e -> e.labelWidth() > 0).findFirst().orElseThrow();
+        assertEquals(c.cx() - c.width() / 2 - 40 - r.labelWidth() / 2, r.label().x(), 1e-6);
+    }
+
+    @Test
+    void keepsEdgeLabelOneSpacingFromTargetInBottomTop() {
+        Layout l = layout("flowchart BT\n  A --> B\n  B -- yes --> C\n  C --> D\n  D --> B\n  B -- no ----> E");
+        NodeBox c = node(l, "C");
+        EdgeRoute r = l.edges().stream().filter(e -> e.labelWidth() > 0).findFirst().orElseThrow();
+        assertEquals(c.cy() + c.height() / 2 + 40 + r.labelHeight() / 2, r.label().y(), 1e-6);
+    }
+
+    @Test
+    void centresLoneNodeInsideSubgraphOnItsNeighbours() {
+        Layout l = layout("flowchart TD\n  subgraph S\n    B\n    C\n    D\n  end\n  A --> B\n  A --> C\n  B --> D\n  C --> D");
+        assertEquals((node(l, "B").cx() + node(l, "C").cx()) / 2, node(l, "D").cx(), 1e-6);
+    }
 }
