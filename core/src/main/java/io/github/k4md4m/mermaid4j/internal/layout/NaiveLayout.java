@@ -56,7 +56,7 @@ public final class NaiveLayout {
             index.put(nodes.get(i).id(), i);
             sizes[i] = collapsedIds.contains(nodes.get(i).id())
                     ? collapsedSize(nodes.get(i).label())
-                    : NodeSizing.measure(nodes.get(i).shape(), nodes.get(i).label());
+                    : NodeSizing.measure(nodes.get(i).shape(), nodes.get(i).label(), nodes.get(i).metadata());
         }
         int[] rank = ranks(chart, index);
         double[][] centers = place(chart, rank, sizes, labelGaps(chart, index, rank));

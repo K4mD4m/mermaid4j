@@ -4,6 +4,7 @@ package io.github.k4md4m.mermaid4j.internal.layout;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class NodeSizingTest {
@@ -165,5 +166,15 @@ class NodeSizingTest {
         double[] m = NodeSizing.measure(NodeShape.FLAG, "Paper tape");
         assertEquals(m[2] + 32, m[0], 0.01);
         assertEquals(1.5 * (m[3] + 20), m[1], 0.01);
+    }
+
+    @Test
+    void sizesIconAndImageFromMetadata() {
+        double[] icon = NodeSizing.measure(NodeShape.ICON_SQUARE, "User Icon", Map.of("h", "60"));
+        assertEquals(75, icon[0], 0.01);
+        assertEquals(75 + icon[3] + 8, icon[1], 0.01);
+        double[] image = NodeSizing.measure(NodeShape.IMAGE_SQUARE, "My example image label", Map.of("h", "60"));
+        assertEquals(120, image[0], 0.01);
+        assertEquals(60 + image[3] + 8, image[1], 0.01);
     }
 }
