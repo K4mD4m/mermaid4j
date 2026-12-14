@@ -13,17 +13,8 @@ import java.util.Optional;
  */
 public final class FlowchartParser {
 
-    /** Maximum accepted definition length in characters. */
-    public static final int MAX_INPUT_LENGTH = 100_000;
-    /** Maximum number of distinct nodes. */
-    public static final int MAX_NODES = 5_000;
-    /** Maximum number of edges. */
-    public static final int MAX_EDGES = 5_000;
-
     /** Maximum number of subgraphs. */
-    public static final int MAX_SUBGRAPHS = 1_000;
-    /** Maximum subgraph nesting depth. */
-    public static final int MAX_SUBGRAPH_DEPTH = 50;
+    static final int MAX_SUBGRAPHS = 1_000;
 
     private FlowchartParser() {
     }
@@ -36,9 +27,22 @@ public final class FlowchartParser {
      * @throws ParseException if the source is malformed or exceeds a limit
      */
     public static Flowchart parse(String source) {
+        return parse(source, ParseLimits.DEFAULTS);
+    }
+
+    /**
+     * Parses a flowchart definition under the given limits.
+     *
+     * @param source the Mermaid source
+     * @param limits the input limits to enforce while parsing
+     * @return the parsed chart
+     * @throws ParseException if the source is malformed; {@link LimitException} if a limit is exceeded
+     */
+    public static Flowchart parse(String source, ParseLimits limits) {
         Objects.requireNonNull(source, "source");
-        if (source.length() > MAX_INPUT_LENGTH) {
-            throw new ParseException("Input exceeds " + MAX_INPUT_LENGTH + " characters");
+        Objects.requireNonNull(limits, "limits");
+        if (source.length() > limits.maxTextSize()) {
+            throw new LimitException("text size", limits.maxTextSize(), source.length());
         }
         String[] lines = source.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
         int i = 0;
@@ -68,8 +72,8 @@ public final class FlowchartParser {
         int headerLine = i;
         String rest = parseHeader(lines[i], headerLine + 1);
         Direction direction = headerDirection(lines[i]);
-        StatementParser statements = new StatementParser(MAX_NODES, MAX_EDGES, MAX_SUBGRAPHS,
-                MAX_SUBGRAPH_DEPTH);
+        StatementParser statements = new StatementParser(limits.maxNodes(), limits.maxEdges(), MAX_SUBGRAPHS,
+                limits.maxSubgraphDepth());
         statements.read(rest, headerLine + 1);
         readBody(statements, lines, headerLine);
         statements.finish();
