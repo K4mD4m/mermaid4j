@@ -105,11 +105,14 @@ final class SubgraphBlocks {
             String from = owner.get(edge.from());
             String to = owner.get(edge.to());
             if (from != null && to != null) {
-                links.add(new SubgraphBlockLayout.Link(from, to));
+                double[] label = NaiveLayout.rankLabelSize(edge, chart.config().htmlLabels());
+                boolean vertical = direction.equals("TB") || direction.equals("BT");
+                links.add(new SubgraphBlockLayout.Link(from, to, label[vertical ? 1 : 0]));
             }
         }
         SubgraphBlockLayout.Block block = SubgraphBlockLayout.layout(items, links, direction);
-        double[] f = ClusterFrame.of(List.of(new double[] {0, 0, block.width(), block.height()}));
+        double[] f = ClusterFrame.of(List.of(new double[] {0, 0, block.width(), block.height()}),
+                chart.config().htmlLabels());
         Map<String, double[]> rects = new LinkedHashMap<>();
         rects.put(sub.id(), new double[] {0, 0, f[2], f[3]});
         for (SubgraphBlockLayout.Item item : items) {

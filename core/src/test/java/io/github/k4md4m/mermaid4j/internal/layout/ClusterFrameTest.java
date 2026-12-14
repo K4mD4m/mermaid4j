@@ -32,4 +32,10 @@ class ClusterFrameTest {
     void frameOfNestedClusterBoxes() {
         check(new double[] {204, 12, 424, 399}, new double[] {228, 60, 376, 117}, new double[] {316, 201, 200, 186});
     }
+
+    @Test
+    void svgLabelsLeaveFourPixelsLessForTheTitle() {
+        assertArrayEquals(new double[] {12, 16, 200, 148},
+                ClusterFrame.of(List.of(new double[] {36, 60, 152, 80}), false), 0.1);
+    }
 }

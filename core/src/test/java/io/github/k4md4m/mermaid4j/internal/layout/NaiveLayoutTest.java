@@ -235,4 +235,10 @@ class NaiveLayoutTest {
         assertEquals(744, node(l, "B").cx(), 0.5);
         assertTrue(node(l, "i1").cx() > node(l, "f1").cx());
     }
+
+    @Test
+    void placesSubgraphBlocksInReverseDeclarationOrderAcrossTheDirection() {
+        Layout l = layout("flowchart LR\n  subgraph One\n    a --> b\n  end\n  subgraph Two\n    c --> d\n  end");
+        assertTrue(node(l, "c").cy() < node(l, "a").cy());
+    }
 }

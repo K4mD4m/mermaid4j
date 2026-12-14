@@ -7,7 +7,9 @@ import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.FlowSubgraph;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
+import io.github.k4md4m.mermaid4j.internal.model.LabelType;
 import io.github.k4md4m.mermaid4j.internal.text.LabelText;
+import io.github.k4md4m.mermaid4j.internal.text.MarkdownRows;
 import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -29,6 +31,7 @@ public final class NaiveLayout {
     private static final double LINE_HEIGHT = 21;
     private static final double FONT_SIZE = 14;
     private static final double EDGE_LABEL_WRAP = 200;
+    private static final double SVG_LABEL_PADDING = 4;
     private static final double LOOP_OFFSET = 20;
     private static final double PORT_MARGIN = 10;
     private static final double NODE_WRAP = 120;
@@ -51,7 +54,8 @@ public final class NaiveLayout {
         Map<String, double[]> sizeById = new HashMap<>();
         for (FlowNode node : full.nodes()) {
             sizeById.put(node.id(), collapsedIds.contains(node.id()) ? collapsedSize(node.label())
-                    : NodeSizing.measure(node.shape(), node.label(), node.metadata()));
+                    : NodeSizing.measure(node.shape(), node.label(), node.metadata(),
+                            source.config().htmlLabels()));
         }
         Map<String, SubgraphBlocks.Block> blocks = SubgraphBlocks.build(full, sizeById);
         Flowchart chart = reduce(full, blocks, sizeById);
@@ -105,7 +109,7 @@ public final class NaiveLayout {
             double titleWidth = TextMeasurer.width(LabelText.parse(sub.title()).plainText(), FONT_SIZE);
             clusterBoxes.add(new ClusterBox(sub.id(), r[0], r[1], r[2], r[3], titleWidth, LINE_HEIGHT));
         }
-        List<EdgeRoute> routes = routes(full, byId);
+        List<EdgeRoute> routes = routes(full, byId, blocks);
         return withBounds(boxes, boxOver, routes, clusterBoxes);
     }
 
@@ -129,15 +133,18 @@ public final class NaiveLayout {
             }
         }
         List<FlowSubgraph> kept = new ArrayList<>();
+        List<FlowNode> blockNodes = new ArrayList<>();
         for (FlowSubgraph sub : chart.subgraphs()) {
             if (blocks.containsKey(sub.id())) {
-                nodes.add(new FlowNode(sub.id(), NodeShape.RECT, sub.title()));
+                // Mermaid's flowDb.getData emits subgraph nodes from the last declared to the first.
+                blockNodes.add(0, new FlowNode(sub.id(), NodeShape.RECT, sub.title()));
                 SubgraphBlocks.Block block = blocks.get(sub.id());
                 sizeById.put(sub.id(), new double[] {block.width(), block.height(), 0, 0});
             } else if (!hidden.contains(sub.id())) {
                 kept.add(sub);
             }
         }
+        nodes.addAll(blockNodes);
         return new Flowchart(chart.direction(), chart.title(), chart.config(), nodes, chart.edges(), kept,
                 chart.classDefs());
     }
@@ -312,7 +319,7 @@ public final class NaiveLayout {
             if (hi == lo) {
                 continue;
             }
-            double[] size = labelSize(e);
+            double[] size = rankLabelSize(e, chart.config().htmlLabels());
             int gap = lo + (hi - lo - 1) / 2;
             label[gap] = Math.max(label[gap], size[vertical ? 1 : 0]);
         }
@@ -474,7 +481,8 @@ public final class NaiveLayout {
         return new double[] {ORIGIN - minX, ORIGIN - minY};
     }
 
-    private static List<EdgeRoute> routes(Flowchart chart, Map<String, double[]> boxes) {
+    private static List<EdgeRoute> routes(Flowchart chart, Map<String, double[]> boxes,
+            Map<String, SubgraphBlocks.Block> blocks) {
         Map<String, Double> ports = ports(chart, boxes);
         Set<String> diamonds = new HashSet<>();
         for (FlowNode node : chart.nodes()) {
@@ -510,13 +518,23 @@ public final class NaiveLayout {
                 // Mermaid centres the label across the gap on the main axis, at the target end's cross coordinate.
                 mid = vertical ? new Point(b.x(), mid.y()) : new Point(mid.x(), b.y());
             }
-            double[] label = labelSize(edge);
-            if (ported && !edge.label().isEmpty()) {
+            double[] label = rankLabelSize(edge, chart.config().htmlLabels());
+            if (ported && !edge.label().isEmpty() && !insideBlock(edge, blocks)) {
                 mid = labelNearTarget(from, to, vertical, mid, label);
             }
             routes.add(new EdgeRoute(i, points, mid, label[0], label[1]));
         }
         return routes;
+    }
+
+    /** Whether both ends of the edge lie in one block, whose layer gap holds the label exactly. */
+    private static boolean insideBlock(FlowEdge edge, Map<String, SubgraphBlocks.Block> blocks) {
+        for (SubgraphBlocks.Block block : blocks.values()) {
+            if (block.rects().containsKey(edge.from()) && block.rects().containsKey(edge.to())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -611,12 +629,33 @@ public final class NaiveLayout {
         return box[axis] + box[axis + 2] / 2;
     }
 
+    /**
+     * The extent an edge label takes in a rank gap. An SVG label sits on a background rectangle that is
+     * 4 px wider than the text.
+     */
+    static double[] rankLabelSize(FlowEdge edge, boolean htmlLabels) {
+        double[] size = labelSize(edge);
+        if (!htmlLabels && size[0] > 0) {
+            size[0] += SVG_LABEL_PADDING;
+        }
+        return size;
+    }
+
     private static double[] labelSize(FlowEdge edge) {
         if (edge.label().isEmpty()) {
             return new double[] {0, 0};
         }
         double width = 0;
-        List<String> lines = TextMeasurer.lines(LabelText.parse(edge.label()).plainText(), EDGE_LABEL_WRAP, FONT_SIZE);
+        List<String> lines = new ArrayList<>();
+        if (edge.labelType() == LabelType.MARKDOWN) {
+            for (List<MarkdownRows.Word> row : MarkdownRows.split(edge.label(), true, EDGE_LABEL_WRAP, FONT_SIZE)) {
+                StringBuilder text = new StringBuilder();
+                row.forEach(word -> text.append(word.text()));
+                lines.add(text.toString());
+            }
+        } else {
+            lines = TextMeasurer.lines(LabelText.parse(edge.label()).plainText(), EDGE_LABEL_WRAP, FONT_SIZE);
+        }
         for (String line : lines) {
             width = Math.max(width, TextMeasurer.width(line, FONT_SIZE));
         }
