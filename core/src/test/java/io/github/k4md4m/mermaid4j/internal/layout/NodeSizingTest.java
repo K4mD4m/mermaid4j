@@ -177,4 +177,14 @@ class NodeSizingTest {
         assertEquals(120, image[0], 0.01);
         assertEquals(60 + image[3] + 8, image[1], 0.01);
     }
+
+    @Test
+    void svgLabelHeightWhenHtmlLabelsOff() {
+        double[] round = NodeSizing.measure(NodeShape.ROUND, LABEL, Map.of(), false);
+        assertEquals(150, round[0], 0.5);
+        assertEquals(62.4, round[1], 0.5);
+        double[] hexagon = NodeSizing.measure(NodeShape.HEXAGON, LABEL, Map.of(), false);
+        assertEquals(210.5, hexagon[0], 0.5);
+        assertEquals(102.4, hexagon[1], 0.5);
+    }
 }
