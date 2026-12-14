@@ -47,26 +47,32 @@ public final class NaiveLayout {
      */
     public static Layout layout(Flowchart source) {
         Set<String> collapsedIds = new HashSet<>();
-        Flowchart chart = collapse(source, collapsedIds);
+        Flowchart full = collapse(source, collapsedIds);
+        Map<String, double[]> sizeById = new HashMap<>();
+        for (FlowNode node : full.nodes()) {
+            sizeById.put(node.id(), collapsedIds.contains(node.id()) ? collapsedSize(node.label())
+                    : NodeSizing.measure(node.shape(), node.label(), node.metadata()));
+        }
+        Map<String, SubgraphBlocks.Block> blocks = SubgraphBlocks.build(full, sizeById);
+        Flowchart chart = reduce(full, blocks, sizeById);
+        Set<String> fixed = new HashSet<>(collapsedIds);
+        fixed.addAll(blocks.keySet());
         List<FlowNode> nodes = chart.nodes();
         int n = nodes.size();
         Map<String, Integer> index = new HashMap<>();
         double[][] sizes = new double[n][];
         for (int i = 0; i < n; i++) {
             index.put(nodes.get(i).id(), i);
-            sizes[i] = collapsedIds.contains(nodes.get(i).id())
-                    ? collapsedSize(nodes.get(i).label())
-                    : NodeSizing.measure(nodes.get(i).shape(), nodes.get(i).label(), nodes.get(i).metadata());
+            sizes[i] = sizeById.get(nodes.get(i).id());
         }
         int[] rank = ranks(chart, index);
         double[][] centers = place(chart, rank, sizes, labelGaps(chart, index, rank));
         centerLoneNodes(chart, index, rank, centers);
         Map<String, double[]> rects = new HashMap<>();
         List<double[]> clusterRects = clusters(chart, index, centers, sizes, rects);
-        double[][] over = overflows(chart, sizes, collapsedIds);
+        double[][] over = overflows(chart, sizes, fixed);
         double[] shift = shift(centers, sizes, over, clusterRects);
 
-        List<NodeBox> boxes = new ArrayList<>();
         Map<String, double[]> byId = new HashMap<>();
         for (FlowSubgraph sub : chart.subgraphs()) {
             double[] r = rects.get(sub.id());
@@ -75,17 +81,65 @@ public final class NaiveLayout {
         for (int i = 0; i < n; i++) {
             double cx = centers[i][0] + shift[0];
             double cy = centers[i][1] + shift[1];
-            boxes.add(new NodeBox(nodes.get(i).id(), cx, cy, sizes[i][0], sizes[i][1], sizes[i][2], sizes[i][3]));
             byId.put(nodes.get(i).id(), new double[] {cx - sizes[i][0] / 2, cy - sizes[i][1] / 2, sizes[i][0], sizes[i][1]});
         }
-        List<ClusterBox> clusterBoxes = new ArrayList<>();
-        for (int i = 0; i < chart.subgraphs().size(); i++) {
-            double[] r = byId.get(chart.subgraphs().get(i).id());
-            double[] c = clusterRects.get(i);
-            clusterBoxes.add(new ClusterBox(chart.subgraphs().get(i).id(), r[0], r[1], r[2], r[3], c[4], LINE_HEIGHT));
+        for (Map.Entry<String, SubgraphBlocks.Block> block : blocks.entrySet()) {
+            double[] origin = byId.get(block.getKey());
+            for (Map.Entry<String, double[]> e : block.getValue().rects().entrySet()) {
+                double[] r = e.getValue();
+                byId.put(e.getKey(), new double[] {origin[0] + r[0], origin[1] + r[1], r[2], r[3]});
+            }
         }
-        List<EdgeRoute> routes = routes(chart, byId);
-        return withBounds(boxes, over, routes, clusterBoxes);
+        List<NodeBox> boxes = new ArrayList<>();
+        double[][] boxOver = new double[full.nodes().size()][];
+        for (int i = 0; i < boxOver.length; i++) {
+            FlowNode node = full.nodes().get(i);
+            double[] r = byId.get(node.id());
+            double[] s = sizeById.get(node.id());
+            boxes.add(new NodeBox(node.id(), r[0] + r[2] / 2, r[1] + r[3] / 2, s[0], s[1], s[2], s[3]));
+            boxOver[i] = index.containsKey(node.id()) ? over[index.get(node.id())] : new double[] {0, 0};
+        }
+        List<ClusterBox> clusterBoxes = new ArrayList<>();
+        for (FlowSubgraph sub : full.subgraphs()) {
+            double[] r = byId.get(sub.id());
+            double titleWidth = TextMeasurer.width(LabelText.parse(sub.title()).plainText(), FONT_SIZE);
+            clusterBoxes.add(new ClusterBox(sub.id(), r[0], r[1], r[2], r[3], titleWidth, LINE_HEIGHT));
+        }
+        List<EdgeRoute> routes = routes(full, byId);
+        return withBounds(boxes, boxOver, routes, clusterBoxes);
+    }
+
+    /**
+     * Replaces every block by one rectangle node of the frame size and drops what it contains; the node takes
+     * the id of the subgraph, so edges that end at the subgraph still find it.
+     */
+    private static Flowchart reduce(Flowchart chart, Map<String, SubgraphBlocks.Block> blocks,
+            Map<String, double[]> sizeById) {
+        if (blocks.isEmpty()) {
+            return chart;
+        }
+        Set<String> hidden = new HashSet<>();
+        for (SubgraphBlocks.Block block : blocks.values()) {
+            hidden.addAll(block.rects().keySet());
+        }
+        List<FlowNode> nodes = new ArrayList<>();
+        for (FlowNode node : chart.nodes()) {
+            if (!hidden.contains(node.id())) {
+                nodes.add(node);
+            }
+        }
+        List<FlowSubgraph> kept = new ArrayList<>();
+        for (FlowSubgraph sub : chart.subgraphs()) {
+            if (blocks.containsKey(sub.id())) {
+                nodes.add(new FlowNode(sub.id(), NodeShape.RECT, sub.title()));
+                SubgraphBlocks.Block block = blocks.get(sub.id());
+                sizeById.put(sub.id(), new double[] {block.width(), block.height(), 0, 0});
+            } else if (!hidden.contains(sub.id())) {
+                kept.add(sub);
+            }
+        }
+        return new Flowchart(chart.direction(), chart.title(), chart.config(), nodes, chart.edges(), kept,
+                chart.classDefs());
     }
 
     /**

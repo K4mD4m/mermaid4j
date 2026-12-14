@@ -219,4 +219,20 @@ class NaiveLayoutTest {
         Layout l = layout("flowchart TD\n  subgraph S\n    B\n    C\n    D\n  end\n  A --> B\n  A --> C\n  B --> D\n  C --> D");
         assertEquals((node(l, "B").cx() + node(l, "C").cx()) / 2, node(l, "D").cx(), 1e-6);
     }
+
+    @Test
+    void laysOutSelfContainedSubgraphsAsOneBlock() {
+        Layout l = layout("flowchart LR\n  subgraph TOP\n    direction TB\n    subgraph B1\n      direction RL\n"
+                + "      i1 --> f1\n    end\n    subgraph B2\n      direction BT\n      i2 --> f2\n    end\n  end\n"
+                + "  A --> TOP --> B\n  B1 --> B2");
+        ClusterBox top = l.clusters().stream().filter(c -> c.id().equals("TOP")).findFirst().orElseThrow();
+        assertEquals(204, top.x(), 0.5);
+        assertEquals(12, top.y(), 0.5);
+        assertEquals(424, top.width(), 0.5);
+        assertEquals(399, top.height(), 0.5);
+        assertEquals(88, node(l, "A").cx(), 0.5);
+        assertEquals(211.5, node(l, "A").cy(), 0.5);
+        assertEquals(744, node(l, "B").cx(), 0.5);
+        assertTrue(node(l, "i1").cx() > node(l, "f1").cx());
+    }
 }
