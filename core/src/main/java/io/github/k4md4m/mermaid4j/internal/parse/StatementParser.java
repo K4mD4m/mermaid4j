@@ -348,7 +348,7 @@ final class StatementParser {
         FlowNode node = nodes.get(parts[0]);
         if (node == null) {
             if (nodes.size() >= maxNodes) {
-                throw new ParseException("More than " + maxNodes + " nodes");
+                throw new LimitException("nodes", maxNodes, maxNodes + 1);
             }
             node = new FlowNode(parts[0]);
         }
@@ -450,10 +450,10 @@ final class StatementParser {
     /** Opens a subgraph from {@code id}, {@code id [title]} or a bare/quoted title. */
     private void openSubgraph(String header) {
         if (++openedCount > maxSubgraphs) {
-            throw new ParseException("More than " + maxSubgraphs + " subgraphs");
+            throw new LimitException("subgraphs", maxSubgraphs, maxSubgraphs + 1);
         }
         if (open.size() >= maxDepth) {
-            throw error("subgraphs nested deeper than " + maxDepth);
+            throw new LimitException("subgraph depth", maxDepth, open.size() + 1);
         }
         String id;
         String title;
@@ -646,7 +646,7 @@ final class StatementParser {
         if (!nodes.containsKey(id)) {
             nodes.put(id, node);
             if (nodes.size() > maxNodes) {
-                throw new ParseException("More than " + maxNodes + " nodes");
+                throw new LimitException("nodes", maxNodes, maxNodes + 1);
             }
         } else if (shape != null) {
             nodes.put(id, node);
@@ -656,7 +656,7 @@ final class StatementParser {
     private void addEdge(String from, String to, EdgeLink link, String label, LabelType labelType,
             String linkId) {
         if (edges.size() >= maxEdges) {
-            throw new ParseException("More than " + maxEdges + " edges");
+            throw new LimitException("edges", maxEdges, maxEdges + 1);
         }
         int existing = pairCounts.merge(from + '\0' + to, 1, Integer::sum) - 1;
         int counter = existing == 0 ? 0 : existing + 1;
