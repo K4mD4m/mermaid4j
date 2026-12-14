@@ -42,6 +42,20 @@ final class NodeSizing {
      * @return {width, height, labelWidth, labelHeight}; the label size is 0 for shapes without text
      */
     static double[] measure(NodeShape shape, String label, Map<String, String> metadata) {
+        return measure(shape, label, metadata, true);
+    }
+
+    /**
+     * Measures a node. With {@code htmlLabels} off Mermaid sizes the label from its SVG text box instead of
+     * from the line count times the line height.
+     *
+     * @param shape the node shape
+     * @param label the label source text
+     * @param metadata the node metadata ({@code w} and {@code h} size icons and images)
+     * @param htmlLabels whether labels are HTML ({@code true}) or SVG text ({@code false})
+     * @return {width, height, labelWidth, labelHeight}; the label size is 0 for shapes without text
+     */
+    static double[] measure(NodeShape shape, String label, Map<String, String> metadata, boolean htmlLabels) {
         if (MediaBox.isMedia(shape)) {
             return media(shape, label, metadata);
         }
@@ -54,7 +68,9 @@ final class NodeSizing {
         for (String line : lines) {
             natural = Math.max(natural, TextMeasurer.width(line, FONT_SIZE));
         }
-        double lh = lines.size() * TextMeasurer.lineHeight(FONT_SIZE);
+        double lh = htmlLabels
+                ? lines.size() * TextMeasurer.lineHeight(FONT_SIZE)
+                : TextMeasurer.svgTextHeight(lines.size(), FONT_SIZE);
         double lw = Math.max(natural, MIN_LABEL_WIDTH);
         // Wrapped text fills its wrapping width; a single short line keeps its natural width.
         double circleWidth = lines.size() > 1 ? WRAP_WIDTH : natural;
