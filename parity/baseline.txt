@@ -191,6 +191,7 @@ flowchart/docs-098 structure
 flowchart/docs-099 structure
 flowchart/docs-100 structure
 flowchart/docs-101 structure
+flowchart/docs-102 geometry
 flowchart/docs-102 structure
 flowchart/docs-103 structure
 flowchart/docs-104 geometry
