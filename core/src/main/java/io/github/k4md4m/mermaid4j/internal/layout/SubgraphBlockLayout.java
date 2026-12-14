@@ -38,8 +38,19 @@ final class SubgraphBlockLayout {
      *
      * @param from the source id
      * @param to the target id
+     * @param labelSize extent of the edge label along the layer axis, 0 without a label
      */
-    record Link(String from, String to) {
+    record Link(String from, String to, double labelSize) {
+
+        /**
+         * Creates an unlabelled edge.
+         *
+         * @param from the source id
+         * @param to the target id
+         */
+        Link(String from, String to) {
+            this(from, to, 0);
+        }
     }
 
     /**
@@ -113,12 +124,26 @@ final class SubgraphBlockLayout {
         double pos = 0;
         for (int i = 0; i < size.length; i++) {
             if (i > 0) {
-                pos += bends(i - 1, links, rank, crossCenter) ? BENT_LAYER_GAP : LAYER_GAP;
+                double gap = bends(i - 1, links, rank, crossCenter) ? BENT_LAYER_GAP : LAYER_GAP;
+                double label = labelExtent(i - 1, links, rank);
+                pos += label > 0 ? Math.max(gap, 2 * LAYER_GAP + label) : gap;
             }
             center[i] = pos + size[i] / 2;
             pos += size[i];
         }
         return pos;
+    }
+
+    private static double labelExtent(int upper, List<Link> links, Map<String, Integer> rank) {
+        double extent = 0;
+        for (Link link : links) {
+            Integer a = rank.get(link.from());
+            Integer b = rank.get(link.to());
+            if (a != null && b != null && Math.min(a, b) == upper && Math.abs(a - b) == 1) {
+                extent = Math.max(extent, link.labelSize());
+            }
+        }
+        return extent;
     }
 
     private static boolean bends(int upper, List<Link> links, Map<String, Integer> rank,

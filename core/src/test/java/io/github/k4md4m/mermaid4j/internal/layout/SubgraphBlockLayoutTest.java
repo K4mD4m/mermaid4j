@@ -63,4 +63,13 @@ class SubgraphBlockLayoutTest {
                 List.of(new Link("a", "b"), new Link("a", "c")), "TB");
         assertEquals(60 + 45, block.centers().get("b").y() - block.centers().get("a").y(), 1e-9);
     }
+
+    @Test
+    void labelledEdgeWidensLayerGap() {
+        Block block = SubgraphBlockLayout.layout(
+                List.of(new Item("a", 150, 45), new Item("b", 150, 45)),
+                List.of(new Link("a", "b", 74)), "LR");
+        double gap = (block.centers().get("b").x() - 75) - (block.centers().get("a").x() + 75);
+        assertEquals(122, gap, 1e-9);
+    }
 }
