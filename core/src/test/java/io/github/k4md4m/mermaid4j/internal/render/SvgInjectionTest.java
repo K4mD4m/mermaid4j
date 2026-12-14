@@ -2,16 +2,22 @@
 package io.github.k4md4m.mermaid4j.internal.render;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.k4md4m.mermaid4j.Mermaid;
 import io.github.k4md4m.mermaid4j.MermaidSyntaxException;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.w3c.dom.Document;
@@ -21,25 +27,29 @@ import org.w3c.dom.Node;
 
 class SvgInjectionTest {
 
-    private static final Pattern EVENT_ATTRIBUTE = Pattern.compile("\\son[a-z]+=", Pattern.CASE_INSENSITIVE);
     private static final Pattern SCRIPT_URL =
             Pattern.compile("(javascript|vbscript|data)\\s*:", Pattern.CASE_INSENSITIVE);
 
     /**
-     * Renders the definition. Rejecting it with a syntax error is a safe outcome; when SVG is produced it
-     * must be well-formed and contain no script element, event attribute or script URL. Hostile text that
-     * is merely escaped character data is harmless and not an error.
+     * Renders a definition that must be accepted. The SVG has to be well-formed and free of script
+     * elements, event attributes and script URLs; the parsed document is returned for further checks.
      */
-    private static void assertSafe(String definition) {
-        String svg;
-        try {
-            svg = Mermaid.render(definition);
-        } catch (MermaidSyntaxException e) {
-            return;
-        }
+    private static Document renderSafe(String definition) {
+        String svg = assertDoesNotThrow(() -> Mermaid.render(definition), "must render: " + definition);
         assertFalse(svg.toLowerCase(Locale.ROOT).contains("<script"), "script element in: " + svg);
         Document doc = assertDoesNotThrow(() -> parse(svg), "not well-formed: " + svg);
+        assertEquals("svg", doc.getDocumentElement().getLocalName());
         checkNode(doc.getDocumentElement(), svg);
+        return doc;
+    }
+
+    private static String renderRaw(String definition) {
+        renderSafe(definition);
+        return Mermaid.render(definition);
+    }
+
+    private static void assertRejected(String definition) {
+        assertThrows(MermaidSyntaxException.class, () -> Mermaid.render(definition), definition);
     }
 
     private static void checkNode(Element e, String svg) {
@@ -48,7 +58,7 @@ class SvgInjectionTest {
         for (int i = 0; i < attrs.getLength(); i++) {
             Node a = attrs.item(i);
             String name = a.getNodeName().toLowerCase(Locale.ROOT);
-            assertFalse(EVENT_ATTRIBUTE.matcher(" " + name + "=").find(), "event attribute " + name + " in: " + svg);
+            assertFalse(name.matches("on[a-z]+"), "event attribute " + name + " in: " + svg);
             assertFalse(SCRIPT_URL.matcher(a.getNodeValue()).find(), "script URL in " + name + ": " + svg);
             assertFalse(a.getNodeValue().toLowerCase(Locale.ROOT).contains("expression("), "expression() in: " + svg);
         }
@@ -71,68 +81,241 @@ class SvgInjectionTest {
         return f.newDocumentBuilder().parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
     }
 
+    /** Text content of the diagram, without the embedded stylesheet. */
+    private static String text(Document doc) {
+        StringBuilder b = new StringBuilder();
+        collectText(doc.getDocumentElement(), b);
+        return b.toString();
+    }
+
+    private static void collectText(Node n, StringBuilder b) {
+        for (Node c = n.getFirstChild(); c != null; c = c.getNextSibling()) {
+            if (c instanceof Element e) {
+                if (!e.getLocalName().equals("style")) {
+                    collectText(e, b);
+                }
+            } else if (c.getNodeType() == Node.TEXT_NODE) {
+                b.append(c.getNodeValue());
+            }
+        }
+    }
+
+    private static List<Element> elements(Document doc, String localName) {
+        List<Element> out = new ArrayList<>();
+        var all = doc.getElementsByTagNameNS("*", localName);
+        for (int i = 0; i < all.getLength(); i++) {
+            out.add((Element) all.item(i));
+        }
+        return out;
+    }
+
+    private static String flow(String... lines) {
+        return "flowchart TD\n  " + String.join("\n  ", lines);
+    }
+
+    // ---- labels: accepted, text survives as escaped character data ----
+
     @ParameterizedTest
     @ValueSource(strings = {
-        "flowchart TD\n  A[\"<script>alert(1)</script>\"] --> B",
-        "flowchart TD\n  A[\"</text></svg><script>x</script>\"] --> B",
-        "flowchart TD\n  A[\"a ]]> b\"] --> B",
-        "flowchart TD\n  A[\"a & b &amp; &#60;script&#62;\"] --> B",
-        "flowchart TD\n  A[\"say \\\"hi\\\" and 'bye'\"] --> B",
-        "flowchart TD\n  A[\"<img src=x onerror=alert(1)>\"] --> B",
-        "flowchart TD\n  A[\"x\" onmouseover=\"alert(1)\"] --> B",
-        "flowchart TD\n  A -->|\"<script>x</script> onclick=y\"| B",
-        "flowchart TD\n  subgraph S[\"<script>x</script>\"]\n    A\n  end",
-        "flowchart TD\n  A[\"<a href='javascript:alert(1)'>x</a>\"] --> B"
+        "<script>alert(1)</script>",
+        "</text></svg><script>x</script>"
     })
-    void hostileLabelsAreEscaped(String definition) {
-        assertSafe(definition);
+    void scriptLabelsAreEscapedText(String label) {
+        String def = flow("A[\"" + label + "\"] --> B");
+        String svg = renderRaw(def);
+        assertTrue(svg.contains("&lt;script&gt;"), "escaped script tag missing in: " + svg);
+        assertTrue(text(renderSafe(def)).contains("<script>"), "label text lost");
+    }
+
+    @Test
+    void edgeAndSubgraphLabelsAreEscapedText() {
+        for (String def : List.of(
+                flow("A -->|\"<script>x</script> onclick=y\"| B"),
+                flow("subgraph S[\"<script>x</script> onclick=y\"]", "  A", "end"))) {
+            assertTrue(renderRaw(def).contains("&lt;script&gt;x&lt;/script&gt; onclick=y"), def);
+            assertTrue(text(renderSafe(def)).contains("<script>x</script> onclick=y"), def);
+        }
+    }
+
+    @Test
+    void cdataEndAndAmpersandSurviveEscaped() {
+        String def = flow("A[\"a ]]> b & c\"] --> B");
+        String svg = renderRaw(def);
+        assertTrue(svg.contains("a ]]&gt; b &amp; c"), "label not escaped in: " + svg);
+        assertTrue(text(renderSafe(def)).contains("a ]]> b & c"));
+    }
+
+    @Test
+    void entityLikeTextIsNotDecodedIntoMarkup() {
+        String def = flow("A[\"a & b &amp; &#60;script&#62;\"] --> B");
+        String svg = renderRaw(def);
+        assertFalse(svg.contains("<script"), svg);
+        assertTrue(svg.contains("a &amp; b"), "ampersand not escaped in: " + svg);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "flowchart TD\n  A --> B\n  click A \"javascript:alert(1)\"",
-        "flowchart TD\n  A --> B\n  click A \"data:text/html,<script>x</script>\" \"tip\" _blank",
-        "flowchart TD\n  A --> B\n  click A \"vbscript:msgbox(1)\"",
-        "flowchart TD\n  A --> B\n  click A href \"JaVaScRiPt:alert(1)\"",
-        "flowchart TD\n  A --> B\n  click A href \" javascript:alert(1)\"",
-        "flowchart TD\n  A --> B\n  click A href \"https://example.com/\\\" onload=\\\"x\" \"t\" _blank",
-        "flowchart TD\n  A --> B\n  click A callback",
-        "flowchart TD\n  A --> B\n  click A call callback() \"<script>x</script>\"",
-        "flowchart TD\n  A --> B\n  click A call alert(\"1\")",
-        "flowchart TD\n  A --> B\n  click A \"https://example.com\" \"<script>\" \"_blank onclick=x\""
+        "<img src=x onerror=alert(1)>",
+        "<a href='javascript:alert(1)'>x</a>"
     })
-    void hostileClickStatementsEmitNoScriptUrls(String definition) {
-        assertSafe(definition);
+    void htmlInLabelsNeverBecomesElements(String label) {
+        Document doc = renderSafe(flow("A[\"" + label + "\"] --> B"));
+        assertTrue(elements(doc, "img").isEmpty(), "img element emitted");
+        assertTrue(elements(doc, "a").isEmpty(), "anchor emitted from label");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "flowchart TD\n  A --> B\n  style A fill:red\" onload=\"alert(1),stroke:#000",
-        "flowchart TD\n  A --> B\n  style A fill:url(javascript:alert(1))",
-        "flowchart TD\n  A --> B\n  style A width:expression(alert(1))",
-        "flowchart TD\n  A --> B\n  style A fill:url(data:text/html;base64,AAAA)",
-        "flowchart TD\n  A --> B\n  classDef c fill:red\"/><script>x</script>,stroke:url(javascript:x)\n  class A c",
-        "flowchart TD\n  A --> B\n  classDef c background:url(vbscript:x);color:expression(x)\n  A:::c",
-        "flowchart TD\n  A --> B\n  linkStyle 0 stroke:red\" onclick=\"x\n",
-        "flowchart TD\n  A --> B\n  linkStyle 0 stroke:url(javascript:x),fill:expression(x)",
-        "flowchart TD\n  A --> B\n  linkStyle default stroke:url(data:image/svg+xml,<svg onload=x>)"
+        "A[\"say \\\"hi\\\" and 'bye'\"] --> B",
+        "A[\"x\" onmouseover=\"alert(1)\"] --> B",
+        "A[\"x\"] onmouseover=\"alert(1)\" --> B"
     })
-    void hostileStylesAreNeutralised(String definition) {
-        assertSafe(definition);
+    void unbalancedQuotesInLabelsAreRejected(String statement) {
+        assertRejected(flow(statement));
+    }
+
+    // ---- click statements ----
+
+    @Test
+    void httpsLinkIsStillRendered() {
+        Document doc = renderSafe(flow("A --> B", "click A \"https://example.com\" \"tip\" _blank"));
+        List<Element> anchors = elements(doc, "a");
+        assertEquals(1, anchors.size());
+        assertEquals("https://example.com", anchors.get(0).getAttribute("xlink:href"));
+        assertEquals("_blank", anchors.get(0).getAttribute("target"));
+    }
+
+    @Test
+    void httpLinkIsRenderedAndAttributeIsEscaped() {
+        String svg = renderRaw(flow("A --> B", "click A href \"http://example.com/?a=1&b=2\""));
+        assertTrue(svg.contains("xlink:href=\"http://example.com/?a=1&amp;b=2\""), svg);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "flowchart TD\n  a<b --> c>d",
-        "flowchart TD\n  a\"b --> c'd",
-        "flowchart TD\n  A[\"x\"]:::a\"b --> B",
-        "flowchart TD\n  subgraph s<1>\n    A\n  end",
-        "flowchart TD\n  subgraph \"s\"onload=\"x\"\n    A\n  end",
-        "flowchart TD\n  subgraph s'1[\"t\"]\n    A\n  end\n  s'1 --> B",
-        "flowchart TD\n  <script> --> B",
-        "flowchart TD\n  A --> B\n  click a<b \"https://example.com\""
+        "click A \"javascript:alert(1)\"",
+        "click A \"data:text/html,<script>x</script>\" \"tip\" _blank",
+        "click A \"vbscript:msgbox(1)\"",
+        "click A href \"JaVaScRiPt:alert(1)\"",
+        "click A href \" javascript:alert(1)\"",
+        "click A href \"\tjavascript:alert(1)\"",
+        "click A \"java\tscript:alert(1)\"",
+        "click A \"java\nscript:alert(1)\"",
+        "click A \"//example.com/x\"",
+        "click A \"/relative\"",
+        "click A callback",
+        "click A call callback() \"<script>x</script>\"",
+        "click A call alert(\"1\")"
     })
-    void hostileIdsAreEscaped(String definition) {
-        assertSafe(definition);
+    void hostileOrNonHttpLinksAreDropped(String click) {
+        Document doc = renderSafe(flow("A --> B", click));
+        assertTrue(elements(doc, "a").isEmpty(), "link emitted for: " + click);
+        String svg = renderRaw(flow("A --> B", click));
+        assertFalse(svg.contains("href"), "href emitted for: " + click);
+        assertTrue(text(doc).contains("A"), "node label missing");
+    }
+
+    @Test
+    void hostileTooltipIsEscapedInAttribute() {
+        String def = flow("A --> B", "click A \"https://example.com\" \"<script>x</script>\" _self");
+        String svg = renderRaw(def);
+        assertTrue(svg.contains("title=\"&lt;script&gt;x&lt;/script&gt;\""), svg);
+        assertEquals(1, elements(renderSafe(def), "a").size());
+    }
+
+    @Test
+    void unknownTargetKeywordIsRejectedRatherThanEmitted() {
+        assertRejected(flow("A --> B", "click A \"https://example.com\" \"t\" _evil"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "click A href \"https://example.com/\\\" onload=\\\"x\" \"t\" _blank",
+        "click A \"https://example.com\" \"<script>\" \"_blank onclick=x\""
+    })
+    void malformedClickTargetsAreRejected(String click) {
+        assertRejected(flow("A --> B", click));
+    }
+
+    @Test
+    void clickOnUnknownNodeIsIgnored() {
+        Document doc = renderSafe(flow("A --> B", "click a<b \"https://example.com\""));
+        assertTrue(elements(doc, "a").isEmpty());
+    }
+
+    // ---- style, classDef, class ----
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "style A fill:red\" onload=\"alert(1),stroke:#000",
+        "style A fill:url(javascript:alert(1))",
+        "style A width:expression(alert(1))",
+        "classDef c fill:url(javascript:x),stroke:expression(x)\n  class A c"
+    })
+    void hostileStyleValuesAreNotEmitted(String statement) {
+        String svg = renderRaw(flow("A --> B", statement));
+        assertFalse(svg.contains("alert(1)"), svg);
+        assertFalse(svg.toLowerCase(Locale.ROOT).contains("javascript"), svg);
+        assertFalse(svg.contains("expression("), svg);
+        assertTrue(elements(renderSafe(flow("A --> B", statement)), "rect").size() >= 2, "nodes missing");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "style A fill:red,stroke:#000",
+        "classDef c fill:red\n  class A c",
+        "classDef c fill:red\n  A:::c"
+    })
+    void validStyleStatementsRender(String statement) {
+        Document doc = renderSafe(flow("A --> B", statement));
+        assertTrue(text(doc).contains("A") && text(doc).contains("B"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "classDef c fill:red\"/><script>x</script>,stroke:url(javascript:x)\n  class A c",
+        "classDef c background:url(vbscript:x);color:expression(x)\n  A:::c",
+        "style A fill:url(data:text/html;base64,AAAA)",
+        "linkStyle 0 stroke:red\" onclick=\"x",
+        "linkStyle 0 stroke:url(javascript:x),fill:expression(x)",
+        "linkStyle default stroke:url(data:image/svg+xml,<svg onload=x>)"
+    })
+    void malformedOrUnsupportedStyleStatementsAreRejected(String statement) {
+        assertRejected(flow("A --> B", statement));
+    }
+
+    // ---- ids ----
+
+    @Test
+    void subgraphIdsWithMarkupCharactersAreEscapedInAttributes() {
+        String def = flow("subgraph s<1>", "  A", "end");
+        assertTrue(renderRaw(def).contains("id=\"my-svg-s&lt;1&gt;\""));
+        assertEquals(1, elements(renderSafe(def), "g").stream()
+                .filter(g -> g.getAttribute("id").equals("my-svg-s<1>")).count());
+    }
+
+    @Test
+    void subgraphIdsWithQuotesCannotBreakOutOfAttribute() {
+        String def = flow("subgraph \"s\"onload=\"x\"", "  A", "end");
+        String svg = renderRaw(def);
+        assertTrue(svg.contains("id=\"my-svg-s&quot;onload=&quot;x\""), svg);
+        assertEquals(1, elements(renderSafe(def), "g").stream()
+                .filter(g -> g.getAttribute("id").equals("my-svg-s\"onload=\"x")).count());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "a<b --> c>d",
+        "a\"b --> c'd",
+        "A[\"x\"]:::a\"b --> B",
+        "<script> --> B"
+    })
+    void nodeIdsWithMarkupCharactersAreRejected(String statement) {
+        assertRejected(flow(statement));
+    }
+
+    @Test
+    void apostropheInSubgraphIdIsRejectedWhenReferenced() {
+        assertRejected(flow("subgraph s'1[\"t\"]", "  A", "end", "s'1 --> B"));
     }
 }
