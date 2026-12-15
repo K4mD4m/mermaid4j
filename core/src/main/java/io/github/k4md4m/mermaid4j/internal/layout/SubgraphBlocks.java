@@ -58,7 +58,7 @@ final class SubgraphBlocks {
     }
 
     private static boolean eligible(FlowSubgraph sub, Map<String, FlowSubgraph> subs, Map<String, Boolean> crossed) {
-        if (crossed.get(sub.id())) {
+        if (crossed.getOrDefault(sub.id(), true)) {
             return false;
         }
         for (String member : sub.members()) {
