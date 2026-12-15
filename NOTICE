@@ -14,5 +14,9 @@ The text width table in core/src/main/java/io/github/k4md4m/mermaid4j/internal/t
 and the kerning table in core/src/main/resources/io/github/k4md4m/mermaid4j/internal/text/recursive-kerning.txt
 contain glyph advance widths and kerning values derived from the Recursive Variable font,
 Copyright 2019 The Recursive Project Authors (github.com/arrowtype/recursive), licensed under the
-SIL Open Font License, Version 1.1 (https://openfontlicense.org). The font software itself is not
-redistributed.
+SIL Open Font License, Version 1.1 (https://openfontlicense.org).
+
+The PNG output of mermaid4j bundles the unmodified static fonts RecursiveSansLnrSt-Regular.ttf and
+RecursiveSansLnrSt-Bold.ttf from Recursive 1.085 (core/src/main/resources/io/github/k4md4m/mermaid4j/
+internal/png/). They are licensed under the SIL Open Font License, Version 1.1; the license text is
+in OFL.txt next to the fonts.
