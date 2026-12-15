@@ -9,10 +9,6 @@ import org.junit.jupiter.api.Test;
 
 class FlowchartPngTest {
 
-    static {
-        System.setProperty("java.awt.headless", "true");
-    }
-
     @Test
     void canvasSizeKeepsNarrowDiagrams() {
         assertArrayEquals(new int[] {168, 115}, FlowchartPng.canvasSize(new ViewBox(4, -50, 168, 115)));

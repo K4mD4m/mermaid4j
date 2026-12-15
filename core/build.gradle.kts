@@ -78,4 +78,5 @@ tasks.javadoc {
 
 tasks.test {
     useJUnitPlatform()
+    systemProperty("java.awt.headless", "true")
 }

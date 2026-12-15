@@ -76,11 +76,7 @@ public final class FlowchartPng {
     }
 
     private static byte[] encode(BufferedImage image) {
-        Iterator<ImageWriter> writers = ImageIO.getImageWritersByFormatName("png");
-        if (!writers.hasNext()) {
-            throw new IllegalStateException("no PNG writer available");
-        }
-        ImageWriter writer = writers.next();
+        ImageWriter writer = pngWriter();
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         // A memory cache keeps the encoder away from temporary files.
         try (MemoryCacheImageOutputStream stream = new MemoryCacheImageOutputStream(out)) {
@@ -92,5 +88,29 @@ public final class FlowchartPng {
             writer.dispose();
         }
         return out.toByteArray();
+    }
+
+    /** Prefers the JDK's own writer so a third-party plugin on the class path cannot change the output. */
+    private static ImageWriter pngWriter() {
+        Iterator<ImageWriter> writers = ImageIO.getImageWritersByFormatName("png");
+        ImageWriter first = null;
+        while (writers.hasNext()) {
+            ImageWriter candidate = writers.next();
+            if (candidate.getClass().getName().startsWith("com.sun.imageio.plugins.png.")) {
+                if (first != null) {
+                    first.dispose();
+                }
+                return candidate;
+            }
+            if (first == null) {
+                first = candidate;
+            } else {
+                candidate.dispose();
+            }
+        }
+        if (first == null) {
+            throw new IllegalStateException("no PNG writer available");
+        }
+        return first;
     }
 }
