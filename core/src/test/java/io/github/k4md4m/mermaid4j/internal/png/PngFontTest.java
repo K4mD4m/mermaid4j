@@ -20,6 +20,10 @@ class PngFontTest {
         assertTrue(font.getFontName().startsWith("Recursive"), font.getFontName());
         assertEquals(14f, font.getSize2D());
         assertTrue(font.canDisplay('A'));
+    }
+
+    @Test
+    void loadsRecursiveBold() {
         assertTrue(PngFont.bold(14f).getFontName().contains("Bold"));
     }
 
