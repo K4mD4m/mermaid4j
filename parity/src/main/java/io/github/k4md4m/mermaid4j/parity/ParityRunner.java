@@ -4,6 +4,8 @@ package io.github.k4md4m.mermaid4j.parity;
 import io.github.k4md4m.mermaid4j.Mermaid;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,9 +24,14 @@ import java.util.stream.Stream;
  * Renders every corpus diagram with mermaid4j, compares it with the reference output on several
  * levels and enforces the baseline ratchet.
  *
- * <p>Levels: {@code structure} (nodes, edges, labels, subgraphs) and {@code geometry} (positions and
- * sizes within tolerance, checked only when the structure matches). A diagram is compliant when it
- * passes every level. Exit code 0 means no regression: every baseline entry still passes and, when a
+ * <p>Levels: {@code structure} (nodes, edges, labels, subgraphs), {@code geometry} (positions and
+ * sizes within tolerance, checked only when the structure matches) and {@code image} (the PNG output
+ * compared with the reference PNG by SSIM, checked only when the geometry matches). A diagram is
+ * compliant when it passes every level.
+ *
+ * <p>The image level calls {@code public static byte[] renderPng(String)} on {@link Mermaid} through
+ * reflection, so the oracle builds before the library offers PNG output; until it does, the level is
+ * skipped for every diagram. Exit code 0 means no regression: every baseline entry still passes and, when a
  * base baseline is given, the baseline lost no entry.
  *
  * <p>About a fifth of the corpus forms a control set: its diagrams count in the totals but are left
@@ -33,7 +40,7 @@ import java.util.stream.Stream;
 public final class ParityRunner {
 
     /** Comparison levels, in order. */
-    static final List<String> LEVELS = List.of("structure", "geometry");
+    static final List<String> LEVELS = List.of("structure", "geometry", "image");
 
     /** Outcome of one level for one diagram. */
     enum Outcome { PASS, FAIL, SKIPPED }
@@ -86,12 +93,51 @@ public final class ParityRunner {
                 results.add(failed(id, "no reference SVG"));
                 continue;
             }
-            results.add(compare(id, read(source), read(golden)));
+            Path goldenPng = goldens.resolve(id + ".png");
+            byte[] png = Files.isRegularFile(goldenPng) ? readBytes(goldenPng) : null;
+            results.add(compare(id, read(source), read(golden), png, PNG_RENDERER));
         }
         return results;
     }
 
+    /** Renders a diagram to PNG bytes; empty when the library has no PNG output. */
+    interface PngRenderer {
+        Optional<byte[]> render(String definition);
+    }
+
+    /** Calls {@code Mermaid.renderPng(String)} when the library has it. */
+    static final PngRenderer PNG_RENDERER = pngRenderer();
+
+    private static PngRenderer pngRenderer() {
+        Method method;
+        try {
+            method = Mermaid.class.getMethod("renderPng", String.class);
+        } catch (NoSuchMethodException e) {
+            return definition -> Optional.empty();
+        }
+        if (method.getReturnType() != byte[].class) {
+            return definition -> Optional.empty();
+        }
+        return definition -> {
+            try {
+                return Optional.of((byte[]) method.invoke(null, definition));
+            } catch (InvocationTargetException e) {
+                Throwable cause = e.getCause();
+                if (cause instanceof RuntimeException runtime) {
+                    throw runtime;
+                }
+                throw new IllegalStateException(cause);
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException(e);
+            }
+        };
+    }
+
     static Result compare(String id, String definition, String goldenSvg) {
+        return compare(id, definition, goldenSvg, null, unused -> Optional.empty());
+    }
+
+    static Result compare(String id, String definition, String goldenSvg, byte[] goldenPng, PngRenderer renderer) {
         SvgModel expected;
         try {
             expected = SvgModel.parse(goldenSvg);
@@ -109,17 +155,45 @@ public final class ParityRunner {
         levels.put("structure", structure.isEmpty() ? Outcome.PASS : Outcome.FAIL);
         if (structure.isPresent()) {
             levels.put("geometry", Outcome.SKIPPED);
+            levels.put("image", Outcome.SKIPPED);
             return new Result(id, levels, structure.get());
         }
         Optional<String> geometry = ModelComparator.geometry(expected, actual);
         levels.put("geometry", geometry.isEmpty() ? Outcome.PASS : Outcome.FAIL);
-        return new Result(id, levels, geometry.orElse(""));
+        if (geometry.isPresent()) {
+            levels.put("image", Outcome.SKIPPED);
+            return new Result(id, levels, geometry.get());
+        }
+        return compareImage(id, levels, definition, goldenPng, renderer);
+    }
+
+    private static Result compareImage(
+            String id, Map<String, Outcome> levels, String definition, byte[] goldenPng, PngRenderer renderer) {
+        if (goldenPng == null) {
+            levels.put("image", Outcome.SKIPPED);
+            return new Result(id, levels, "no reference PNG");
+        }
+        Optional<byte[]> png;
+        try {
+            png = renderer.render(definition);
+        } catch (RuntimeException e) {
+            levels.put("image", Outcome.FAIL);
+            return new Result(id, levels, "PNG " + e.getClass().getSimpleName() + ": " + e.getMessage());
+        }
+        if (png.isEmpty()) {
+            levels.put("image", Outcome.SKIPPED);
+            return new Result(id, levels, "no PNG output");
+        }
+        Optional<String> image = ImageComparator.compare(goldenPng, png.get());
+        levels.put("image", image.isEmpty() ? Outcome.PASS : Outcome.FAIL);
+        return new Result(id, levels, image.orElse(""));
     }
 
     private static Result failed(String id, String detail) {
         Map<String, Outcome> levels = new LinkedHashMap<>();
         levels.put("structure", Outcome.FAIL);
         levels.put("geometry", Outcome.SKIPPED);
+        levels.put("image", Outcome.SKIPPED);
         return new Result(id, levels, detail);
     }
 
@@ -271,6 +345,14 @@ public final class ParityRunner {
     private static String read(Path file) {
         try {
             return Files.readString(file, StandardCharsets.UTF_8).replace("\r\n", "\n");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static byte[] readBytes(Path file) {
+        try {
+            return Files.readAllBytes(file);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

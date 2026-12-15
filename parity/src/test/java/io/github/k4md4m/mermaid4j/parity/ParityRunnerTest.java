@@ -23,9 +23,14 @@ class ParityRunnerTest {
     Path dir;
 
     private static Result result(String id, Outcome structure, Outcome geometry) {
+        return result(id, structure, geometry, Outcome.SKIPPED);
+    }
+
+    private static Result result(String id, Outcome structure, Outcome geometry, Outcome image) {
         Map<String, Outcome> levels = new LinkedHashMap<>();
         levels.put("structure", structure);
         levels.put("geometry", geometry);
+        levels.put("image", image);
         return new Result(id, levels, "");
     }
 
@@ -34,19 +39,54 @@ class ParityRunnerTest {
         Result result = ParityRunner.compare("flowchart/a", "not a diagram\n", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
         assertEquals(Outcome.FAIL, result.levels().get("structure"));
         assertEquals(Outcome.SKIPPED, result.levels().get("geometry"));
+        assertEquals(Outcome.SKIPPED, result.levels().get("image"));
         assertTrue(result.detail().matches("(?s)\\w+Exception: .*"), result.detail());
     }
 
     @Test
     void compliantOnlyWhenEveryLevelPasses() {
-        assertTrue(result("a", Outcome.PASS, Outcome.PASS).compliant());
+        assertTrue(result("a", Outcome.PASS, Outcome.PASS, Outcome.PASS).compliant());
+        assertFalse(result("a", Outcome.PASS, Outcome.PASS, Outcome.SKIPPED).compliant());
         assertFalse(result("a", Outcome.PASS, Outcome.FAIL).compliant());
     }
 
     @Test
     void summaryCountsEveryLevel() {
-        List<Result> results = List.of(result("a", Outcome.PASS, Outcome.PASS), result("b", Outcome.PASS, Outcome.FAIL));
-        assertEquals("parity: 1/2, structure 2/2, geometry 1/2", ParityRunner.summary(results));
+        List<Result> results = List.of(
+                result("a", Outcome.PASS, Outcome.PASS, Outcome.PASS), result("b", Outcome.PASS, Outcome.FAIL));
+        assertEquals("parity: 1/2, structure 2/2, geometry 1/2, image 1/2", ParityRunner.summary(results));
+    }
+
+    @Test
+    void imageLevelIsSkippedWithoutPngOutput() {
+        Path golden = Path.of("../goldens/flowchart/docs-001.svg");
+        Path source = Path.of("../corpus/flowchart/docs-001.mmd");
+        org.junit.jupiter.api.Assumptions.assumeTrue(Files.isRegularFile(golden) && Files.isRegularFile(source));
+        Result result = ParityRunner.compare("flowchart/docs-001", read(source), read(golden), new byte[0],
+                definition -> java.util.Optional.empty());
+        assertEquals(Outcome.SKIPPED, result.levels().get("image"));
+    }
+
+    @Test
+    void imageLevelFailsWhenRenderingThrows() {
+        Path golden = Path.of("../goldens/flowchart/docs-001.svg");
+        Path source = Path.of("../corpus/flowchart/docs-001.mmd");
+        org.junit.jupiter.api.Assumptions.assumeTrue(Files.isRegularFile(golden) && Files.isRegularFile(source));
+        Result result = ParityRunner.compare("flowchart/docs-001", read(source), read(golden), new byte[0],
+                definition -> {
+                    throw new IllegalStateException("boom");
+                });
+        assertEquals(Outcome.PASS, result.levels().get("geometry"), result.detail());
+        assertEquals(Outcome.FAIL, result.levels().get("image"));
+        assertEquals("PNG IllegalStateException: boom", result.detail());
+    }
+
+    private static String read(Path file) {
+        try {
+            return Files.readString(file).replace("\r\n", "\n");
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
     }
 
     @Test
