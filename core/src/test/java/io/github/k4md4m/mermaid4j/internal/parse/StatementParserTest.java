@@ -116,7 +116,7 @@ class StatementParserTest {
     @Test
     void enforcesEdgeLimit() {
         StringBuilder sb = new StringBuilder("graph TD\n");
-        for (int i = 0; i <= FlowchartParser.MAX_EDGES; i++) {
+        for (int i = 0; i <= ParseLimits.DEFAULTS.maxEdges(); i++) {
             sb.append("A --> B\n");
         }
         assertThrows(ParseException.class, () -> FlowchartParser.parse(sb.toString()));
@@ -273,7 +273,7 @@ class StatementParserTest {
 
     @Test
     void rejectsTooDeepNestingAndTooManySubgraphs() {
-        String deep = "flowchart TB\n" + "subgraph s\n".repeat(FlowchartParser.MAX_SUBGRAPH_DEPTH + 1);
+        String deep = "flowchart TB\n" + "subgraph s\n".repeat(ParseLimits.DEFAULTS.maxSubgraphDepth() + 1);
         assertThrows(ParseException.class, () -> FlowchartParser.parse(deep));
         String many = "flowchart TB\n" + "subgraph s\nend\n".repeat(FlowchartParser.MAX_SUBGRAPHS + 1);
         assertThrows(ParseException.class, () -> FlowchartParser.parse(many));

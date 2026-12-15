@@ -7,7 +7,9 @@ import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.FlowSubgraph;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
+import io.github.k4md4m.mermaid4j.internal.model.LabelType;
 import io.github.k4md4m.mermaid4j.internal.text.LabelText;
+import io.github.k4md4m.mermaid4j.internal.text.MarkdownRows;
 import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -29,6 +31,7 @@ public final class NaiveLayout {
     private static final double LINE_HEIGHT = 21;
     private static final double FONT_SIZE = 14;
     private static final double EDGE_LABEL_WRAP = 200;
+    private static final double SVG_LABEL_PADDING = 4;
     private static final double LOOP_OFFSET = 20;
     private static final double PORT_MARGIN = 10;
     private static final double NODE_WRAP = 120;
@@ -47,25 +50,33 @@ public final class NaiveLayout {
      */
     public static Layout layout(Flowchart source) {
         Set<String> collapsedIds = new HashSet<>();
-        Flowchart chart = collapse(source, collapsedIds);
+        Flowchart full = collapse(source, collapsedIds);
+        Map<String, double[]> sizeById = new HashMap<>();
+        for (FlowNode node : full.nodes()) {
+            sizeById.put(node.id(), collapsedIds.contains(node.id()) ? collapsedSize(node.label())
+                    : NodeSizing.measure(node.shape(), node.label(), node.metadata(),
+                            source.config().htmlLabels()));
+        }
+        Map<String, SubgraphBlocks.Block> blocks = SubgraphBlocks.build(full, sizeById);
+        Flowchart chart = reduce(full, blocks, sizeById);
+        Set<String> fixed = new HashSet<>(collapsedIds);
+        fixed.addAll(blocks.keySet());
         List<FlowNode> nodes = chart.nodes();
         int n = nodes.size();
         Map<String, Integer> index = new HashMap<>();
         double[][] sizes = new double[n][];
         for (int i = 0; i < n; i++) {
             index.put(nodes.get(i).id(), i);
-            sizes[i] = collapsedIds.contains(nodes.get(i).id())
-                    ? collapsedSize(nodes.get(i).label())
-                    : NodeSizing.measure(nodes.get(i).shape(), nodes.get(i).label());
+            sizes[i] = sizeById.get(nodes.get(i).id());
         }
         int[] rank = ranks(chart, index);
         double[][] centers = place(chart, rank, sizes, labelGaps(chart, index, rank));
+        centerLoneNodes(chart, index, rank, centers);
         Map<String, double[]> rects = new HashMap<>();
         List<double[]> clusterRects = clusters(chart, index, centers, sizes, rects);
-        double[][] over = overflows(chart, sizes, collapsedIds);
+        double[][] over = overflows(chart, sizes, fixed);
         double[] shift = shift(centers, sizes, over, clusterRects);
 
-        List<NodeBox> boxes = new ArrayList<>();
         Map<String, double[]> byId = new HashMap<>();
         for (FlowSubgraph sub : chart.subgraphs()) {
             double[] r = rects.get(sub.id());
@@ -74,17 +85,68 @@ public final class NaiveLayout {
         for (int i = 0; i < n; i++) {
             double cx = centers[i][0] + shift[0];
             double cy = centers[i][1] + shift[1];
-            boxes.add(new NodeBox(nodes.get(i).id(), cx, cy, sizes[i][0], sizes[i][1], sizes[i][2], sizes[i][3]));
             byId.put(nodes.get(i).id(), new double[] {cx - sizes[i][0] / 2, cy - sizes[i][1] / 2, sizes[i][0], sizes[i][1]});
         }
-        List<ClusterBox> clusterBoxes = new ArrayList<>();
-        for (int i = 0; i < chart.subgraphs().size(); i++) {
-            double[] r = byId.get(chart.subgraphs().get(i).id());
-            double[] c = clusterRects.get(i);
-            clusterBoxes.add(new ClusterBox(chart.subgraphs().get(i).id(), r[0], r[1], r[2], r[3], c[4], LINE_HEIGHT));
+        for (Map.Entry<String, SubgraphBlocks.Block> block : blocks.entrySet()) {
+            double[] origin = byId.get(block.getKey());
+            for (Map.Entry<String, double[]> e : block.getValue().rects().entrySet()) {
+                double[] r = e.getValue();
+                byId.put(e.getKey(), new double[] {origin[0] + r[0], origin[1] + r[1], r[2], r[3]});
+            }
         }
-        List<EdgeRoute> routes = routes(chart, byId);
-        return withBounds(boxes, over, routes, clusterBoxes);
+        List<NodeBox> boxes = new ArrayList<>();
+        double[][] boxOver = new double[full.nodes().size()][];
+        for (int i = 0; i < boxOver.length; i++) {
+            FlowNode node = full.nodes().get(i);
+            double[] r = byId.get(node.id());
+            double[] s = sizeById.get(node.id());
+            boxes.add(new NodeBox(node.id(), r[0] + r[2] / 2, r[1] + r[3] / 2, s[0], s[1], s[2], s[3]));
+            boxOver[i] = index.containsKey(node.id()) ? over[index.get(node.id())] : new double[] {0, 0};
+        }
+        List<ClusterBox> clusterBoxes = new ArrayList<>();
+        for (FlowSubgraph sub : full.subgraphs()) {
+            double[] r = byId.get(sub.id());
+            double titleWidth = TextMeasurer.width(LabelText.parse(sub.title()).plainText(), FONT_SIZE);
+            clusterBoxes.add(new ClusterBox(sub.id(), r[0], r[1], r[2], r[3], titleWidth, LINE_HEIGHT));
+        }
+        List<EdgeRoute> routes = routes(full, byId, blocks);
+        return withBounds(boxes, boxOver, routes, clusterBoxes);
+    }
+
+    /**
+     * Replaces every block by one rectangle node of the frame size and drops what it contains; the node takes
+     * the id of the subgraph, so edges that end at the subgraph still find it.
+     */
+    private static Flowchart reduce(Flowchart chart, Map<String, SubgraphBlocks.Block> blocks,
+            Map<String, double[]> sizeById) {
+        if (blocks.isEmpty()) {
+            return chart;
+        }
+        Set<String> hidden = new HashSet<>();
+        for (SubgraphBlocks.Block block : blocks.values()) {
+            hidden.addAll(block.rects().keySet());
+        }
+        List<FlowNode> nodes = new ArrayList<>();
+        for (FlowNode node : chart.nodes()) {
+            if (!hidden.contains(node.id())) {
+                nodes.add(node);
+            }
+        }
+        List<FlowSubgraph> kept = new ArrayList<>();
+        List<FlowNode> blockNodes = new ArrayList<>();
+        for (FlowSubgraph sub : chart.subgraphs()) {
+            if (blocks.containsKey(sub.id())) {
+                // Mermaid's flowDb.getData emits subgraph nodes from the last declared to the first.
+                blockNodes.add(0, new FlowNode(sub.id(), NodeShape.RECT, sub.title()));
+                SubgraphBlocks.Block block = blocks.get(sub.id());
+                sizeById.put(sub.id(), new double[] {block.width(), block.height(), 0, 0});
+            } else if (!hidden.contains(sub.id())) {
+                kept.add(sub);
+            }
+        }
+        nodes.addAll(blockNodes);
+        return new Flowchart(chart.direction(), chart.title(), chart.config(), nodes, chart.edges(), kept,
+                chart.classDefs());
     }
 
     /**
@@ -257,7 +319,7 @@ public final class NaiveLayout {
             if (hi == lo) {
                 continue;
             }
-            double[] size = labelSize(e);
+            double[] size = rankLabelSize(e, chart.config().htmlLabels());
             int gap = lo + (hi - lo - 1) / 2;
             label[gap] = Math.max(label[gap], size[vertical ? 1 : 0]);
         }
@@ -266,7 +328,66 @@ public final class NaiveLayout {
                 gaps[r] = SPACING + label[r] + SPACING;
             }
         }
+        widenCrossingGaps(chart, index, rank, gaps);
         return gaps;
+    }
+
+    /**
+     * Widens a gap to twice the spacing when two edges between the same two adjacent ranks swap their
+     * cross-axis order, so that Mermaid's separate edge tracks fit between the ranks.
+     */
+    private static void widenCrossingGaps(Flowchart chart, Map<String, Integer> index, int[] rank, double[] gaps) {
+        List<int[]> spans = new ArrayList<>();
+        for (FlowEdge e : chart.edges()) {
+            Integer from = index.get(e.from());
+            Integer to = index.get(e.to());
+            if (from == null || to == null || Math.abs(rank[from] - rank[to]) != 1) {
+                continue;
+            }
+            spans.add(rank[from] < rank[to] ? new int[] {from, to} : new int[] {to, from});
+        }
+        for (int i = 0; i < spans.size(); i++) {
+            for (int j = i + 1; j < spans.size(); j++) {
+                int[] a = spans.get(i);
+                int[] b = spans.get(j);
+                // within a rank the node index is the cross-axis order
+                if (rank[a[0]] == rank[b[0]] && (a[0] - b[0]) * (a[1] - b[1]) < 0) {
+                    gaps[rank[a[0]]] = Math.max(gaps[rank[a[0]]], 2 * SPACING);
+                }
+            }
+        }
+    }
+
+    /**
+     * Moves a node that is alone in its rank to the mean cross-axis position of its neighbours, as ELK does,
+     * instead of leaving it in the middle of the widest rank.
+     */
+    private static void centerLoneNodes(Flowchart chart, Map<String, Integer> index, int[] rank,
+            double[][] centers) {
+        int cross = chart.direction() == Direction.TB || chart.direction() == Direction.BT ? 0 : 1;
+        int[] count = new int[centers.length + 1];
+        for (int r : rank) {
+            count[r]++;
+        }
+        for (int i = 0; i < centers.length; i++) {
+            if (count[rank[i]] != 1) {
+                continue;
+            }
+            double sum = 0;
+            int neighbours = 0;
+            for (FlowEdge e : chart.edges()) {
+                Integer from = index.get(e.from());
+                Integer to = index.get(e.to());
+                if (from == null || to == null || from.equals(to) || (from != i && to != i)) {
+                    continue;
+                }
+                sum += centers[from == i ? to : from][cross];
+                neighbours++;
+            }
+            if (neighbours > 0) {
+                centers[i][cross] = sum / neighbours;
+            }
+        }
     }
 
     /** Places the nodes on a grid, one rank per row (top-bottom) or column (left-right). */
@@ -360,7 +481,8 @@ public final class NaiveLayout {
         return new double[] {ORIGIN - minX, ORIGIN - minY};
     }
 
-    private static List<EdgeRoute> routes(Flowchart chart, Map<String, double[]> boxes) {
+    private static List<EdgeRoute> routes(Flowchart chart, Map<String, double[]> boxes,
+            Map<String, SubgraphBlocks.Block> blocks) {
         Map<String, Double> ports = ports(chart, boxes);
         Set<String> diamonds = new HashSet<>();
         for (FlowNode node : chart.nodes()) {
@@ -396,10 +518,36 @@ public final class NaiveLayout {
                 // Mermaid centres the label across the gap on the main axis, at the target end's cross coordinate.
                 mid = vertical ? new Point(b.x(), mid.y()) : new Point(mid.x(), b.y());
             }
-            double[] label = labelSize(edge);
+            double[] label = rankLabelSize(edge, chart.config().htmlLabels());
+            if (ported && !edge.label().isEmpty() && !insideBlock(edge, blocks)) {
+                mid = labelNearTarget(from, to, vertical, mid, label);
+            }
             routes.add(new EdgeRoute(i, points, mid, label[0], label[1]));
         }
         return routes;
+    }
+
+    /** Whether both ends of the edge lie in one block, whose layer gap holds the label exactly. */
+    private static boolean insideBlock(FlowEdge edge, Map<String, SubgraphBlocks.Block> blocks) {
+        for (SubgraphBlocks.Block block : blocks.values()) {
+            if (block.rects().containsKey(edge.from()) && block.rects().containsKey(edge.to())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Keeps the label one spacing away from the target rank. In a gap that is exactly as tall as the label plus
+     * both spacings this is the middle of the gap; in a wider gap Mermaid leaves the extra room before the label.
+     */
+    private static Point labelNearTarget(double[] from, double[] to, boolean vertical, Point mid, double[] label) {
+        int main = vertical ? 1 : 0;
+        boolean forward = center(to, main) > center(from, main);
+        double edge = forward ? to[main] : to[main] + to[main + 2];
+        double half = label[vertical ? 1 : 0] / 2;
+        double pos = forward ? edge - SPACING - half : edge + SPACING + half;
+        return vertical ? new Point(mid.x(), pos) : new Point(pos, mid.y());
     }
 
     /**
@@ -481,12 +629,33 @@ public final class NaiveLayout {
         return box[axis] + box[axis + 2] / 2;
     }
 
+    /**
+     * The extent an edge label takes in a rank gap. An SVG label sits on a background rectangle that is
+     * 4 px wider than the text.
+     */
+    static double[] rankLabelSize(FlowEdge edge, boolean htmlLabels) {
+        double[] size = labelSize(edge);
+        if (!htmlLabels && size[0] > 0) {
+            size[0] += SVG_LABEL_PADDING;
+        }
+        return size;
+    }
+
     private static double[] labelSize(FlowEdge edge) {
         if (edge.label().isEmpty()) {
             return new double[] {0, 0};
         }
         double width = 0;
-        List<String> lines = TextMeasurer.lines(LabelText.parse(edge.label()).plainText(), EDGE_LABEL_WRAP, FONT_SIZE);
+        List<String> lines = new ArrayList<>();
+        if (edge.labelType() == LabelType.MARKDOWN) {
+            for (List<MarkdownRows.Word> row : MarkdownRows.split(edge.label(), true, EDGE_LABEL_WRAP, FONT_SIZE)) {
+                StringBuilder text = new StringBuilder();
+                row.forEach(word -> text.append(word.text()));
+                lines.add(text.toString());
+            }
+        } else {
+            lines = TextMeasurer.lines(LabelText.parse(edge.label()).plainText(), EDGE_LABEL_WRAP, FONT_SIZE);
+        }
         for (String line : lines) {
             width = Math.max(width, TextMeasurer.width(line, FONT_SIZE));
         }

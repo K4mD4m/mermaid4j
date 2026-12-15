@@ -23,6 +23,13 @@ class TextMeasurerTest {
     }
 
     @Test
+    void svgTextHeightMatchesMermaidRows() {
+        assertEquals(32.4, TextMeasurer.svgTextHeight(2, 14), 0.1);
+        assertEquals(17, TextMeasurer.svgTextHeight(1, 14), 0.1);
+        assertEquals(47.8, TextMeasurer.svgTextHeight(3, 14), 0.1);
+    }
+
+    @Test
     void appliesKerningPairs() {
         assertEquals(24, TextMeasurer.width("Yes", 14));
         assertEquals(38, TextMeasurer.width("token", 14));

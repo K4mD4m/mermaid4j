@@ -5,6 +5,7 @@ import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.text.LabelText;
 import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
 import java.util.List;
+import java.util.Map;
 
 /** Computes the size of a node box and of its label from the label text, following Mermaid's padding. */
 final class NodeSizing {
@@ -12,6 +13,8 @@ final class NodeSizing {
     private static final double FONT_SIZE = 14;
     private static final double WRAP_WIDTH = 120;
     private static final double MIN_LABEL_WIDTH = 120;
+    /** The label box of an icon or image is 4 px taller than its text lines. */
+    private static final double MEDIA_LABEL_EXTRA = 4;
     private static final double CIRCLE_PADDING = 16;
     private static final double DOUBLE_CIRCLE_GAP = 12;
     private static final int STADIUM_ARC_POINTS = 50;
@@ -27,6 +30,35 @@ final class NodeSizing {
      * @return {width, height, labelWidth, labelHeight}; the label size is 0 for shapes without text
      */
     static double[] measure(NodeShape shape, String label) {
+        return measure(shape, label, Map.of());
+    }
+
+    /**
+     * Measures a node, using its metadata for icon and image nodes.
+     *
+     * @param shape the node shape
+     * @param label the label source text
+     * @param metadata the node metadata ({@code w} and {@code h} size icons and images)
+     * @return {width, height, labelWidth, labelHeight}; the label size is 0 for shapes without text
+     */
+    static double[] measure(NodeShape shape, String label, Map<String, String> metadata) {
+        return measure(shape, label, metadata, true);
+    }
+
+    /**
+     * Measures a node. With {@code htmlLabels} off Mermaid sizes the label from its SVG text box instead of
+     * from the line count times the line height.
+     *
+     * @param shape the node shape
+     * @param label the label source text
+     * @param metadata the node metadata ({@code w} and {@code h} size icons and images)
+     * @param htmlLabels whether labels are HTML ({@code true}) or SVG text ({@code false})
+     * @return {width, height, labelWidth, labelHeight}; the label size is 0 for shapes without text
+     */
+    static double[] measure(NodeShape shape, String label, Map<String, String> metadata, boolean htmlLabels) {
+        if (MediaBox.isMedia(shape)) {
+            return media(shape, label, metadata);
+        }
         double[] fixed = fixedSize(shape);
         if (fixed != null) {
             return fixed;
@@ -36,7 +68,9 @@ final class NodeSizing {
         for (String line : lines) {
             natural = Math.max(natural, TextMeasurer.width(line, FONT_SIZE));
         }
-        double lh = lines.size() * TextMeasurer.lineHeight(FONT_SIZE);
+        double lh = htmlLabels
+                ? lines.size() * TextMeasurer.lineHeight(FONT_SIZE)
+                : TextMeasurer.svgTextHeight(lines.size(), FONT_SIZE);
         double lw = Math.max(natural, MIN_LABEL_WIDTH);
         // Wrapped text fills its wrapping width; a single short line keeps its natural width.
         double circleWidth = lines.size() > 1 ? WRAP_WIDTH : natural;
@@ -60,15 +94,34 @@ final class NodeSizing {
             case LINED_DOCUMENT -> new double[] {1.1 * (lw + 32), 1.5 * (lh + 24), lw, lh};
             case TAGGED_DOCUMENT -> new double[] {1.1 * (lw + 30), 1.25 * (lh + 30), lw, lh};
             case STACKED_DOCUMENT -> new double[] {lw + 32 + 20, 1.375 * (lh + 36) + 20, lw, lh};
+            case FLAG -> new double[] {lw + 32, 1.5 * (lh + 20), lw, lh};
             case DATA_STORE -> new double[] {lw + 60, lh + 30, lw, lh};
             case DELAY -> delay(lw, lh);
             case CURVED_TRAPEZOID -> curvedTrapezoid(lw, lh);
             case BOW_RECT -> bowRect(lw, lh);
+            case BRACE_RIGHT -> braces(lw, lh, 2);
+            case BRACES -> braces(lw, lh, 2.5);
             case CIRCLE -> circle(circleWidth, lh, 0);
             case DOUBLE_CIRCLE -> circle(circleWidth, lh, DOUBLE_CIRCLE_GAP);
             case STADIUM -> stadium(lw, lh);
             default -> new double[] {lw + 32, lh + 24, lw, lh};
         };
+    }
+
+    /**
+     * Icons and images: the label sits above or below the picture with an 8 px gap, the outer box is as wide as
+     * the wider of the two, and the label has no minimum width.
+     */
+    private static double[] media(NodeShape shape, String label, Map<String, String> metadata) {
+        double[] box = MediaBox.size(shape, metadata);
+        List<String> lines = TextMeasurer.lines(LabelText.parse(label).plainText(), WRAP_WIDTH, FONT_SIZE);
+        double natural = 0;
+        for (String line : lines) {
+            natural = Math.max(natural, TextMeasurer.width(line, FONT_SIZE));
+        }
+        double lw = lines.size() > 1 ? WRAP_WIDTH : natural;
+        double lh = lines.size() * TextMeasurer.lineHeight(FONT_SIZE) + MEDIA_LABEL_EXTRA;
+        return new double[] {Math.max(box[0], lw), box[1] + lh + MediaBox.LABEL_GAP, lw, lh};
     }
 
     /**
@@ -152,6 +205,13 @@ final class NodeSizing {
         double h = lh + 12;
         double rx = h / 2 / (2.5 + h / 50);
         return new double[] {lw + 32 + rx, h, lw, lh};
+    }
+
+    /** Curly braces: padding 36 by 24; the brace radius is a tenth of the height (at least 5) and widens the box. */
+    private static double[] braces(double lw, double lh, double radiusFactor) {
+        double h = lh + 24;
+        double r = Math.max(5, h / 10);
+        return new double[] {lw + 36 + radiusFactor * r, h + 2 * r, lw, lh};
     }
 
     /** Triangles are as tall as they are wide: the label width plus 30, plus the label height. */

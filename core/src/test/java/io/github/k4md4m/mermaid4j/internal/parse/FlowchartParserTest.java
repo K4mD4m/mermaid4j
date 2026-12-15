@@ -96,14 +96,14 @@ class FlowchartParserTest {
 
     @Test
     void enforcesInputLimit() {
-        String big = "graph TD\n" + "A".repeat(FlowchartParser.MAX_INPUT_LENGTH);
+        String big = "graph TD\n" + "A".repeat(ParseLimits.DEFAULTS.maxTextSize());
         assertThrows(ParseException.class, () -> FlowchartParser.parse(big));
     }
 
     @Test
     void enforcesNodeLimit() {
         StringBuilder sb = new StringBuilder("graph TD\n");
-        for (int i = 0; i <= FlowchartParser.MAX_NODES; i++) {
+        for (int i = 0; i <= ParseLimits.DEFAULTS.maxNodes(); i++) {
             sb.append('n').append(i).append('\n');
         }
         assertThrows(ParseException.class, () -> FlowchartParser.parse(sb.toString()));

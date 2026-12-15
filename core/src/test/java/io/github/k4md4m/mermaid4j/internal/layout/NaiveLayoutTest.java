@@ -40,6 +40,18 @@ class NaiveLayoutTest {
     }
 
     @Test
+    void widensGapWhenEdgesCross() {
+        Layout l = layout("flowchart TB\n  A --> C\n  A --> D\n  B --> C\n  B --> D");
+        assertEquals(node(l, "A").cy() + 45 + 80, node(l, "C").cy());
+    }
+
+    @Test
+    void keepsGapWhenEdgesDoNotCross() {
+        Layout l = layout("flowchart TB\n  A --> C\n  B --> D");
+        assertEquals(node(l, "A").cy() + 45 + 40, node(l, "C").cy());
+    }
+
+    @Test
     void ranksByLongestPath() {
         Layout l = layout("flowchart TD\n  A --> B --> C\n  A --> C");
         assertTrue(node(l, "C").cy() > node(l, "B").cy());
@@ -170,5 +182,63 @@ class NaiveLayoutTest {
         Point b = r.points().get(1);
         assertEquals(b.x(), r.label().x(), 1e-6);
         assertEquals((a.y() + b.y()) / 2, r.label().y(), 1e-6);
+    }
+
+    @Test
+    void placesLoneNodeAtMeanOfItsNeighbours() {
+        Layout l = layout("flowchart TD\n  A --> B\n  B --> C\n  C --> D\n  D --> B\n  B --> E");
+        assertEquals((node(l, "C").cx() + node(l, "B").cx()) / 2, node(l, "D").cx(), 1e-6);
+    }
+
+    @Test
+    void keepsEdgeLabelOneSpacingAboveTargetInWideGap() {
+        Layout l = layout("flowchart TD\n  A --> B\n  B -- yes --> C\n  C --> D\n  D --> B\n  B -- no ----> E");
+        NodeBox c = node(l, "C");
+        EdgeRoute r = l.edges().stream().filter(e -> e.labelWidth() > 0).findFirst().orElseThrow();
+        assertEquals(c.cy() - c.height() / 2 - 40 - r.labelHeight() / 2, r.label().y(), 1e-6);
+    }
+
+    @Test
+    void keepsEdgeLabelOneSpacingFromTargetInLeftRight() {
+        Layout l = layout("flowchart LR\n  A --> B\n  B -- yes --> C\n  C --> D\n  D --> B\n  B -- no ----> E");
+        NodeBox c = node(l, "C");
+        EdgeRoute r = l.edges().stream().filter(e -> e.labelWidth() > 0).findFirst().orElseThrow();
+        assertEquals(c.cx() - c.width() / 2 - 40 - r.labelWidth() / 2, r.label().x(), 1e-6);
+    }
+
+    @Test
+    void keepsEdgeLabelOneSpacingFromTargetInBottomTop() {
+        Layout l = layout("flowchart BT\n  A --> B\n  B -- yes --> C\n  C --> D\n  D --> B\n  B -- no ----> E");
+        NodeBox c = node(l, "C");
+        EdgeRoute r = l.edges().stream().filter(e -> e.labelWidth() > 0).findFirst().orElseThrow();
+        assertEquals(c.cy() + c.height() / 2 + 40 + r.labelHeight() / 2, r.label().y(), 1e-6);
+    }
+
+    @Test
+    void centresLoneNodeInsideSubgraphOnItsNeighbours() {
+        Layout l = layout("flowchart TD\n  subgraph S\n    B\n    C\n    D\n  end\n  A --> B\n  A --> C\n  B --> D\n  C --> D");
+        assertEquals((node(l, "B").cx() + node(l, "C").cx()) / 2, node(l, "D").cx(), 1e-6);
+    }
+
+    @Test
+    void laysOutSelfContainedSubgraphsAsOneBlock() {
+        Layout l = layout("flowchart LR\n  subgraph TOP\n    direction TB\n    subgraph B1\n      direction RL\n"
+                + "      i1 --> f1\n    end\n    subgraph B2\n      direction BT\n      i2 --> f2\n    end\n  end\n"
+                + "  A --> TOP --> B\n  B1 --> B2");
+        ClusterBox top = l.clusters().stream().filter(c -> c.id().equals("TOP")).findFirst().orElseThrow();
+        assertEquals(204, top.x(), 0.5);
+        assertEquals(12, top.y(), 0.5);
+        assertEquals(424, top.width(), 0.5);
+        assertEquals(399, top.height(), 0.5);
+        assertEquals(88, node(l, "A").cx(), 0.5);
+        assertEquals(211.5, node(l, "A").cy(), 0.5);
+        assertEquals(744, node(l, "B").cx(), 0.5);
+        assertTrue(node(l, "i1").cx() > node(l, "f1").cx());
+    }
+
+    @Test
+    void placesSubgraphBlocksInReverseDeclarationOrderAcrossTheDirection() {
+        Layout l = layout("flowchart LR\n  subgraph One\n    a --> b\n  end\n  subgraph Two\n    c --> d\n  end");
+        assertTrue(node(l, "c").cy() < node(l, "a").cy());
     }
 }
