@@ -2,7 +2,8 @@
 package io.github.k4md4m.mermaid4j;
 
 /**
- * Options for {@link Mermaid#render(String, RenderOptions)}. Instances are immutable; the
+ * Options for {@link Mermaid#render(String, RenderOptions)} and
+ * {@link Mermaid#renderPng(String, RenderOptions)}. Instances are immutable; the
  * {@code with} methods return modified copies. The defaults follow Mermaid: 50000 characters of
  * text and 500 edges, plus 2000 nodes and a subgraph nesting depth of 50, and a PNG canvas of at most
  * 16777216 pixels.

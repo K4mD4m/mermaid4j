@@ -40,7 +40,6 @@ class MermaidTest {
     }
 
     private static BufferedImage decode(byte[] png) throws IOException {
-        System.setProperty("java.awt.headless", "true");
         return ImageIO.read(new ByteArrayInputStream(png));
     }
 
