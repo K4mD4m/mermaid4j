@@ -2,24 +2,52 @@
 
 Render [Mermaid](https://mermaid.js.org/) diagrams to SVG and PNG in pure Java: no browser, no Node.js, no external service.
 
-> **Status: early development.** The public API is a placeholder and nothing is published yet.
-> The first release (0.1.0) will cover flowcharts.
+> **Status: early development.** Nothing is published yet; the first release (0.1.0) covers flowcharts only.
 
-## Goal
+## Usage
+
+Coordinates (not yet released):
+
+```kotlin
+// Gradle
+implementation("io.github.k4md4m:mermaid4j-core:0.1.0")
+```
+
+```xml
+<!-- Maven -->
+<dependency>
+  <groupId>io.github.k4md4m</groupId>
+  <artifactId>mermaid4j-core</artifactId>
+  <version>0.1.0</version>
+</dependency>
+```
 
 ```java
+import io.github.k4md4m.mermaid4j.Mermaid;
+
 String svg = Mermaid.render("""
     flowchart LR
-      Client --> API --> Database
+      Client[Client] --> API{API}
+      API -->|read| DB[(Database)]
+      API -->|log| Log[Log]
     """);
 ```
+
+Malformed input throws `MermaidSyntaxException`; input over the configurable size limits throws
+`MermaidLimitException`. Both are unchecked.
+
+Supported diagram types: flowchart only. Sequence and class diagrams are planned.
+
+Compliance with the official mermaid-cli reference output on the test corpus (current
+`parity: 103/116, structure 115/116, geometry 103/116`): 103 of 116 diagrams match in structure and geometry,
+115 of 116 match in structure. Layout is still being refined, so positions can differ from Mermaid's.
+
+## Goals
 
 - A small Java library (Java 17+) with no runtime dependencies.
 - A native command-line tool built with GraalVM: `mermaid4j diagram.mmd -o diagram.svg`.
 - Output that matches the official [mermaid-cli](https://github.com/mermaid-js/mermaid-cli), checked against reference images for every diagram in the test corpus.
 - Safe output: generated SVG is sanitized, and input size and complexity are limited.
-
-Planned order of diagram types: flowchart, sequence, class.
 
 ## Building
 
