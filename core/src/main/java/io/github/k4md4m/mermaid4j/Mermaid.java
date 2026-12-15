@@ -14,8 +14,12 @@ import java.util.Objects;
 /**
  * Entry point for rendering Mermaid diagrams.
  *
- * <p>Flowcharts are supported. Nodes are placed on a simple grid, so the picture follows Mermaid's
+ * <p>Only flowcharts are supported: a definition starts with {@code flowchart} or {@code graph}
+ * followed by a direction. Nodes are placed on a simple grid, so the picture follows Mermaid's
  * structure but not yet its exact positions.
+ *
+ * <p>The methods are stateless and perform no I/O, so they are safe to call from several threads at
+ * the same time.
  */
 public final class Mermaid {
 
@@ -24,9 +28,10 @@ public final class Mermaid {
 
     /**
      * Renders a Mermaid diagram definition to an SVG document using the default input limits.
+     * The definition must be a flowchart; see {@link RenderOptions#defaults()} for the limits.
      *
      * @param definition the diagram source in Mermaid syntax
-     * @return the rendered SVG document
+     * @return the rendered SVG document, never {@code null}
      * @throws NullPointerException if {@code definition} is {@code null}
      * @throws MermaidLimitException if the definition exceeds a default input limit
      * @throws MermaidSyntaxException if the definition is malformed
@@ -41,7 +46,7 @@ public final class Mermaid {
      *
      * @param definition the diagram source in Mermaid syntax
      * @param options the render options, including the input limits
-     * @return the rendered SVG document
+     * @return the rendered SVG document, never {@code null}
      * @throws NullPointerException if an argument is {@code null}
      * @throws MermaidLimitException if the definition exceeds an input limit
      * @throws MermaidSyntaxException if the definition is malformed
