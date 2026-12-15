@@ -9,7 +9,9 @@ import java.io.UncheckedIOException;
 
 /**
  * The bundled Recursive Sans Linear font (static, version 1.085, SIL OFL 1.1, see NOTICE) used to draw
- * text in PNG output. The fonts are loaded once from the class path.
+ * text in PNG output. The fonts are loaded once from the class path when this class is initialised;
+ * if a resource is missing or invalid, class initialisation fails with an {@link ExceptionInInitializerError}
+ * whose cause is an {@link IllegalStateException} or {@link java.io.UncheckedIOException} naming the resource.
  */
 public final class PngFont {
 
