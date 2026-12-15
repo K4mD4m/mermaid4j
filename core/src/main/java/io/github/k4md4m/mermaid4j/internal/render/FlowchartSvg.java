@@ -39,9 +39,7 @@ public final class FlowchartSvg {
     private static final double PADDING = 8;
     private static final double COLLAPSED_SEPARATOR_GAP = 8;
     private static final double COLLAPSED_INDICATOR_ROW = 20;
-    private static final double TITLE_FONT_SIZE = 18;
-    private static final double TITLE_OFFSET = 37;
-    private static final double TITLE_ASCENT = 17;
+    private static final double TITLE_OFFSET = ViewBox.TITLE_OFFSET;
     private static final double NODE_WRAP_WIDTH = 120;
     private static final double EDGE_WRAP_WIDTH = 200;
     private static final int MAX_URL_LENGTH = 2048;
@@ -73,10 +71,9 @@ public final class FlowchartSvg {
      * @return the SVG document
      */
     public static String render(Flowchart chart, Layout layout) {
-        double[] bounds = bounds(chart, layout);
-        double vw = bounds[2] + 2 * PADDING;
-        String viewBox = num(bounds[0] - PADDING) + " " + num(bounds[1] - PADDING) + " " + num(vw) + " "
-                + num(bounds[3] + 2 * PADDING);
+        ViewBox box = ViewBox.of(chart, layout);
+        double vw = box.width();
+        String viewBox = num(box.x()) + " " + num(box.y()) + " " + num(vw) + " " + num(box.height());
         SvgWriter w = new SvgWriter();
         w.start(
                 "svg",
@@ -101,22 +98,6 @@ public final class FlowchartSvg {
         chart.title().ifPresent(t -> title(w, t, layout));
         w.end();
         return w.finish();
-    }
-
-    /** The content box {x, y, width, height}, grown to include the title. */
-    private static double[] bounds(Flowchart chart, Layout layout) {
-        double x = layout.x();
-        double y = layout.y();
-        double right = x + layout.width();
-        double bottom = y + layout.height();
-        if (chart.title().isPresent()) {
-            double tw = TextMeasurer.width(chart.title().get(), TITLE_FONT_SIZE);
-            double center = x + layout.width() / 2;
-            x = Math.min(x, center - tw / 2);
-            right = Math.max(right, center + tw / 2);
-            y = layout.y() - TITLE_OFFSET - TITLE_ASCENT;
-        }
-        return new double[] {x, y, right - x, bottom - y};
     }
 
     private static void title(SvgWriter w, String title, Layout layout) {
