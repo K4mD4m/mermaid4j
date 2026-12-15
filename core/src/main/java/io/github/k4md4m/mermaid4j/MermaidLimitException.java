@@ -36,8 +36,8 @@ public final class MermaidLimitException extends MermaidSyntaxException {
     /**
      * Returns the name of the exceeded limit.
      *
-     * @return {@code "text size"}, {@code "edges"}, {@code "nodes"}, {@code "subgraph depth"} or
-     *     {@code "subgraphs"}
+     * @return {@code "text size"}, {@code "edges"}, {@code "nodes"}, {@code "subgraph depth"},
+     *     {@code "subgraphs"} or {@code "png pixels"}
      */
     public String limit() {
         return limit;
@@ -55,7 +55,8 @@ public final class MermaidLimitException extends MermaidSyntaxException {
     /**
      * Returns the value found when the limit was hit.
      *
-     * @return the found value, greater than {@link #maximum()}
+     * @return the found value, greater than {@link #maximum()} except when that is already
+     *     {@link Integer#MAX_VALUE}; a PNG pixel count is clamped to that value
      */
     public int found() {
         return found;

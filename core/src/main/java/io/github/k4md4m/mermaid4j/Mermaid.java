@@ -4,6 +4,7 @@ package io.github.k4md4m.mermaid4j;
 import io.github.k4md4m.mermaid4j.internal.layout.Layout;
 import io.github.k4md4m.mermaid4j.internal.layout.NaiveLayout;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
+import io.github.k4md4m.mermaid4j.internal.png.FlowchartPng;
 import io.github.k4md4m.mermaid4j.internal.parse.FlowchartParser;
 import io.github.k4md4m.mermaid4j.internal.parse.LimitException;
 import io.github.k4md4m.mermaid4j.internal.parse.ParseLimits;
@@ -12,7 +13,7 @@ import io.github.k4md4m.mermaid4j.internal.render.FlowchartSvg;
 import java.util.Objects;
 
 /**
- * Entry point for rendering Mermaid diagrams.
+ * Entry point for rendering Mermaid diagrams to SVG or PNG.
  *
  * <p>Only flowcharts are supported: a definition starts with {@code flowchart} or {@code graph}
  * followed by a direction. Nodes are placed on a simple grid, so the picture follows Mermaid's
@@ -52,19 +53,60 @@ public final class Mermaid {
      * @throws MermaidSyntaxException if the definition is malformed
      */
     public static String render(String definition, RenderOptions options) {
+        Flowchart chart = parse(definition, options);
+        Layout layout = NaiveLayout.layout(chart);
+        return FlowchartSvg.render(chart, layout);
+    }
+
+    /**
+     * Renders a Mermaid diagram definition to a PNG image using the default limits. The definition
+     * must be a flowchart.
+     *
+     * @param definition the diagram source in Mermaid syntax
+     * @return the PNG file contents, never {@code null}
+     * @throws NullPointerException if {@code definition} is {@code null}
+     * @throws MermaidLimitException if the definition or the image exceeds a default limit
+     * @throws MermaidSyntaxException if the definition is malformed
+     */
+    public static byte[] renderPng(String definition) {
+        return renderPng(definition, RenderOptions.defaults());
+    }
+
+    /**
+     * Renders a Mermaid diagram definition to a PNG image. The picture is 784 pixels wide at most;
+     * a wider diagram is scaled down, and a narrower one keeps its size. The canvas is white. The
+     * input limits and {@link RenderOptions#maxPngPixels()} are checked before the image is
+     * allocated.
+     *
+     * @param definition the diagram source in Mermaid syntax
+     * @param options the render options, including the limits
+     * @return the PNG file contents, never {@code null}
+     * @throws NullPointerException if an argument is {@code null}
+     * @throws MermaidLimitException if the definition or the image exceeds a limit; the limit name
+     *     of the image size is {@code "png pixels"}
+     * @throws MermaidSyntaxException if the definition is malformed
+     */
+    public static byte[] renderPng(String definition, RenderOptions options) {
+        Flowchart chart = parse(definition, options);
+        Layout layout = NaiveLayout.layout(chart);
+        try {
+            return FlowchartPng.render(chart, layout, options.maxPngPixels());
+        } catch (LimitException e) {
+            throw new MermaidLimitException(e.limit(), e.max(), e.found(), e);
+        }
+    }
+
+    private static Flowchart parse(String definition, RenderOptions options) {
         Objects.requireNonNull(definition, "definition");
         Objects.requireNonNull(options, "options");
         ParseLimits limits = new ParseLimits(options.maxTextSize(), options.maxEdges(),
                 options.maxNodes(), options.maxSubgraphDepth());
-        Flowchart chart;
         try {
-            chart = FlowchartParser.parse(definition, limits);
+            return FlowchartParser.parse(definition, limits);
         } catch (LimitException e) {
             throw new MermaidLimitException(e.limit(), e.max(), e.found(), e);
         } catch (ParseException e) {
             throw new MermaidSyntaxException(e.getMessage(), e);
         }
-        Layout layout = NaiveLayout.layout(chart);
-        return FlowchartSvg.render(chart, layout);
     }
 }
