@@ -33,6 +33,15 @@ String svg = Mermaid.render("""
     """);
 ```
 
+The same diagram as a PNG image (white background, at most 784 pixels wide):
+
+```java
+byte[] png = Mermaid.renderPng("flowchart LR\n  A --> B");
+```
+
+The canvas is limited to `RenderOptions.maxPngPixels()` (16777216 by default); a larger image throws
+`MermaidLimitException` before any memory is allocated for it. Diagram text is not drawn into the PNG yet.
+
 Malformed input throws `MermaidSyntaxException`; input over the configurable size limits throws
 `MermaidLimitException`. Both are unchecked.
 

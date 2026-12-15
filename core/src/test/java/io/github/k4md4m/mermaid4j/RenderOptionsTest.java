@@ -35,6 +35,16 @@ class RenderOptionsTest {
         assertEquals(500, d.maxEdges());
         assertEquals(2_000, d.maxNodes());
         assertEquals(50, d.maxSubgraphDepth());
+        assertEquals(16_777_216, d.maxPngPixels());
+    }
+
+    @Test
+    void withMaxPngPixelsReturnsCopyAndRejectsNegative() {
+        RenderOptions o = RenderOptions.defaults().withMaxPngPixels(10);
+        assertEquals(10, o.maxPngPixels());
+        assertEquals(500, o.maxEdges());
+        assertEquals(16_777_216, RenderOptions.defaults().maxPngPixels());
+        assertThrows(IllegalArgumentException.class, () -> o.withMaxPngPixels(-1));
     }
 
     @Test
