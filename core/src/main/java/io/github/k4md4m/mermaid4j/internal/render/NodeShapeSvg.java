@@ -12,8 +12,8 @@ import java.util.List;
 /**
  * Draws the outline of a node shape around the origin of the node group. The element type follows
  * Mermaid: {@code rect}, {@code circle}, {@code polygon} (with the same number of points), a single
- * {@code path} for cylinders and a {@code g} for every other shape. The outlines of the {@code g}
- * shapes are simplified to boxes.
+ * {@code path} for cylinders and a {@code g} for every other shape. Shapes with a more complicated
+ * outline are simplified to boxes.
  */
 final class NodeShapeSvg {
 
@@ -32,7 +32,7 @@ final class NodeShapeSvg {
      * @param height the box height
      */
     static void write(SvgWriter w, NodeShape shape, double width, double height) {
-        List<ShapeOutline.Part> parts = ShapeOutline.of(shape, width, height).parts();
+        List<ShapeOutline.Part> parts = ShapeOutline.drawn(shape, width, height).parts();
         switch (shape) {
             case RECT, DATA_STORE, TEXT, ROUND -> rect(w, (ShapeOutline.Rect) parts.get(0));
             case DIAMOND, PARALLELOGRAM, PARALLELOGRAM_ALT, TRAPEZOID, INV_TRAPEZOID, HEXAGON, NOTCHED_RECT,
@@ -41,7 +41,8 @@ final class NodeShapeSvg {
             case CIRCLE -> w.empty("circle", "class", CONTAINER, "r", num(circle(parts, 0)));
             case SMALL_CIRCLE -> w.empty("circle", "class", "state-start", "r", num(circle(parts, 0)));
             case DOUBLE_CIRCLE -> doubleCircle(w, circle(parts, 0), circle(parts, 1));
-            case DOCUMENT, LINED_DOCUMENT, TAGGED_DOCUMENT, STACKED_DOCUMENT -> {
+            case DOCUMENT, LINED_DOCUMENT, TAGGED_DOCUMENT, STACKED_DOCUMENT, FRAMED_CIRCLE, FILLED_CIRCLE,
+                    CROSSED_CIRCLE, FORK, HOURGLASS -> {
                 w.start("g", "class", OUTER_PATH);
                 for (int i = 0; i < parts.size(); i++) {
                     w.empty("path", "d", path(parts, i).data());

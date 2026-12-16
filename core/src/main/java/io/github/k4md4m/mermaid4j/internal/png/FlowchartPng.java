@@ -252,7 +252,7 @@ public final class FlowchartPng {
             double[] size = MediaBox.size(node.shape(), node.metadata());
             return new ShapeOutline(List.of(ShapeOutline.box(size[0], size[1])));
         }
-        return ShapeOutline.of(node.shape(), box.width(), box.height());
+        return ShapeOutline.drawn(node.shape(), box.width(), box.height());
     }
 
     private static int pixels(double value, double scale) {
