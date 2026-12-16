@@ -154,4 +154,65 @@ class FlowchartPngTest {
         var to = route.points().get(route.points().size() - 1);
         assertEquals(WHITE, r.rgb((from.x() + to.x()) / 2, (from.y() + to.y()) / 2));
     }
+
+    private static boolean isInk(int rgb) {
+        return channel(rgb, 16) < 0xB0 && channel(rgb, 8) < 0xB0 && channel(rgb, 0) < 0xB0;
+    }
+
+    @Test
+    void labelInkStaysInsideLabelBox() throws IOException {
+        Rendered r = render("flowchart TD\n  A[Hello world, Gypsy]");
+        NodeBox n = r.layout().nodes().get(0);
+        double left = n.cx() - n.labelWidth() / 2;
+        double right = n.cx() + n.labelWidth() / 2;
+        double top = n.cy() - n.labelHeight() / 2;
+        double bottom = n.cy() + n.labelHeight() / 2;
+        double minX = Double.MAX_VALUE;
+        double maxX = -1;
+        double minY = Double.MAX_VALUE;
+        double maxY = -1;
+        // Scan the inside of the node, clear of its 2px stroke.
+        for (double y = n.cy() - n.height() / 2 + 3; y < n.cy() + n.height() / 2 - 3; y++) {
+            for (double x = n.cx() - n.width() / 2 + 3; x < n.cx() + n.width() / 2 - 3; x++) {
+                if (isInk(r.rgb(x, y))) {
+                    minX = Math.min(minX, x);
+                    maxX = Math.max(maxX, x);
+                    minY = Math.min(minY, y);
+                    maxY = Math.max(maxY, y);
+                }
+            }
+        }
+        assertTrue(maxX >= 0, "the label is drawn");
+        assertTrue(minX >= left - 1 && maxX <= right + 1, "ink x " + minX + ".." + maxX + " in " + left + ".." + right);
+        assertTrue(minY >= top - 1 && maxY <= bottom + 1, "ink y " + minY + ".." + maxY + " in " + top + ".." + bottom);
+        assertTrue(maxX - minX > n.labelWidth() / 2, "the text spans most of the label box");
+    }
+
+    @Test
+    void drawsEdgeLabelOnItsBackground() throws IOException {
+        Rendered r = render("flowchart TD\n  A -->|yes| B");
+        var route = r.layout().edges().get(0);
+        double left = route.label().x() - route.labelWidth() / 2;
+        double top = route.label().y() - route.labelHeight() / 2;
+        boolean ink = false;
+        for (double y = top; y < top + route.labelHeight(); y++) {
+            for (double x = left; x < left + route.labelWidth(); x++) {
+                ink |= isInk(r.rgb(x, y));
+            }
+        }
+        assertTrue(ink, "the edge label text is drawn");
+    }
+
+    @Test
+    void drawsDiagramTitleAboveTheLayout() throws IOException {
+        Rendered r = render("---\ntitle: Node\n---\nflowchart TD\n  A");
+        double baseline = r.layout().y() - ViewBox.TITLE_OFFSET;
+        boolean ink = false;
+        for (double y = baseline - 16; y <= baseline + 1; y++) {
+            for (double x = r.layout().x(); x < r.layout().x() + r.layout().width(); x++) {
+                ink |= isInk(r.rgb(x, y));
+            }
+        }
+        assertTrue(ink, "the title is drawn on its baseline");
+    }
 }

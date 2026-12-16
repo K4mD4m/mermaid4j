@@ -74,6 +74,31 @@ public final class TextMeasurer {
     }
 
     /**
+     * Returns where each code point of a line starts, using the same rounded advances and kerning as
+     * {@link #width(String, double)}.
+     *
+     * @param text the text, without line breaks
+     * @param fontSizePx the font size in pixels
+     * @return one start per code point, then the end of the text, so the last value equals the width
+     */
+    public static double[] glyphStarts(String text, double fontSizePx) {
+        double[] starts = new double[text.codePointCount(0, text.length()) + 1];
+        double sum = 0;
+        int previous = -1;
+        int n = 0;
+        for (int i = 0; i < text.length(); ) {
+            int cp = text.codePointAt(i);
+            i += Character.charCount(cp);
+            sum += Math.round(kerning(previous, cp) * fontSizePx / 1000);
+            starts[n++] = sum;
+            sum += Math.round(advance(cp) * fontSizePx / 1000);
+            previous = cp;
+        }
+        starts[n] = sum;
+        return starts;
+    }
+
+    /**
      * Returns the line height used for wrapped labels.
      *
      * @param fontSizePx the font size in pixels
