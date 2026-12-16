@@ -614,7 +614,16 @@ public final class NaiveLayout {
         if (b == null) {
             b = border(to, a.x() - center(to, 0), a.y() - center(to, 1));
         }
-        return List.of(a, b);
+        double aCross = vertical ? a.x() : a.y();
+        double bCross = vertical ? b.x() : b.y();
+        if (Math.abs(aCross - bCross) <= 0.5) {
+            return List.of(a, b);
+        }
+        // ELK routes orthogonally: leave straight, jog across at the middle of the gap, arrive straight.
+        double m = ((vertical ? a.y() : a.x()) + (vertical ? b.y() : b.x())) / 2;
+        return vertical
+                ? List.of(a, new Point(a.x(), m), new Point(b.x(), m), b)
+                : List.of(a, new Point(m, a.y()), new Point(m, b.y()), b);
     }
 
     /** Main-axis coordinate where a diamond's outline meets the cross-axis position {@code port}. */
