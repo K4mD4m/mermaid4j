@@ -24,6 +24,7 @@ public record ShapeOutline(List<Part> parts) {
     private static final double SMALL_RADIUS = 7;
     private static final double INNER_RING = 12;
     private static final double PANE_BAR = 10;
+    private static final double FRAME_DOT = 2.5;
 
     /**
      * Creates an outline.
@@ -63,8 +64,31 @@ public record ShapeOutline(List<Part> parts) {
             case FLIPPED_TRIANGLE -> List.of(triangle(width, height, -1));
             case DOCUMENT, LINED_DOCUMENT, TAGGED_DOCUMENT, STACKED_DOCUMENT ->
                     List.copyOf(WaveGeometry.paths(shape, width, height));
+            case FRAMED_CIRCLE -> List.of(box(width, height), circlePath(width / 2), circlePath(FRAME_DOT));
+            case FILLED_CIRCLE -> List.of(box(width, height), circlePath(width / 2));
+            case CROSSED_CIRCLE -> List.of(box(width, height), circlePath(width / 2), cross(width / 2));
+            case FORK -> List.of(box(width, height), box(width, height));
+            case HOURGLASS -> List.of(box(width, height), hourglass(width, height));
             default -> List.of(box(width, height));
         });
+    }
+
+    /**
+     * Builds the outline that is drawn for a node shape. It is {@link #of} without the leading bounding box
+     * part of the shapes whose real outline follows it.
+     *
+     * @param shape the node shape
+     * @param width the box width
+     * @param height the box height
+     * @return the outline to draw, centred on the origin
+     */
+    public static ShapeOutline drawn(NodeShape shape, double width, double height) {
+        ShapeOutline outline = of(shape, width, height);
+        return switch (shape) {
+            case FRAMED_CIRCLE, FILLED_CIRCLE, CROSSED_CIRCLE, FORK, HOURGLASS ->
+                new ShapeOutline(outline.parts().subList(1, outline.parts().size()));
+            default -> outline;
+        };
     }
 
     /**
@@ -175,6 +199,28 @@ public record ShapeOutline(List<Part> parts) {
         double h = height / 1.5;
         return new Path(List.of(Segment.move(l, -h / 4), Segment.line(l, 3 * h / 4), Segment.line(r, 3 * h / 4),
                 Segment.line(r, -3 * h / 4), Segment.close()));
+    }
+
+    /** Circle as four quarter arcs, so that the path ends lie on the box edges like the corners of a box. */
+    private static Path circlePath(double r) {
+        return new Path(List.of(Segment.move(r, 0), Segment.arcBy(r, r, true, -r, r), Segment.arcBy(r, r, true, -r, -r),
+                Segment.arcBy(r, r, true, r, -r), Segment.arcBy(r, r, true, r, r), Segment.close()));
+    }
+
+    /** The two diagonals of the crossed circle, which end on the circle. */
+    private static Path cross(double r) {
+        double d = r * Math.sqrt(0.5);
+        return new Path(List.of(Segment.move(-d, d), Segment.line(d, -d), Segment.move(-d, -d), Segment.line(d, d)));
+    }
+
+    /** Two triangles that meet in the centre: a bow tie standing on its top and bottom edges. */
+    private static Path hourglass(double width, double height) {
+        double l = -width / 2;
+        double r = width / 2;
+        double t = -height / 2;
+        double b = height / 2;
+        return new Path(List.of(Segment.move(l, t), Segment.line(r, t), Segment.line(l, b), Segment.line(r, b),
+                Segment.close()));
     }
 
     /** Triangle with the apex up ({@code dir} 1) or down ({@code dir} -1). */

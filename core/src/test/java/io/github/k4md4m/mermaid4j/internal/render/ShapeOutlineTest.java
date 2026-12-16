@@ -57,7 +57,58 @@ class ShapeOutlineTest {
 
     @Test
     void shapesWithoutOwnOutlineAreBoxes() {
-        assertEquals("M -50,-20 L 50,-20 L 50,20 L -50,20 Z", path(NodeShape.FORK).data());
+        assertEquals("M -50,-20 L 50,-20 L 50,20 L -50,20 Z", path(NodeShape.ICON).data());
+    }
+
+    private static final String BOX = "M -7,-7 L 7,-7 L 7,7 L -7,7 Z";
+
+    private static List<String> data(NodeShape shape, double w, double h) {
+        return ShapeOutline.of(shape, w, h).parts().stream().map(p -> ((ShapeOutline.Path) p).data()).toList();
+    }
+
+    @Test
+    void framedCircleIsBoxOuterCircleAndInnerDot() {
+        List<String> d = data(NodeShape.FRAMED_CIRCLE, 14, 14);
+        assertEquals(3, d.size());
+        assertEquals(BOX, d.get(0));
+        assertTrue(d.get(1).startsWith("M 7,0 a 7,7 0 0 1 -7,7 "), d.get(1));
+        assertTrue(d.get(2).startsWith("M 2.5,0 a 2.5,2.5 0 0 1 -2.5,2.5 "), d.get(2));
+    }
+
+    @Test
+    void filledCircleIsBoxAndCircle() {
+        List<String> d = data(NodeShape.FILLED_CIRCLE, 14, 14);
+        assertEquals(2, d.size());
+        assertEquals(BOX, d.get(0));
+        assertTrue(d.get(1).startsWith("M 7,0 a 7,7 0 0 1 -7,7 "), d.get(1));
+    }
+
+    @Test
+    void crossedCircleAddsTheDiagonalsInsideTheCircle() {
+        List<String> d = data(NodeShape.CROSSED_CIRCLE, 60, 60);
+        assertEquals(3, d.size());
+        assertTrue(d.get(1).startsWith("M 30,0 a 30,30 0 0 1 -30,30 "), d.get(1));
+        assertEquals("M -21.213,21.213 L 21.213,-21.213 M -21.213,-21.213 L 21.213,21.213", d.get(2));
+    }
+
+    @Test
+    void forkIsABarThatFillsItsBox() {
+        List<String> d = data(NodeShape.FORK, 70, 10);
+        assertEquals(List.of("M -35,-5 L 35,-5 L 35,5 L -35,5 Z", "M -35,-5 L 35,-5 L 35,5 L -35,5 Z"), d);
+    }
+
+    @Test
+    void hourglassIsABowTie() {
+        List<String> d = data(NodeShape.HOURGLASS, 30, 30);
+        assertEquals(2, d.size());
+        assertEquals("M -15,-15 L 15,-15 L -15,15 L 15,15 Z", d.get(1));
+    }
+
+    @Test
+    void drawnOutlineDropsTheBoundingBoxOfThoseShapesOnly() {
+        assertEquals(2, ShapeOutline.drawn(NodeShape.FRAMED_CIRCLE, 14, 14).parts().size());
+        assertEquals(1, ShapeOutline.drawn(NodeShape.HOURGLASS, 30, 30).parts().size());
+        assertEquals(ShapeOutline.of(NodeShape.RECT, 100, 40), ShapeOutline.drawn(NodeShape.RECT, 100, 40));
     }
 
     @Test
