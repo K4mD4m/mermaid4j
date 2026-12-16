@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: Apache-2.0
+package io.github.k4md4m.mermaid4j.internal.png;
+
+import io.github.k4md4m.mermaid4j.internal.render.ShapeOutline;
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.Shape;
+import java.awt.geom.AffineTransform;
+import java.awt.geom.Area;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.Path2D;
+import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
+import java.awt.geom.RoundRectangle2D;
+import java.util.List;
+
+/** Draws shape outlines with {@code java.awt}: the drop shadow first, then the fill, then the stroke. */
+final class ShapePainter {
+
+    /** The reference drop shadow: black at 6% opacity, moved 4 pixels right and down, not blurred. */
+    private static final Color SHADOW = new Color(0f, 0f, 0f, 0.06f);
+    private static final double SHADOW_OFFSET = 4;
+    // SVG's default miter limit; java.awt's own is 10.
+    private static final float MITER_LIMIT = 4;
+
+    private ShapePainter() {
+    }
+
+    /**
+     * Paints an outline around the origin of the current transform.
+     *
+     * @param g the graphics to paint on
+     * @param outline the outline
+     * @param fill the fill colour
+     * @param stroke the stroke colour
+     * @param strokeWidth the stroke width in user units
+     * @param shadow whether to draw the drop shadow
+     */
+    static void paint(Graphics2D g, ShapeOutline outline, Color fill, Color stroke, double strokeWidth,
+            boolean shadow) {
+        List<Shape> shapes = outline.parts().stream().map(ShapePainter::toShape).toList();
+        if (shadow) {
+            Area union = new Area();
+            for (Shape s : shapes) {
+                union.add(new Area(s));
+            }
+            g.setColor(SHADOW);
+            g.fill(AffineTransform.getTranslateInstance(SHADOW_OFFSET, SHADOW_OFFSET).createTransformedShape(union));
+        }
+        g.setColor(fill);
+        for (Shape s : shapes) {
+            g.fill(s);
+        }
+        g.setColor(stroke);
+        g.setStroke(new BasicStroke((float) strokeWidth, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, MITER_LIMIT));
+        for (Shape s : shapes) {
+            g.draw(s);
+        }
+    }
+
+    /**
+     * Converts one part of an outline to a {@code java.awt} shape.
+     *
+     * @param part the part
+     * @return the shape
+     */
+    static Shape toShape(ShapeOutline.Part part) {
+        if (part instanceof ShapeOutline.Rect r) {
+            return r.radius() > 0
+                    ? new RoundRectangle2D.Double(r.x(), r.y(), r.width(), r.height(), 2 * r.radius(), 2 * r.radius())
+                    : new Rectangle2D.Double(r.x(), r.y(), r.width(), r.height());
+        }
+        if (part instanceof ShapeOutline.Circle c) {
+            return new Ellipse2D.Double(-c.radius(), -c.radius(), 2 * c.radius(), 2 * c.radius());
+        }
+        return toPath((ShapeOutline.Path) part);
+    }
+
+    /**
+     * Converts a path, resolving relative segments against the current point and arcs to cubic curves.
+     *
+     * @param path the path
+     * @return the {@code java.awt} path
+     */
+    static Path2D.Double toPath(ShapeOutline.Path path) {
+        Path2D.Double out = new Path2D.Double();
+        for (ShapeOutline.Segment s : path.segments()) {
+            append(out, s);
+        }
+        return out;
+    }
+
+    private static void append(Path2D.Double out, ShapeOutline.Segment s) {
+        double[] a = s.args();
+        Point2D cur = out.getCurrentPoint();
+        double ox = s.relative() && cur != null ? cur.getX() : 0;
+        double oy = s.relative() && cur != null ? cur.getY() : 0;
+        switch (s.op()) {
+            case MOVE -> out.moveTo(ox + a[0], oy + a[1]);
+            case LINE -> out.lineTo(ox + a[0], oy + a[1]);
+            case QUAD -> out.quadTo(ox + a[0], oy + a[1], ox + a[2], oy + a[3]);
+            case CUBIC -> out.curveTo(ox + a[0], oy + a[1], ox + a[2], oy + a[3], ox + a[4], oy + a[5]);
+            case ARC -> arc(out, a[0], a[1], a[2], a[3] != 0, a[4] != 0, ox + a[5], oy + a[6]);
+            case CLOSE -> out.closePath();
+        }
+    }
+
+    /** Appends an SVG elliptical arc (endpoint form) as cubic curves of at most a quarter turn each. */
+    private static void arc(Path2D.Double out, double rxIn, double ryIn, double rotation, boolean large,
+            boolean sweep, double x, double y) {
+        Point2D cur = out.getCurrentPoint();
+        if (cur == null) {
+            out.moveTo(x, y);
+            return;
+        }
+        double x0 = cur.getX();
+        double y0 = cur.getY();
+        double rx = Math.abs(rxIn);
+        double ry = Math.abs(ryIn);
+        if (x0 == x && y0 == y) {
+            return;
+        }
+        if (rx == 0 || ry == 0) {
+            out.lineTo(x, y);
+            return;
+        }
+        double phi = Math.toRadians(rotation);
+        double cos = Math.cos(phi);
+        double sin = Math.sin(phi);
+        double dx = (x0 - x) / 2;
+        double dy = (y0 - y) / 2;
+        double x1 = cos * dx + sin * dy;
+        double y1 = -sin * dx + cos * dy;
+        double scale = x1 * x1 / (rx * rx) + y1 * y1 / (ry * ry);
+        if (scale > 1) {
+            rx *= Math.sqrt(scale);
+            ry *= Math.sqrt(scale);
+        }
+        double rx2 = rx * rx;
+        double ry2 = ry * ry;
+        double denominator = rx2 * y1 * y1 + ry2 * x1 * x1;
+        double k = Math.sqrt(Math.max(0, (rx2 * ry2 - denominator) / denominator)) * (large == sweep ? -1 : 1);
+        double cx1 = k * rx * y1 / ry;
+        double cy1 = -k * ry * x1 / rx;
+        double cx = cos * cx1 - sin * cy1 + (x0 + x) / 2;
+        double cy = sin * cx1 + cos * cy1 + (y0 + y) / 2;
+        double start = Math.atan2((y1 - cy1) / ry, (x1 - cx1) / rx);
+        double end = Math.atan2((-y1 - cy1) / ry, (-x1 - cx1) / rx);
+        double delta = end - start;
+        if (!sweep && delta > 0) {
+            delta -= 2 * Math.PI;
+        } else if (sweep && delta < 0) {
+            delta += 2 * Math.PI;
+        }
+        int pieces = (int) Math.ceil(Math.abs(delta) / (Math.PI / 2) - 1e-9);
+        double step = delta / Math.max(1, pieces);
+        double alpha = 4.0 / 3 * Math.tan(step / 4);
+        for (int i = 0; i < pieces; i++) {
+            double t1 = start + i * step;
+            double t2 = t1 + step;
+            double[] c1 = ellipsePoint(cx, cy, rx, ry, cos, sin, Math.cos(t1) - alpha * Math.sin(t1),
+                    Math.sin(t1) + alpha * Math.cos(t1));
+            double[] c2 = ellipsePoint(cx, cy, rx, ry, cos, sin, Math.cos(t2) + alpha * Math.sin(t2),
+                    Math.sin(t2) - alpha * Math.cos(t2));
+            double[] p = i == pieces - 1 ? new double[] {x, y}
+                    : ellipsePoint(cx, cy, rx, ry, cos, sin, Math.cos(t2), Math.sin(t2));
+            out.curveTo(c1[0], c1[1], c2[0], c2[1], p[0], p[1]);
+        }
+    }
+
+    /** Maps a point of the unit circle onto the rotated ellipse. */
+    private static double[] ellipsePoint(double cx, double cy, double rx, double ry, double cos, double sin,
+            double ux, double uy) {
+        return new double[] {cx + rx * ux * cos - ry * uy * sin, cy + rx * ux * sin + ry * uy * cos};
+    }
+}
