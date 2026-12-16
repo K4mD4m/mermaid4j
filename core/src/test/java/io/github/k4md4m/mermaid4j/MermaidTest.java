@@ -5,6 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
 class MermaidTest {
@@ -29,5 +37,65 @@ class MermaidTest {
     void rejectsInvalidDiagram() {
         assertThrows(MermaidSyntaxException.class, () -> Mermaid.render("this is not a diagram"));
         assertThrows(IllegalArgumentException.class, () -> Mermaid.render(""));
+    }
+
+    private static BufferedImage decode(byte[] png) throws IOException {
+        return ImageIO.read(new ByteArrayInputStream(png));
+    }
+
+    private static double[] viewBoxSize(String svg) {
+        Matcher m = Pattern.compile("viewBox=\"\\S+ \\S+ (\\S+) (\\S+)\"").matcher(svg);
+        assertTrue(m.find());
+        return new double[] {Double.parseDouble(m.group(1)), Double.parseDouble(m.group(2))};
+    }
+
+    @Test
+    void sizeMatchesViewBox() throws IOException {
+        String definition = "flowchart LR\n  A[Start] --> B[End]";
+        double[] box = viewBoxSize(Mermaid.render(definition));
+        BufferedImage image = decode(Mermaid.renderPng(definition));
+        assertEquals(Math.ceil(box[0]), image.getWidth());
+        assertEquals(Math.ceil(box[1]), image.getHeight());
+        assertEquals(0xFFFFFF, image.getRGB(0, 0) & 0xFFFFFF);
+    }
+
+    @Test
+    void wideDiagramIsScaledTo784() throws IOException {
+        StringBuilder sb = new StringBuilder("flowchart LR\n  N0[Node zero]");
+        for (int i = 1; i < 12; i++) {
+            sb.append(" --> N").append(i).append("[Node number ").append(i).append(']');
+        }
+        String definition = sb.toString();
+        double[] box = viewBoxSize(Mermaid.render(definition));
+        assertTrue(box[0] > 784);
+        BufferedImage image = decode(Mermaid.renderPng(definition));
+        assertEquals(784, image.getWidth());
+        assertEquals((int) Math.ceil(Math.floor(box[1] * 784 / box[0] * 64) / 64), image.getHeight());
+    }
+
+    @Test
+    void pixelLimitThrows() {
+        RenderOptions options = RenderOptions.defaults().withMaxPngPixels(100);
+        MermaidLimitException e = assertThrows(MermaidLimitException.class,
+                () -> Mermaid.renderPng("flowchart LR\n  A --> B", options));
+        assertEquals("png pixels", e.limit());
+        assertEquals(100, e.maximum());
+        assertTrue(e.found() > 100);
+    }
+
+    @Test
+    void pixelLimitAtExactSizeIsAccepted() throws IOException {
+        String definition = "flowchart LR\n  A --> B";
+        BufferedImage image = decode(Mermaid.renderPng(definition));
+        int pixels = image.getWidth() * image.getHeight();
+        decode(Mermaid.renderPng(definition, RenderOptions.defaults().withMaxPngPixels(pixels)));
+        assertThrows(MermaidLimitException.class,
+                () -> Mermaid.renderPng(definition, RenderOptions.defaults().withMaxPngPixels(pixels - 1)));
+    }
+
+    @Test
+    void renderPngRejectsInvalidInput() {
+        assertThrows(NullPointerException.class, () -> Mermaid.renderPng(null));
+        assertThrows(MermaidSyntaxException.class, () -> Mermaid.renderPng("this is not a diagram"));
     }
 }

@@ -1,3 +1,5 @@
+import java.util.zip.ZipFile
+
 plugins {
     `java-library`
 }
@@ -39,6 +41,33 @@ tasks.jar {
     }
 }
 
+// The Apache License requires LICENSE and NOTICE in every distributed archive.
+tasks.withType<Jar>().configureEach {
+    from(rootProject.files("LICENSE", "NOTICE")) {
+        into("META-INF")
+    }
+}
+
+val verifyJarLegalFiles by tasks.registering {
+    group = "verification"
+    description = "Checks that the published jars contain META-INF/LICENSE and META-INF/NOTICE."
+    val jars = files(tasks.jar, tasks.named("sourcesJar"), tasks.named("javadocJar"))
+    inputs.files(jars)
+    doLast {
+        jars.forEach { jar ->
+            ZipFile(jar).use { zip ->
+                listOf("META-INF/LICENSE", "META-INF/NOTICE").forEach { entry ->
+                    require(zip.getEntry(entry) != null) { "$entry is missing from ${jar.name}" }
+                }
+            }
+        }
+    }
+}
+
+tasks.check {
+    dependsOn(verifyJarLegalFiles)
+}
+
 tasks.javadoc {
     (options as StandardJavadocDocletOptions).apply {
         encoding = "UTF-8"
@@ -49,4 +78,5 @@ tasks.javadoc {
 
 tasks.test {
     useJUnitPlatform()
+    systemProperty("java.awt.headless", "true")
 }
