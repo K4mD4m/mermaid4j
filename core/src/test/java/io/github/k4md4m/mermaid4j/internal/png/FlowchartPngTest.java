@@ -318,4 +318,21 @@ class FlowchartPngTest {
         assertInside(ink, n.cx() - n.labelWidth() / 2, n.cy() - n.labelHeight() / 2, n.cx() + n.labelWidth() / 2,
                 n.cy() + n.labelHeight() / 2);
     }
+
+    @Test
+    void classDefFillIsPainted() throws IOException {
+        Rendered r = render("flowchart TD\n  A[Box]\n  classDef hot fill:#ff0000,stroke:#0000ff\n  class A hot");
+        NodeBox n = r.layout().nodes().get(0);
+        int fill = r.rgb(n.cx() + n.width() / 2 - 6, n.cy() - n.height() / 2 + 6);
+        assertEquals(0xFF0000, fill);
+        assertEquals(0x0000FF, r.rgb(n.cx() - n.width() / 2 + 0.25, n.cy()));
+    }
+
+    @Test
+    void inlineStyleOverridesClassDef() throws IOException {
+        Rendered r = render("flowchart TD\n  A[Box]\n  classDef hot fill:#ff0000\n  class A hot\n"
+                + "  style A fill:#00ff00");
+        NodeBox n = r.layout().nodes().get(0);
+        assertEquals(0x00FF00, r.rgb(n.cx() + n.width() / 2 - 6, n.cy() - n.height() / 2 + 6));
+    }
 }

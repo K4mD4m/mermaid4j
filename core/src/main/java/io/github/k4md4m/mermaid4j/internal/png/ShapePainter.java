@@ -39,6 +39,25 @@ final class ShapePainter {
      */
     static void paint(Graphics2D g, ShapeOutline outline, Color fill, Color stroke, double strokeWidth,
             boolean shadow) {
+        paint(g, outline, PngStyle.NONE, fill, stroke, strokeWidth, shadow);
+    }
+
+    /**
+     * Paints an outline, taking fill, stroke, width and dashes from a style where it sets them.
+     *
+     * @param g the graphics to paint on
+     * @param outline the outline
+     * @param style the style of the element
+     * @param fill the fill colour when the style sets none
+     * @param stroke the stroke colour when the style sets none
+     * @param strokeWidth the stroke width when the style sets none
+     * @param shadow whether to draw the drop shadow
+     */
+    static void paint(Graphics2D g, ShapeOutline outline, PngStyle style, Color fill, Color stroke,
+            double strokeWidth, boolean shadow) {
+        fill = style.fill().orElse(fill);
+        stroke = style.stroke().orElse(stroke);
+        strokeWidth = style.strokeWidth().orElse(strokeWidth);
         List<Shape> shapes = outline.parts().stream().map(ShapePainter::toShape).toList();
         if (shadow) {
             Area union = new Area();
@@ -53,10 +72,18 @@ final class ShapePainter {
             g.fill(s);
         }
         g.setColor(stroke);
-        g.setStroke(new BasicStroke((float) strokeWidth, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, MITER_LIMIT));
+        g.setStroke(stroke(strokeWidth, style));
         for (Shape s : shapes) {
             g.draw(s);
         }
+    }
+
+    private static BasicStroke stroke(double width, PngStyle style) {
+        float[] dashes = style.dashes().map(PngStyle::toArray).orElse(new float[0]);
+        return dashes.length == 0
+                ? new BasicStroke((float) width, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, MITER_LIMIT)
+                : new BasicStroke((float) width, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, MITER_LIMIT, dashes,
+                        0);
     }
 
     /**
