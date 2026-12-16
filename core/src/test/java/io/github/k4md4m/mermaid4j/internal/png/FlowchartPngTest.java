@@ -13,9 +13,11 @@ import io.github.k4md4m.mermaid4j.internal.layout.NodeBox;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.parse.FlowchartParser;
 import io.github.k4md4m.mermaid4j.internal.render.ViewBox;
+import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.util.Arrays;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
@@ -214,5 +216,106 @@ class FlowchartPngTest {
             }
         }
         assertTrue(ink, "the title is drawn on its baseline");
+    }
+
+    /** Bounding box {minX, maxX, minY, maxY} of the ink in a rectangle of diagram coordinates, or null. */
+    private static double[] inkIn(Rendered r, double x0, double y0, double x1, double y1) {
+        double[] b = {Double.MAX_VALUE, -1, Double.MAX_VALUE, -1};
+        for (double y = Math.floor(y0); y < y1; y++) {
+            for (double x = Math.floor(x0); x < x1; x++) {
+                if (isInk(r.rgb(x, y))) {
+                    b[0] = Math.min(b[0], x);
+                    b[1] = Math.max(b[1], x);
+                    b[2] = Math.min(b[2], y);
+                    b[3] = Math.max(b[3], y);
+                }
+            }
+        }
+        return b[1] < 0 ? null : b;
+    }
+
+    private static void assertInside(double[] ink, double left, double top, double right, double bottom) {
+        assertTrue(ink != null, "the label is drawn");
+        String where = Arrays.toString(ink) + " in " + left + ".." + right + ", " + top + ".." + bottom;
+        assertTrue(ink[0] >= left - 1 && ink[1] <= right + 1 && ink[2] >= top - 1 && ink[3] <= bottom + 1, where);
+    }
+
+    @Test
+    void clusterTitleInkStaysInsideTitleBox() throws IOException {
+        Rendered r = render("flowchart TD\n  subgraph S[Group title]\n    A\n  end");
+        ClusterBox c = r.layout().clusters().get(0);
+        double left = c.x() + (c.width() - c.titleWidth()) / 2;
+        double[] ink = inkIn(r, c.x() + 2, c.y() + 2, c.x() + c.width() - 2, c.y() + c.titleHeight() + 2);
+        assertInside(ink, left, c.y(), left + c.titleWidth(), c.y() + c.titleHeight());
+        assertTrue(ink[1] - ink[0] > c.titleWidth() / 2, "the title spans most of its box");
+    }
+
+    @Test
+    void collapsedGroupTitleSitsAboveTheIndicatorRow() throws IOException {
+        Rendered r = render("flowchart TD\n  subgraph one [Group title]\n    A --> B\n  end\n  one@{ view: collapsed }");
+        NodeBox n = r.layout().nodes().stream().filter(b -> b.id().equals("one")).findFirst().orElseThrow();
+        double shift = -(8 + 20) / 2.0;
+        double cy = n.cy() + shift;
+        double[] ink = inkIn(r, n.cx() - n.width() / 2 + 3, n.cy() - n.height() / 2 + 3,
+                n.cx() + n.width() / 2 - 3, n.cy() + n.height() / 2 - 3);
+        assertInside(ink, n.cx() - n.labelWidth() / 2, cy - n.labelHeight() / 2, n.cx() + n.labelWidth() / 2,
+                cy + n.labelHeight() / 2);
+    }
+
+    @Test
+    void iconLabelSitsBelowThePicture() throws IOException {
+        Rendered r = render("flowchart TD\n  A@{ icon: \"fa:user\", label: \"User\", pos: \"b\", h: 60 }");
+        NodeBox n = r.layout().nodes().get(0);
+        double top = n.cy() + n.height() / 2 - n.labelHeight();
+        double[] ink = inkIn(r, n.cx() - n.width() / 2 + 3, top + 1, n.cx() + n.width() / 2 - 3,
+                n.cy() + n.height() / 2 - 1);
+        assertInside(ink, n.cx() - n.labelWidth() / 2, top, n.cx() + n.labelWidth() / 2, n.cy() + n.height() / 2);
+    }
+
+    @Test
+    void imageLabelSitsAboveThePicture() throws IOException {
+        Rendered r = render("flowchart TD\n  A@{ img: \"https://example.com/x.png\", label: \"Photo\", pos: \"t\", "
+                + "h: 60, w: 60 }");
+        NodeBox n = r.layout().nodes().get(0);
+        double top = n.cy() - n.height() / 2;
+        double[] ink = inkIn(r, n.cx() - n.width() / 2 + 3, top + 1, n.cx() + n.width() / 2 - 3,
+                top + n.labelHeight());
+        assertInside(ink, n.cx() - n.labelWidth() / 2, top, n.cx() + n.labelWidth() / 2, top + n.labelHeight());
+    }
+
+    @Test
+    void wrappedNodeLabelFillsSeveralRowsInsideTheLabelBox() throws IOException {
+        Rendered r = render("flowchart TD\n  A[one two three four five six seven eight nine ten eleven twelve]");
+        NodeBox n = r.layout().nodes().get(0);
+        assertTrue(n.labelHeight() >= 63, "at least three rows, got " + n.labelHeight());
+        double[] ink = inkIn(r, n.cx() - n.width() / 2 + 3, n.cy() - n.height() / 2 + 3,
+                n.cx() + n.width() / 2 - 3, n.cy() + n.height() / 2 - 3);
+        assertInside(ink, n.cx() - n.labelWidth() / 2, n.cy() - n.labelHeight() / 2, n.cx() + n.labelWidth() / 2,
+                n.cy() + n.labelHeight() / 2);
+        assertTrue(ink[3] - ink[2] > n.labelHeight() * 0.6, "ink covers the rows");
+    }
+
+    @Test
+    void wrappedEdgeLabelStaysInsideItsBox() throws IOException {
+        Rendered r = render("flowchart TD\n  A -->|alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu "
+                + "nu xi omicron| B");
+        var route = r.layout().edges().get(0);
+        assertTrue(route.labelWidth() <= 200 && route.labelHeight() >= 42, "two or more rows");
+        double[] ink = inkIn(r, route.label().x() - route.labelWidth() / 2 - 4,
+                route.label().y() - route.labelHeight() / 2, route.label().x() + route.labelWidth() / 2 + 4,
+                route.label().y() + route.labelHeight() / 2);
+        assertInside(ink, route.label().x() - route.labelWidth() / 2, route.label().y() - route.labelHeight() / 2,
+                route.label().x() + route.labelWidth() / 2, route.label().y() + route.labelHeight() / 2);
+    }
+
+    @Test
+    void svgTextLabelsStayInsideTheirBox() throws IOException {
+        Rendered r = render("---\nconfig:\n  htmlLabels: false\n---\nflowchart TD\n  A[first line<br>second line<br>third]");
+        NodeBox n = r.layout().nodes().get(0);
+        assertEquals(TextMeasurer.svgTextHeight(3, 14), n.labelHeight(), 0.01);
+        double[] ink = inkIn(r, n.cx() - n.width() / 2 + 3, n.cy() - n.height() / 2 + 3,
+                n.cx() + n.width() / 2 - 3, n.cy() + n.height() / 2 - 3);
+        assertInside(ink, n.cx() - n.labelWidth() / 2, n.cy() - n.labelHeight() / 2, n.cx() + n.labelWidth() / 2,
+                n.cy() + n.labelHeight() / 2);
     }
 }

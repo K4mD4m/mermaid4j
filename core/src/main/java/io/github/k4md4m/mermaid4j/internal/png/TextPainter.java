@@ -4,17 +4,24 @@ package io.github.k4md4m.mermaid4j.internal.png;
 import io.github.k4md4m.mermaid4j.internal.text.LabelText;
 import io.github.k4md4m.mermaid4j.internal.text.MarkdownRows;
 import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.Stroke;
 import java.awt.font.LineMetrics;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Rectangle2D;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Draws label text with {@code java.awt}. Every glyph is placed at the x that {@link TextMeasurer} gives it,
  * so the ink lies where the layout expects it whatever the platform's own text layout would do.
+ *
+ * <p>Only the bundled font is used, so the output does not depend on the fonts installed on the machine. A
+ * character the bundled font cannot show is drawn as a hollow box as wide as its advance.
  */
 final class TextPainter {
 
@@ -50,112 +57,164 @@ final class TextPainter {
     }
 
     /**
-     * Draws a wrapped label centred on a point.
+     * Rows of a node, collapsed-group or plain label, split like the layout sizes them: at line breaks and at
+     * the wrapping width, with markers and tags kept as text.
      *
-     * @param g the graphics to paint on, in diagram coordinates
      * @param source the label as written in the diagram
-     * @param markdown whether {@code *} and {@code _} mark bold and italic words
      * @param wrap the width at which rows wrap
      * @param fontPx the font size in pixels
-     * @param rows how rows are stacked
-     * @param cx the horizontal centre of the block
-     * @param cy the vertical centre of the block
+     * @return the rows, each a single regular word
      */
-    static void paintBlock(Graphics2D g, String source, boolean markdown, double wrap, double fontPx, Rows rows,
-            double cx, double cy) {
-        String text = LabelText.parse(source).plainText();
-        List<List<MarkdownRows.Word>> split = MarkdownRows.split(text, markdown, wrap, fontPx);
-        double top = cy - rows.height(split.size()) / 2;
-        for (int i = 0; i < split.size(); i++) {
-            double lineTop = top + (i == 0 ? 0 : rows.firstLine() + (i - 1) * rows.pitch());
-            double lineHeight = i == 0 ? rows.firstLine() : rows.pitch();
-            double baseline = lineTop + (lineHeight - contentHeight(g, fontPx)) / 2 + ascent(g, fontPx);
-            paintRow(g, split.get(i), cx, baseline, fontPx);
+    static List<List<MarkdownRows.Word>> plainRows(String source, double wrap, double fontPx) {
+        List<List<MarkdownRows.Word>> rows = new ArrayList<>();
+        for (String line : TextMeasurer.lines(LabelText.parse(source).plainText(), wrap, fontPx)) {
+            rows.add(List.of(new MarkdownRows.Word(line, false, false)));
+        }
+        return rows;
+    }
+
+    /**
+     * Rows of an edge label, split like {@code NaiveLayout} sizes them: a Markdown label by
+     * {@link MarkdownRows#split}, any other by {@link #plainRows}.
+     *
+     * @param source the label as written in the diagram
+     * @param markdown whether the label is Markdown
+     * @param wrap the width at which rows wrap
+     * @param fontPx the font size in pixels
+     * @return the rows
+     */
+    static List<List<MarkdownRows.Word>> edgeRows(String source, boolean markdown, double wrap, double fontPx) {
+        return markdown ? MarkdownRows.split(source, true, wrap, fontPx) : plainRows(source, wrap, fontPx);
+    }
+
+    /**
+     * The single row of a subgraph title; the layout measures a title as one line.
+     *
+     * @param source the title as written in the diagram
+     * @return one row with the decoded text
+     */
+    static List<List<MarkdownRows.Word>> titleRow(String source) {
+        return List.of(List.of(new MarkdownRows.Word(LabelText.parse(source).plainText(), false, false)));
+    }
+
+    /** The two weights of the bundled font at one size, with the vertical metrics of a line. */
+    private record Fonts(Font regular, Font bold, double ascent, double content) {
+        static Fonts of(Graphics2D g, double fontPx) {
+            Font regular = PngFont.regular((float) fontPx);
+            LineMetrics m = regular.getLineMetrics("Ag", g.getFontRenderContext());
+            // The browser rounds ascent and descent to whole pixels before it centres the glyphs in a line.
+            return new Fonts(regular, PngFont.bold((float) fontPx), Math.round(m.getAscent()),
+                    Math.round(m.getAscent()) + Math.round(m.getDescent()));
         }
     }
 
     /**
-     * Draws one line of plain text centred on a point.
+     * Draws rows of words centred on a point.
      *
-     * @param g the graphics to paint on, in diagram coordinates
-     * @param source the text as written in the diagram
+     * @param g the graphics to paint on, in diagram coordinates; its state is the same after the call
+     * @param rows the rows, from {@link #plainRows}, {@link #edgeRows} or {@link #titleRow}
+     * @param fontPx the font size in pixels
+     * @param stack how rows are stacked
+     * @param cx the horizontal centre of the block
+     * @param cy the vertical centre of the block
+     */
+    static void paintBlock(Graphics2D g, List<List<MarkdownRows.Word>> rows, double fontPx, Rows stack, double cx,
+            double cy) {
+        Fonts fonts = Fonts.of(g, fontPx);
+        double top = cy - stack.height(rows.size()) / 2;
+        State saved = State.save(g);
+        try {
+            // Baselines are one pitch apart; the first sits in the box of the first row.
+            double first = top + (stack.firstLine() - fonts.content()) / 2 + fonts.ascent();
+            for (int i = 0; i < rows.size(); i++) {
+                double baseline = first + i * stack.pitch();
+                paintRow(g, rows.get(i), cx, baseline, fonts);
+            }
+        } finally {
+            saved.restore(g);
+        }
+    }
+
+    /**
+     * Draws one line of text centred on a point, as written (the diagram title is not decoded).
+     *
+     * @param g the graphics to paint on, in diagram coordinates; its state is the same after the call
+     * @param text the text
      * @param fontPx the font size in pixels
      * @param cx the horizontal centre
      * @param baseline the y of the baseline
      */
-    static void paintLine(Graphics2D g, String source, double fontPx, double cx, double baseline) {
-        String text = LabelText.parse(source).plainText();
-        paintRow(g, List.of(new MarkdownRows.Word(text, false, false)), cx, baseline, fontPx);
+    static void paintLine(Graphics2D g, String text, double fontPx, double cx, double baseline) {
+        Fonts fonts = Fonts.of(g, fontPx);
+        State saved = State.save(g);
+        try {
+            paintRow(g, List.of(new MarkdownRows.Word(text, false, false)), cx, baseline, fonts);
+        } finally {
+            saved.restore(g);
+        }
+    }
+
+    /** The parts of the graphics state that painting text changes. */
+    private record State(Color color, Font font, Stroke stroke, AffineTransform transform, Object antialiasing,
+            Object fractional) {
+        static State save(Graphics2D g) {
+            return new State(g.getColor(), g.getFont(), g.getStroke(), g.getTransform(),
+                    g.getRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING),
+                    g.getRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS));
+        }
+
+        void restore(Graphics2D g) {
+            g.setColor(color);
+            g.setFont(font);
+            g.setStroke(stroke);
+            g.setTransform(transform);
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, antialiasing);
+            g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, fractional);
+        }
     }
 
     private static void paintRow(Graphics2D g, List<MarkdownRows.Word> row, double cx, double baseline,
-            double fontPx) {
+            Fonts fonts) {
         StringBuilder sb = new StringBuilder();
         for (MarkdownRows.Word w : row) {
             sb.append(w.text());
         }
-        String text = sb.toString();
-        double[] starts = TextMeasurer.glyphStarts(text, fontPx);
+        double fontPx = fonts.regular().getSize2D();
+        double[] starts = TextMeasurer.glyphStarts(sb.toString(), fontPx);
         double left = cx - starts[starts.length - 1] / 2;
-        Object aa = g.getRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING);
-        Object fm = g.getRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_OFF);
         g.setColor(INK);
         int glyph = 0;
         for (MarkdownRows.Word w : row) {
+            Font font = w.bold() ? fonts.bold() : fonts.regular();
             for (int i = 0; i < w.text().length(); ) {
                 int cp = w.text().codePointAt(i);
                 i += Character.charCount(cp);
                 if (!Character.isWhitespace(cp)) {
-                    drawGlyph(g, cp, w.bold(), w.italic(), fontPx, left + starts[glyph], baseline);
+                    drawGlyph(g, cp, font, w.italic(), left + starts[glyph], starts[glyph + 1] - starts[glyph],
+                            baseline);
                 }
                 glyph++;
             }
         }
-        restore(g, RenderingHints.KEY_TEXT_ANTIALIASING, aa);
-        restore(g, RenderingHints.KEY_FRACTIONALMETRICS, fm);
     }
 
-    private static void restore(Graphics2D g, RenderingHints.Key key, Object value) {
-        if (value != null) {
-            g.setRenderingHint(key, value);
-        }
-    }
-
-    private static void drawGlyph(Graphics2D g, int cp, boolean bold, boolean italic, double fontPx, double x,
+    private static void drawGlyph(Graphics2D g, int cp, Font font, boolean italic, double x, double advance,
             double baseline) {
-        Font font = font(cp, bold, fontPx);
         AffineTransform saved = g.getTransform();
         g.translate(x, baseline);
         if (italic) {
             g.shear(ITALIC_SHEAR, 0);
         }
-        g.setFont(font);
-        g.drawString(new String(Character.toChars(cp)), 0f, 0f);
-        g.setTransform(saved);
-    }
-
-    /** The bundled font, or the platform's sans-serif for a glyph the bundled font lacks. */
-    private static Font font(int cp, boolean bold, double fontPx) {
-        Font font = bold ? PngFont.bold((float) fontPx) : PngFont.regular((float) fontPx);
         if (font.canDisplay(cp)) {
-            return font;
+            g.setFont(font);
+            g.drawString(new String(Character.toChars(cp)), 0f, 0f);
+        } else {
+            double size = font.getSize2D();
+            g.setStroke(new BasicStroke(1f));
+            g.draw(new Rectangle2D.Double(0.5, -0.7 * size, Math.max(1, advance - 1), 0.7 * size));
         }
-        return new Font(Font.SANS_SERIF, bold ? Font.BOLD : Font.PLAIN, 1).deriveFont((float) fontPx);
-    }
-
-    // The browser rounds ascent and descent of the font to whole pixels before it centres the glyphs in a line.
-    private static double ascent(Graphics2D g, double fontPx) {
-        return Math.round(metrics(g, fontPx).getAscent());
-    }
-
-    private static double contentHeight(Graphics2D g, double fontPx) {
-        LineMetrics m = metrics(g, fontPx);
-        return Math.round(m.getAscent()) + Math.round(m.getDescent());
-    }
-
-    private static LineMetrics metrics(Graphics2D g, double fontPx) {
-        return PngFont.regular((float) fontPx).getLineMetrics("Ag", g.getFontRenderContext());
+        g.setTransform(saved);
     }
 }

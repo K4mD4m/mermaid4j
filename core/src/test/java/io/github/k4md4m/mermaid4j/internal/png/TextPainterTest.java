@@ -2,48 +2,209 @@
 package io.github.k4md4m.mermaid4j.internal.png;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.k4md4m.mermaid4j.internal.text.MarkdownRows;
 import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
+import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.Font;
 import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class TextPainterTest {
 
-    @Test
-    void glyphPositionsMatchTextMeasurer() {
-        String text = "This is the text!";
-        double[] starts = TextMeasurer.glyphStarts(text, 14);
-        assertEquals(text.length() + 1, starts.length);
-        assertEquals(112, TextMeasurer.width(text, 14));
-        assertEquals(112, starts[text.length()]);
-        for (int i = 1; i < starts.length; i++) {
-            assertTrue(starts[i] > starts[i - 1], "glyph " + i + " lies right of glyph " + (i - 1));
+    private static final int SIZE = 160;
+
+    private static BufferedImage canvas() {
+        BufferedImage image = new BufferedImage(SIZE, SIZE, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = image.createGraphics();
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, SIZE, SIZE);
+        g.dispose();
+        return image;
+    }
+
+    private static boolean ink(int rgb) {
+        return (rgb & 0xFF) < 0xB0 && ((rgb >> 8) & 0xFF) < 0xB0 && ((rgb >> 16) & 0xFF) < 0xB0;
+    }
+
+    /** First and last row, then first and last column that hold ink, or null. */
+    private static int[] bounds(BufferedImage image) {
+        int[] b = {Integer.MAX_VALUE, -1, Integer.MAX_VALUE, -1};
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                if (ink(image.getRGB(x, y))) {
+                    b[0] = Math.min(b[0], y);
+                    b[1] = Math.max(b[1], y);
+                    b[2] = Math.min(b[2], x);
+                    b[3] = Math.max(b[3], x);
+                }
+            }
         }
-        // The start of a glyph is the width up to and including it, less its own advance.
-        for (int i = 1; i <= text.length(); i++) {
-            double expected = TextMeasurer.width(text.substring(0, i), 14)
-                    - TextMeasurer.width(text.substring(i - 1, i), 14);
-            assertEquals(expected, starts[i - 1], 0.0001, "start of glyph " + (i - 1));
+        return b[1] < 0 ? null : b;
+    }
+
+    private static long inkPixels(BufferedImage image) {
+        long n = 0;
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                n += ink(image.getRGB(x, y)) ? 1 : 0;
+            }
         }
+        return n;
+    }
+
+    private static BufferedImage paint(List<List<MarkdownRows.Word>> rows, TextPainter.Rows stack) {
+        BufferedImage image = canvas();
+        Graphics2D g = image.createGraphics();
+        TextPainter.paintBlock(g, rows, 14, stack, SIZE / 2.0, SIZE / 2.0);
+        g.dispose();
+        return image;
+    }
+
+    private static List<MarkdownRows.Word> row(String text, boolean bold, boolean italic) {
+        return List.of(new MarkdownRows.Word(text, bold, italic));
     }
 
     @Test
     void paintsInkInTheTextColour() {
-        BufferedImage image = new BufferedImage(120, 40, BufferedImage.TYPE_INT_RGB);
-        Graphics2D g = image.createGraphics();
-        g.setColor(Color.WHITE);
-        g.fillRect(0, 0, 120, 40);
-        TextPainter.paintBlock(g, "Hello", false, 120, 14, TextPainter.Rows.html(14), 60, 20);
-        g.dispose();
+        BufferedImage image = paint(TextPainter.plainRows("Hello", 120, 14), TextPainter.Rows.html(14));
+        assertTrue(bounds(image) != null, "text is drawn");
         int darkest = 255;
-        for (int y = 0; y < 40; y++) {
-            for (int x = 0; x < 120; x++) {
+        for (int y = 0; y < SIZE; y++) {
+            for (int x = 0; x < SIZE; x++) {
                 darkest = Math.min(darkest, image.getRGB(x, y) & 0xFF);
             }
         }
-        assertTrue(darkest < 0x70, "text is drawn, darkest blue channel " + darkest);
+        assertTrue(darkest < 0x70, "darkest blue channel " + darkest);
+    }
+
+    @Test
+    void nodeRowsWrapAtTheLayoutWidthAndKeepMarkersAsText() {
+        String source = "one two three four five six seven eight **nine** <br> ten";
+        List<List<MarkdownRows.Word>> rows = TextPainter.plainRows(source, 120, 14);
+        assertEquals(TextMeasurer.lines(source, 120, 14).size(), rows.size());
+        assertTrue(rows.size() > 2, "wrapped into several rows");
+        StringBuilder all = new StringBuilder();
+        for (List<MarkdownRows.Word> r : rows) {
+            assertEquals(1, r.size());
+            assertTrue(TextMeasurer.width(r.get(0).text(), 14) <= 120, r.get(0).text());
+            assertFalse(r.get(0).bold());
+            all.append(r.get(0).text()).append(' ');
+        }
+        assertTrue(all.toString().contains("**nine**"), "markers stay text");
+        assertTrue(all.toString().contains("<br>"), "tags stay text");
+    }
+
+    @Test
+    void edgeRowsWrapAt200() {
+        String source = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron";
+        List<List<MarkdownRows.Word>> rows = TextPainter.edgeRows(source, false, 200, 14);
+        assertTrue(rows.size() > 1);
+        for (List<MarkdownRows.Word> r : rows) {
+            assertTrue(TextMeasurer.width(r.get(0).text(), 14) <= 200, r.get(0).text());
+        }
+        assertEquals(TextMeasurer.lines(source, 200, 14).size(), rows.size());
+    }
+
+    @Test
+    void markdownEdgeRowsCarryBoldAndItalic() {
+        List<List<MarkdownRows.Word>> rows = TextPainter.edgeRows("plain **strong** _slanted_", true, 200, 14);
+        assertEquals(1, rows.size());
+        List<MarkdownRows.Word> words = rows.get(0);
+        assertEquals(3, words.size());
+        assertFalse(words.get(0).bold());
+        assertTrue(words.get(1).bold());
+        assertTrue(words.get(2).italic());
+    }
+
+    @Test
+    void boldDrawsMoreInkThanRegular() {
+        long regular = inkPixels(paint(List.of(row("Hello", false, false)), TextPainter.Rows.html(14)));
+        long bold = inkPixels(paint(List.of(row("Hello", true, false)), TextPainter.Rows.html(14)));
+        assertTrue(bold > regular, "bold " + bold + " vs regular " + regular);
+    }
+
+    @Test
+    void italicLeansRight() {
+        int[] upright = bounds(paint(List.of(row("Hill", false, false)), TextPainter.Rows.html(14)));
+        int[] slanted = bounds(paint(List.of(row("Hill", false, true)), TextPainter.Rows.html(14)));
+        assertTrue(slanted[3] > upright[3], "right edge moves right");
+        assertEquals(upright[0], slanted[0], 0, "same top");
+        assertEquals(upright[1], slanted[1], 0, "same bottom");
+    }
+
+    @Test
+    void htmlRowsAre21Apart() {
+        assertEquals(21, rowGap(TextPainter.Rows.html(14)), 1);
+    }
+
+    @Test
+    void svgRowsAreOnePointOneEmApart() {
+        assertEquals(15.4, rowGap(TextPainter.Rows.svg(14)), 1);
+    }
+
+    /** The distance between the tops of the ink of two rows of capital H. */
+    private static double rowGap(TextPainter.Rows stack) {
+        BufferedImage image = paint(List.of(row("H", false, false), row("H", false, false)), stack);
+        int first = -1;
+        int second = -1;
+        boolean previous = false;
+        for (int y = 0; y < SIZE; y++) {
+            boolean has = false;
+            for (int x = 0; x < SIZE; x++) {
+                has |= ink(image.getRGB(x, y));
+            }
+            if (has && !previous) {
+                if (first < 0) {
+                    first = y;
+                } else {
+                    second = y;
+                }
+            }
+            previous = has;
+        }
+        assertTrue(second > first, "two separate rows of ink");
+        return second - first;
+    }
+
+    @Test
+    void missingGlyphIsDrawnAsABoxNotFromAPlatformFont() {
+        // U+2603 is not in the bundled font; the placeholder is a hollow box inside the glyph's advance.
+        String text = "\u2603";
+        assertFalse(PngFont.regular(14).canDisplay(text.codePointAt(0)));
+        BufferedImage image = paint(List.of(row(text, false, false)), TextPainter.Rows.html(14));
+        int[] b = bounds(image);
+        assertTrue(b != null, "a placeholder is drawn");
+        double advance = TextMeasurer.width(text, 14);
+        assertTrue(b[3] - b[2] + 1 <= advance, "box width " + (b[3] - b[2] + 1) + " within advance " + advance);
+        assertTrue(b[1] - b[0] > 5, "box has height");
+    }
+
+    @Test
+    void restoresGraphicsState() {
+        BufferedImage image = canvas();
+        Graphics2D g = image.createGraphics();
+        Font font = new Font(Font.MONOSPACED, Font.BOLD, 11);
+        g.setFont(font);
+        g.setColor(Color.RED);
+        g.setStroke(new BasicStroke(3));
+        g.translate(5, 7);
+        AffineTransform transform = g.getTransform();
+        Object aa = g.getRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING);
+        TextPainter.paintBlock(g, List.of(row("Hi \u2603", false, true)), 14, TextPainter.Rows.html(14), 50, 50);
+        TextPainter.paintLine(g, "Title", 18, 50, 100);
+        assertEquals(font, g.getFont());
+        assertEquals(Color.RED, g.getColor());
+        assertEquals(3f, ((BasicStroke) g.getStroke()).getLineWidth());
+        assertEquals(transform, g.getTransform());
+        assertEquals(aa, g.getRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING));
+        g.dispose();
     }
 }
