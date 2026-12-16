@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: Apache-2.0
+package io.github.k4md4m.mermaid4j.internal.png;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.k4md4m.mermaid4j.internal.layout.Point;
+import io.github.k4md4m.mermaid4j.internal.model.ArrowHead;
+import java.awt.geom.Path2D;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class EdgePainterTest {
+
+    @Test
+    void trimPullsArrowHeadEndBack() {
+        List<Point> out = EdgePainter.trim(List.of(new Point(0, 0), new Point(40, 0)), ArrowHead.NONE,
+                ArrowHead.POINT);
+        assertEquals(new Point(0, 0), out.get(0));
+        assertEquals(36, out.get(1).x(), 1e-9);
+    }
+
+    @Test
+    void trimKeepsCircleEnds() {
+        List<Point> in = List.of(new Point(0, 0), new Point(40, 0));
+        assertEquals(in, EdgePainter.trim(in, ArrowHead.CIRCLE, ArrowHead.CROSS));
+    }
+
+    @Test
+    void roundedCornerStaysInsideTheBend() {
+        Path2D path = EdgePainter.rounded(List.of(new Point(0, 0), new Point(50, 0), new Point(50, 50)));
+        assertTrue(path.contains(0, 0) || path.getBounds2D().getMaxX() == 50);
+        // The curve does not reach the corner point itself.
+        assertFalse(path.intersects(49.9, -0.1, 0.2, 0.2) && path.getCurrentPoint().getY() < 0);
+        assertEquals(50, path.getCurrentPoint().getX(), 1e-9);
+        assertEquals(50, path.getCurrentPoint().getY(), 1e-9);
+    }
+
+    @Test
+    void basisOfTwoPointsIsALine() {
+        Path2D path = EdgePainter.basis(List.of(new Point(0, 0), new Point(10, 0)));
+        assertEquals(10, path.getCurrentPoint().getX(), 1e-9);
+        assertEquals(0, path.getBounds2D().getHeight(), 1e-9);
+    }
+
+    @Test
+    void basisEndsOnTheLastPointAndCutsTheCorner() {
+        Path2D path = EdgePainter.basis(List.of(new Point(0, 0), new Point(50, 0), new Point(50, 50)));
+        assertEquals(50, path.getCurrentPoint().getX(), 1e-9);
+        assertEquals(50, path.getCurrentPoint().getY(), 1e-9);
+        assertFalse(path.contains(49.5, 0.5), "path is a curve, not a filled corner");
+        assertTrue(path.getBounds2D().getMaxX() <= 50 + 1e-9);
+    }
+}

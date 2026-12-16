@@ -105,4 +105,53 @@ class FlowchartPngTest {
         }
         assertTrue(darkest < 0xC8, "left border has the stroke colour, green channel " + darkest);
     }
+
+    @Test
+    void drawsStraightEdge() throws IOException {
+        Rendered r = render("flowchart TD\n  A --- B");
+        var route = r.layout().edges().get(0);
+        var from = route.points().get(0);
+        var to = route.points().get(route.points().size() - 1);
+        double x = (from.x() + to.x()) / 2;
+        double y = (from.y() + to.y()) / 2;
+        int rgb = r.rgb(x, y);
+        // The 2px line is black on the pixel row or column it covers, whichever way it runs.
+        int darkest = 255;
+        for (int d = -1; d <= 1; d++) {
+            darkest = Math.min(darkest, Math.min(channel(r.rgb(x + d, y), 8), channel(r.rgb(x, y + d), 8)));
+        }
+        assertTrue(darkest < 0x20, "edge midpoint is black, got " + Integer.toHexString(rgb));
+    }
+
+    @Test
+    void drawsArrowHead() throws IOException {
+        Rendered r = render("flowchart TD\n  A --> B");
+        var route = r.layout().edges().get(0);
+        var end = route.points().get(route.points().size() - 1);
+        var before = route.points().get(route.points().size() - 2);
+        double len = Math.hypot(end.x() - before.x(), end.y() - before.y());
+        double ux = (end.x() - before.x()) / len;
+        double uy = (end.y() - before.y()) / len;
+        // The line stops 4 units short of the border and the head's tip sits there; 8 units behind the tip
+        // the head is about 9 wide and black on both sides of the line, where the line (2 wide) is not.
+        double bx = end.x() - ux * 12;
+        double by = end.y() - uy * 12;
+        double sx = -uy * 2.5;
+        double sy = ux * 2.5;
+        assertTrue(channel(r.rgb(bx + sx, by + sy), 8) < 0x40, "head covers one side");
+        assertTrue(channel(r.rgb(bx - sx, by - sy), 8) < 0x40, "head covers the other side");
+        // Far from the tip the line is thin: the same offset is background.
+        double fx = end.x() - ux * 30;
+        double fy = end.y() - uy * 30;
+        assertEquals(WHITE, r.rgb(fx + sx, fy + sy), "no head far from the tip");
+    }
+
+    @Test
+    void invisibleEdgeLeavesBackground() throws IOException {
+        Rendered r = render("flowchart TD\n  A ~~~ B");
+        var route = r.layout().edges().get(0);
+        var from = route.points().get(0);
+        var to = route.points().get(route.points().size() - 1);
+        assertEquals(WHITE, r.rgb((from.x() + to.x()) / 2, (from.y() + to.y()) / 2));
+    }
 }

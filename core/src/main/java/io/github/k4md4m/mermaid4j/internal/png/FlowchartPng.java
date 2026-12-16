@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.k4md4m.mermaid4j.internal.png;
 
+import io.github.k4md4m.mermaid4j.internal.layout.EdgeRoute;
 import io.github.k4md4m.mermaid4j.internal.layout.Layout;
 import io.github.k4md4m.mermaid4j.internal.layout.ClusterBox;
 import io.github.k4md4m.mermaid4j.internal.layout.MediaBox;
@@ -66,6 +67,7 @@ public final class FlowchartPng {
             g.scale(scale, scale);
             g.translate(-box.x(), -box.y());
             drawClusters(g, chart, layout);
+            drawEdges(g, chart, layout);
             drawNodes(g, chart, layout);
         } finally {
             g.dispose();
@@ -99,6 +101,18 @@ public final class FlowchartPng {
             ClusterPalette.Pair colors = ClusterPalette.pair(indices.getOrDefault(c.id(), 0));
             ShapeOutline box = new ShapeOutline(List.of(new ShapeOutline.Rect(c.x(), c.y(), c.width(), c.height(), 0)));
             ShapePainter.paint(g, box, colors.fill(), colors.stroke(), CLUSTER_STROKE, false);
+        }
+    }
+
+    /** Edge lines and markers, then the label backgrounds on top of them. */
+    private static void drawEdges(Graphics2D g, Flowchart chart, Layout layout) {
+        for (EdgeRoute route : layout.edges()) {
+            EdgePainter.paint(g, chart, chart.edges().get(route.index()), route);
+        }
+        for (EdgeRoute route : layout.edges()) {
+            if (!chart.edges().get(route.index()).label().isEmpty()) {
+                EdgePainter.paintLabelBackground(g, route);
+            }
         }
     }
 
