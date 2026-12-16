@@ -19,7 +19,7 @@ public record ViewBox(double x, double y, double width, double height) {
     /** Padding around the content, on every side. */
     static final double PADDING = 8;
     /** Distance from the top of the layout to the title baseline. */
-    static final double TITLE_OFFSET = 37;
+    public static final double TITLE_OFFSET = 37;
     private static final double TITLE_FONT_SIZE = 18;
     private static final double TITLE_ASCENT = 17;
 
