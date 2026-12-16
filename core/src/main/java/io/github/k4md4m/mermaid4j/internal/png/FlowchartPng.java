@@ -37,6 +37,7 @@ public final class FlowchartPng {
 
     /** Mermaid-cli renders at this width at most; wider diagrams are scaled down to it. */
     static final double MAX_WIDTH = 784;
+    private static final int BODY_MARGIN = 8;
     private static final String PIXEL_LIMIT = "png pixels";
     // Colours and widths of the reference stylesheet's neo look.
     private static final Color NODE_FILL = Color.decode("#ffffff");
@@ -72,7 +73,7 @@ public final class FlowchartPng {
             g.fillRect(0, 0, size[0], size[1]);
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
-            double scale = scale(box);
+            double scale = scale(box) * contentRatio(size[0]);
             g.scale(scale, scale);
             g.translate(-box.x(), -box.y());
             drawClusters(g, chart, layout);
@@ -97,6 +98,18 @@ public final class FlowchartPng {
     static int[] canvasSize(ViewBox box) {
         double scale = scale(box);
         return new int[] {pixels(box.width(), scale), pixels(box.height(), scale)};
+    }
+
+    /**
+     * The share of the canvas width that the drawing fills. The reference tool resizes the browser
+     * viewport to the clip width, so the page's 8 px body margin makes the SVG render that much
+     * narrower than the screenshot, which keeps the full canvas size.
+     *
+     * @param canvasWidth the canvas width in pixels
+     * @return {@code (canvasWidth - 8) / canvasWidth}, or 1 for a canvas not wider than the margin
+     */
+    static double contentRatio(int canvasWidth) {
+        return canvasWidth <= BODY_MARGIN ? 1 : (canvasWidth - BODY_MARGIN) / (double) canvasWidth;
     }
 
     private static double scale(ViewBox box) {
