@@ -87,6 +87,7 @@ flowchart/docs-041 geometry
 flowchart/docs-041 image
 flowchart/docs-041 structure
 flowchart/docs-042 geometry
+flowchart/docs-042 image
 flowchart/docs-042 structure
 flowchart/docs-043 geometry
 flowchart/docs-043 structure
@@ -177,6 +178,7 @@ flowchart/docs-082 geometry
 flowchart/docs-082 image
 flowchart/docs-082 structure
 flowchart/docs-083 geometry
+flowchart/docs-083 image
 flowchart/docs-083 structure
 flowchart/docs-084 geometry
 flowchart/docs-084 structure
@@ -236,6 +238,7 @@ flowchart/docs-108 geometry
 flowchart/docs-108 image
 flowchart/docs-108 structure
 flowchart/docs-109 geometry
+flowchart/docs-109 image
 flowchart/docs-109 structure
 flowchart/docs-110 geometry
 flowchart/docs-110 structure
@@ -243,6 +246,7 @@ flowchart/docs-111 geometry
 flowchart/docs-111 image
 flowchart/docs-111 structure
 flowchart/docs-112 geometry
+flowchart/docs-112 image
 flowchart/docs-112 structure
 flowchart/docs-113 geometry
 flowchart/docs-113 image
