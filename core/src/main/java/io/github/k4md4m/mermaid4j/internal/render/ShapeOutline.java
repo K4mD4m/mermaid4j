@@ -1,0 +1,438 @@
+// SPDX-License-Identifier: Apache-2.0
+package io.github.k4md4m.mermaid4j.internal.render;
+
+import static io.github.k4md4m.mermaid4j.internal.render.SvgWriter.num;
+
+import io.github.k4md4m.mermaid4j.internal.layout.MediaBox;
+import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * The outline of a node shape around the centre of the node, independent of the output format. The SVG
+ * writer turns the parts into element attributes and the PNG painter into {@code java.awt} shapes, so both
+ * draw the same geometry. An outline is immutable.
+ *
+ * @param parts the rectangles, circles and paths that make up the outline, in drawing order
+ */
+public record ShapeOutline(List<Part> parts) {
+
+    private static final double ROUND_RADIUS = 12;
+    private static final double NOTCH = 12;
+    private static final double SUBROUTINE_BAR = 8;
+    private static final double SMALL_RADIUS = 7;
+    private static final double INNER_RING = 12;
+    private static final double PANE_BAR = 10;
+
+    /**
+     * Creates an outline.
+     *
+     * @param parts the parts of the outline
+     */
+    public ShapeOutline {
+        parts = List.copyOf(parts);
+    }
+
+    /**
+     * Builds the outline of a node shape. Shapes Mermaid draws with a more complicated outline than is
+     * modelled here, and icon and image shapes, come out as a box.
+     *
+     * @param shape the node shape
+     * @param width the box width
+     * @param height the box height
+     * @return the outline, centred on the origin
+     */
+    public static ShapeOutline of(NodeShape shape, double width, double height) {
+        return new ShapeOutline(switch (shape) {
+            case RECT, DATA_STORE, TEXT -> List.of(new Rect(-width / 2, -height / 2, width, height, 0));
+            case ROUND -> List.of(new Rect(-width / 2, -height / 2, width, height, ROUND_RADIUS));
+            case DIAMOND, PARALLELOGRAM, PARALLELOGRAM_ALT, TRAPEZOID, INV_TRAPEZOID, HEXAGON, NOTCHED_RECT,
+                    SUBROUTINE -> List.of(polygon(shape, width, height));
+            case CYLINDER -> List.of(cylinder(width, height, false));
+            case LINED_CYLINDER -> List.of(cylinder(width, height, true));
+            case H_CYLINDER -> List.of(tiltedCylinder(width, height));
+            case CIRCLE -> List.of(new Circle(width / 2));
+            case SMALL_CIRCLE -> List.of(new Circle(SMALL_RADIUS));
+            case DOUBLE_CIRCLE -> List.of(new Circle(width / 2), new Circle(width / 2 - INNER_RING));
+            case STADIUM -> List.of(rounded(width, height, height / 2));
+            case ASYMMETRIC -> List.of(asymmetric(width, height));
+            case WINDOW_PANE -> List.of(windowPane(width, height));
+            case SLOPED_RECT -> List.of(slopedRect(width, height));
+            case TRIANGLE -> List.of(triangle(width, height, 1));
+            case FLIPPED_TRIANGLE -> List.of(triangle(width, height, -1));
+            case DOCUMENT, LINED_DOCUMENT, TAGGED_DOCUMENT, STACKED_DOCUMENT ->
+                    List.copyOf(WaveGeometry.paths(shape, width, height));
+            default -> List.of(box(width, height));
+        });
+    }
+
+    /**
+     * Builds a closed box path, the outline of shapes that are drawn as plain boxes.
+     *
+     * @param width the box width
+     * @param height the box height
+     * @return a closed path around the origin
+     */
+    public static Path box(double width, double height) {
+        return new Path(List.of(Segment.move(-width / 2, -height / 2), Segment.line(width / 2, -height / 2),
+                Segment.line(width / 2, height / 2), Segment.line(-width / 2, height / 2), Segment.close()));
+    }
+
+    /**
+     * Returns how far the picture of an icon or image node is shifted from the node centre, away from its label.
+     *
+     * @param labelHeight the label height
+     * @param labelTop whether the label is above the picture
+     * @return the vertical shift of the picture
+     */
+    public static double mediaShift(double labelHeight, boolean labelTop) {
+        return (labelHeight + MediaBox.LABEL_GAP) / 2 * (labelTop ? 1 : -1);
+    }
+
+    private static Path polygon(NodeShape shape, double width, double height) {
+        double l = -width / 2;
+        double r = width / 2;
+        double t = -height / 2;
+        double b = height / 2;
+        double k = shape == NodeShape.HEXAGON ? height / 3.5 : height / 2;
+        double[] p = switch (shape) {
+            case DIAMOND -> new double[] {0, t, r, 0, 0, b, l, 0};
+            case PARALLELOGRAM -> new double[] {l + k, t, r, t, r - k, b, l, b};
+            case PARALLELOGRAM_ALT -> new double[] {l, t, r - k, t, r, b, l + k, b};
+            case TRAPEZOID -> new double[] {l + k, t, r - k, t, r, b, l, b};
+            case INV_TRAPEZOID -> new double[] {l, t, r, t, r - k, b, l + k, b};
+            case HEXAGON -> new double[] {l, 0, l + k, t, r - k, t, r, 0, r - k, b, l + k, b};
+            case NOTCHED_RECT -> new double[] {l + NOTCH, t, r, t, r, b, l, b, l, t + NOTCH, l + NOTCH, t};
+            default -> new double[] {l, t, r, t, r, b, l, b, l, t, l + SUBROUTINE_BAR, t, l + SUBROUTINE_BAR, b,
+                r - SUBROUTINE_BAR, b, r - SUBROUTINE_BAR, t, r, t};
+        };
+        List<Segment> segments = new ArrayList<>();
+        for (int i = 0; i < p.length; i += 2) {
+            segments.add(i == 0 ? Segment.move(p[i], p[i + 1]) : Segment.line(p[i], p[i + 1]));
+        }
+        segments.add(Segment.close());
+        return new Path(segments);
+    }
+
+    /** Upright cylinder; the caps are drawn above and below the layout box, the lined variant adds a second rim. */
+    private static Path cylinder(double width, double height, boolean lined) {
+        double rx = width / 2;
+        double ry = rx / (2.5 + width / 50);
+        List<Segment> s = new ArrayList<>(List.of(
+                Segment.move(-rx, -height / 2),
+                Segment.arcBy(rx, ry, false, width, 0),
+                Segment.arcBy(rx, ry, false, -width, 0),
+                Segment.lineBy(0, height),
+                Segment.arcBy(rx, ry, false, width, 0),
+                Segment.lineBy(0, -height)));
+        if (lined) {
+            s.add(Segment.move(-rx, -height / 2 + height * 0.1));
+            s.add(Segment.arcBy(rx, ry, false, width, 0));
+        }
+        return new Path(s);
+    }
+
+    /** Horizontal cylinder; the caps are drawn left and right of the layout box. */
+    private static Path tiltedCylinder(double width, double height) {
+        double ry = height / 2;
+        double rx = ry / (2.5 + height / 50);
+        return new Path(List.of(
+                Segment.move(-width / 2, height / 2),
+                Segment.arcBy(rx, ry, true, 0, -height),
+                Segment.lineBy(width, 0),
+                Segment.arcBy(rx, ry, true, 0, height),
+                Segment.move(width / 2, -height / 2),
+                Segment.arcBy(rx, ry, false, 0, height),
+                Segment.lineBy(-width, 0)));
+    }
+
+    /** Rectangle with a notch cut into the left side; the notch depth is a quarter of the label box height. */
+    private static Path asymmetric(double width, double height) {
+        double l = -width / 2;
+        double r = width / 2;
+        double t = -height / 2;
+        double b = height / 2;
+        return new Path(List.of(Segment.move(l, t), Segment.line(l + height / 4, 0), Segment.line(l, b),
+                Segment.line(r, b), Segment.line(r, t), Segment.close()));
+    }
+
+    /** Rectangle with a 10px bar along the top and the left side. */
+    private static Path windowPane(double width, double height) {
+        double l = -width / 2;
+        double r = width / 2;
+        double t = -height / 2;
+        double b = height / 2;
+        return new Path(List.of(Segment.move(l, t), Segment.line(r, t), Segment.line(r, b), Segment.line(l, b),
+                Segment.line(l, t), Segment.move(l, t + PANE_BAR), Segment.line(r, t + PANE_BAR),
+                Segment.move(l + PANE_BAR, t), Segment.line(l + PANE_BAR, b)));
+    }
+
+    /** Rectangle whose top edge slopes up to the right; the box is a third taller than the rectangle. */
+    private static Path slopedRect(double width, double height) {
+        double l = -width / 2;
+        double r = width / 2;
+        double h = height / 1.5;
+        return new Path(List.of(Segment.move(l, -h / 4), Segment.line(l, 3 * h / 4), Segment.line(r, 3 * h / 4),
+                Segment.line(r, -3 * h / 4), Segment.close()));
+    }
+
+    /** Triangle with the apex up ({@code dir} 1) or down ({@code dir} -1). */
+    private static Path triangle(double width, double height, int dir) {
+        double base = dir * height / 2;
+        return new Path(List.of(Segment.move(-width / 2, base), Segment.line(width / 2, base),
+                Segment.line(0, -base), Segment.close()));
+    }
+
+    private static Path rounded(double width, double height, double radius) {
+        double l = -width / 2;
+        double r = width / 2;
+        double t = -height / 2;
+        double b = height / 2;
+        return new Path(List.of(Segment.move(l + radius, t), Segment.line(r - radius, t), Segment.quad(r, t, r, 0),
+                Segment.quad(r, b, r - radius, b), Segment.line(l + radius, b), Segment.quad(l, b, l, 0),
+                Segment.quad(l, t, l + radius, t), Segment.close()));
+    }
+
+    /** A part of an outline. */
+    public sealed interface Part permits Rect, Circle, Path {
+    }
+
+    /**
+     * A rectangle with optionally rounded corners.
+     *
+     * @param x the left edge
+     * @param y the top edge
+     * @param width the width
+     * @param height the height
+     * @param radius the corner radius, 0 for square corners
+     */
+    public record Rect(double x, double y, double width, double height, double radius) implements Part {
+    }
+
+    /**
+     * A circle around the origin.
+     *
+     * @param radius the radius
+     */
+    public record Circle(double radius) implements Part {
+    }
+
+    /**
+     * A sequence of path segments, as in the {@code d} attribute of an SVG path.
+     *
+     * @param segments the segments, the first one a move
+     */
+    public record Path(List<Segment> segments) implements Part {
+
+        /**
+         * Creates a path.
+         *
+         * @param segments the segments
+         */
+        public Path {
+            segments = List.copyOf(segments);
+        }
+
+        /**
+         * Formats the path as the {@code d} attribute of an SVG path.
+         *
+         * @return the path data
+         */
+        public String data() {
+            StringBuilder sb = new StringBuilder();
+            for (Segment s : segments) {
+                sb.append(sb.length() == 0 ? "" : " ").append(s.svg());
+            }
+            return sb.toString();
+        }
+
+        /**
+         * Formats the end points of the move and line segments as the {@code points} attribute of an SVG polygon.
+         * Other segments are skipped, so use this for polygon outlines only.
+         *
+         * @return the points, as {@code x,y} pairs separated by spaces
+         */
+        public String points() {
+            StringBuilder sb = new StringBuilder();
+            for (Segment s : segments) {
+                if (s.op() == Segment.Op.MOVE || s.op() == Segment.Op.LINE) {
+                    sb.append(sb.length() == 0 ? "" : " ").append(num(s.args()[0])).append(',').append(num(s.args()[1]));
+                }
+            }
+            return sb.toString();
+        }
+    }
+
+    /** One command of a path: the operation, its raw arguments and whether they are relative to the current point. */
+    public static final class Segment {
+
+        /** The path commands. */
+        public enum Op {
+            /** Starts a subpath. */
+            MOVE('M'),
+            /** Straight line. */
+            LINE('L'),
+            /** Quadratic curve: control point, end point. */
+            QUAD('Q'),
+            /** Cubic curve: two control points, end point. */
+            CUBIC('C'),
+            /** Elliptical arc: radii, rotation, large-arc flag, sweep flag, end point. */
+            ARC('A'),
+            /** Closes the subpath. */
+            CLOSE('Z');
+
+            private final char letter;
+
+            Op(char letter) {
+                this.letter = letter;
+            }
+        }
+
+        private final Op op;
+        private final double[] args;
+        private final boolean relative;
+
+        private Segment(Op op, boolean relative, double... args) {
+            this.op = Objects.requireNonNull(op, "op");
+            this.relative = relative;
+            this.args = args.clone();
+        }
+
+        /**
+         * Creates an absolute move.
+         *
+         * @param x the x coordinate
+         * @param y the y coordinate
+         * @return the segment
+         */
+        public static Segment move(double x, double y) {
+            return new Segment(Op.MOVE, false, x, y);
+        }
+
+        /**
+         * Creates an absolute line.
+         *
+         * @param x the x coordinate of the end
+         * @param y the y coordinate of the end
+         * @return the segment
+         */
+        public static Segment line(double x, double y) {
+            return new Segment(Op.LINE, false, x, y);
+        }
+
+        /**
+         * Creates a line relative to the current point.
+         *
+         * @param dx the x offset of the end
+         * @param dy the y offset of the end
+         * @return the segment
+         */
+        public static Segment lineBy(double dx, double dy) {
+            return new Segment(Op.LINE, true, dx, dy);
+        }
+
+        /**
+         * Creates an absolute quadratic curve.
+         *
+         * @param cx the x coordinate of the control point
+         * @param cy the y coordinate of the control point
+         * @param x the x coordinate of the end
+         * @param y the y coordinate of the end
+         * @return the segment
+         */
+        public static Segment quad(double cx, double cy, double x, double y) {
+            return new Segment(Op.QUAD, false, cx, cy, x, y);
+        }
+
+        /**
+         * Creates an absolute cubic curve.
+         *
+         * @param c1x the x coordinate of the first control point
+         * @param c1y the y coordinate of the first control point
+         * @param c2x the x coordinate of the second control point
+         * @param c2y the y coordinate of the second control point
+         * @param x the x coordinate of the end
+         * @param y the y coordinate of the end
+         * @return the segment
+         */
+        public static Segment cubic(double c1x, double c1y, double c2x, double c2y, double x, double y) {
+            return new Segment(Op.CUBIC, false, c1x, c1y, c2x, c2y, x, y);
+        }
+
+        /**
+         * Creates an unrotated elliptical arc relative to the current point.
+         *
+         * @param rx the horizontal radius
+         * @param ry the vertical radius
+         * @param sweep the sweep flag: {@code true} draws the arc in the positive angle direction
+         * @param dx the x offset of the end
+         * @param dy the y offset of the end
+         * @return the segment, with the large-arc flag off
+         */
+        public static Segment arcBy(double rx, double ry, boolean sweep, double dx, double dy) {
+            return new Segment(Op.ARC, true, rx, ry, 0, 0, sweep ? 1 : 0, dx, dy);
+        }
+
+        /**
+         * Creates a close segment.
+         *
+         * @return the segment
+         */
+        public static Segment close() {
+            return new Segment(Op.CLOSE, false);
+        }
+
+        /**
+         * Returns the operation.
+         *
+         * @return the operation
+         */
+        public Op op() {
+            return op;
+        }
+
+        /**
+         * Returns a copy of the arguments, in the order of the SVG path syntax.
+         *
+         * @return the arguments, empty for a close
+         */
+        public double[] args() {
+            return args.clone();
+        }
+
+        /**
+         * Returns whether the coordinates are relative to the current point.
+         *
+         * @return {@code true} for a lower-case SVG command
+         */
+        public boolean relative() {
+            return relative;
+        }
+
+        /**
+         * Formats the segment as SVG path data, for example {@code M -50,-20} or {@code a 50,11.111 0 0 0 100,0}.
+         *
+         * @return the command letter followed by the arguments
+         */
+        String svg() {
+            char letter = relative ? Character.toLowerCase(op.letter) : op.letter;
+            if (op == Op.CLOSE) {
+                return String.valueOf(letter);
+            }
+            StringBuilder sb = new StringBuilder().append(letter);
+            for (int i = 0; i < args.length; i++) {
+                sb.append(separator(i)).append(num(args[i]));
+            }
+            return sb.toString();
+        }
+
+        /** Coordinates of a pair are joined by a comma; an arc's rotation and flags stand alone. */
+        private char separator(int i) {
+            if (op == Op.ARC) {
+                return i == 1 || i == 6 ? ',' : ' ';
+            }
+            return i % 2 == 0 ? ' ' : ',';
+        }
+    }
+}
