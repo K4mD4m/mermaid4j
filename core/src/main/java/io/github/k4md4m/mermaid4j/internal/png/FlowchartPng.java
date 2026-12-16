@@ -124,8 +124,8 @@ public final class FlowchartPng {
             if (sub == null) {
                 continue;
             }
-            TextPainter.paintBlock(g, sub.title(), sub.titleType() == LabelType.MARKDOWN, Double.MAX_VALUE,
-                    LABEL_FONT_SIZE, rows(chart), c.x() + c.width() / 2, c.y() + c.titleHeight() / 2);
+            TextPainter.paintBlock(g, TextPainter.titleRow(sub.title()), LABEL_FONT_SIZE, rows(chart),
+                    c.x() + c.width() / 2, c.y() + c.titleHeight() / 2);
         }
     }
 
@@ -160,8 +160,9 @@ public final class FlowchartPng {
         for (EdgeRoute route : layout.edges()) {
             FlowEdge edge = chart.edges().get(route.index());
             if (!edge.label().isEmpty()) {
-                TextPainter.paintBlock(g, edge.label(), edge.labelType() == LabelType.MARKDOWN, EDGE_WRAP_WIDTH,
-                        LABEL_FONT_SIZE, rows(chart), route.label().x(), route.label().y());
+                TextPainter.paintBlock(g, TextPainter.edgeRows(edge.label(), edge.labelType() == LabelType.MARKDOWN,
+                        EDGE_WRAP_WIDTH, LABEL_FONT_SIZE), LABEL_FONT_SIZE, rows(chart), route.label().x(),
+                        route.label().y());
             }
         }
     }
@@ -188,6 +189,7 @@ public final class FlowchartPng {
     /** Draws the label of a node, in coordinates relative to the node centre. */
     private static void drawNodeLabel(Graphics2D g, Flowchart chart, Map<String, FlowSubgraph> subgraphs,
             FlowNode node, NodeBox box) {
+        // The layout gives a shape without text (and the hourglass) a label box of width 0.
         if (box.labelWidth() == 0) {
             return;
         }
@@ -195,12 +197,10 @@ public final class FlowchartPng {
             FlowSubgraph sub = subgraphs.get(box.id());
             if (sub != null && sub.collapsed()) {
                 // A collapsed group keeps room for its separator and indicator row below the title.
-                TextPainter.paintBlock(g, sub.title(), false, NODE_WRAP_WIDTH, LABEL_FONT_SIZE,
-                        TextPainter.Rows.html(LABEL_FONT_SIZE), 0, -(COLLAPSED_SEPARATOR_GAP + COLLAPSED_INDICATOR_ROW) / 2);
+                TextPainter.paintBlock(g, TextPainter.plainRows(sub.title(), NODE_WRAP_WIDTH, LABEL_FONT_SIZE),
+                        LABEL_FONT_SIZE, TextPainter.Rows.html(LABEL_FONT_SIZE), 0,
+                        -(COLLAPSED_SEPARATOR_GAP + COLLAPSED_INDICATOR_ROW) / 2);
             }
-            return;
-        }
-        if (node.shape() == NodeShape.HOURGLASS) {
             return;
         }
         double cy = 0;
@@ -209,7 +209,7 @@ public final class FlowchartPng {
             boolean top = "t".equals(node.metadata().get("pos"));
             cy = (top ? -box.height() / 2 : box.height() / 2 - box.labelHeight()) + box.labelHeight() / 2;
         }
-        TextPainter.paintBlock(g, node.label(), node.labelType() == LabelType.MARKDOWN, NODE_WRAP_WIDTH,
+        TextPainter.paintBlock(g, TextPainter.plainRows(node.label(), NODE_WRAP_WIDTH, LABEL_FONT_SIZE),
                 LABEL_FONT_SIZE, rows(chart), 0, cy);
     }
 

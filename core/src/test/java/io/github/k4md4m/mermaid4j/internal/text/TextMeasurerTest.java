@@ -64,4 +64,26 @@ class TextMeasurerTest {
     void lineHeightIsOneAndAHalfFontSize() {
         assertEquals(21, TextMeasurer.lineHeight(14));
     }
+
+    @Test
+    void glyphPositionsMatchTextMeasurer() {
+        String text = "This is the text!";
+        double[] starts = TextMeasurer.glyphStarts(text, 14);
+        assertEquals(text.length() + 1, starts.length);
+        assertEquals(112, TextMeasurer.width(text, 14));
+        assertEquals(112, starts[text.length()]);
+        // The start of a glyph is the width up to and including it, less its own advance.
+        for (int i = 1; i <= text.length(); i++) {
+            double expected = TextMeasurer.width(text.substring(0, i), 14)
+                    - TextMeasurer.width(text.substring(i - 1, i), 14);
+            assertEquals(expected, starts[i - 1], 0.0001, "start of glyph " + (i - 1));
+        }
+    }
+
+    @Test
+    void glyphStartsCountSurrogatePairsOnce() {
+        double[] starts = TextMeasurer.glyphStarts("a\uD83D\uDE00b", 14);
+        assertEquals(4, starts.length);
+        assertEquals(TextMeasurer.width("a\uD83D\uDE00b", 14), starts[3]);
+    }
 }
