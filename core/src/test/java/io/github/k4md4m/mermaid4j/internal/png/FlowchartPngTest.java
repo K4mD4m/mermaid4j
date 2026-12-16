@@ -4,7 +4,19 @@ package io.github.k4md4m.mermaid4j.internal.png;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.k4md4m.mermaid4j.internal.layout.ClusterBox;
+import io.github.k4md4m.mermaid4j.internal.layout.Layout;
+import io.github.k4md4m.mermaid4j.internal.layout.NaiveLayout;
+import io.github.k4md4m.mermaid4j.internal.layout.NodeBox;
+import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
+import io.github.k4md4m.mermaid4j.internal.parse.FlowchartParser;
 import io.github.k4md4m.mermaid4j.internal.render.ViewBox;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
 class FlowchartPngTest {
@@ -36,5 +48,61 @@ class FlowchartPngTest {
     @Test
     void canvasSizeIsAtLeastOnePixel() {
         assertArrayEquals(new int[] {1, 1}, FlowchartPng.canvasSize(new ViewBox(0, 0, 0, 0.001)));
+    }
+
+    private static final int WHITE = 0xFFFFFF;
+
+    private record Rendered(BufferedImage image, ViewBox box, Layout layout) {
+        int rgb(double x, double y) {
+            return image.getRGB((int) Math.floor(x - box.x()), (int) Math.floor(y - box.y())) & 0xFFFFFF;
+        }
+    }
+
+    private static Rendered render(String source) throws IOException {
+        Flowchart chart = FlowchartParser.parse(source);
+        Layout layout = NaiveLayout.layout(chart);
+        byte[] png = FlowchartPng.render(chart, layout, 10_000_000);
+        BufferedImage image = ImageIO.read(new ByteArrayInputStream(png));
+        return new Rendered(image, ViewBox.of(chart, layout), layout);
+    }
+
+    private static int channel(int rgb, int shift) {
+        return (rgb >> shift) & 0xFF;
+    }
+
+    @Test
+    void drawsNodeFillAndStroke() throws IOException {
+        Rendered r = render("flowchart TD\n  A[Box]");
+        NodeBox n = r.layout().nodes().get(0);
+        double left = n.cx() - n.width() / 2;
+        double right = n.cx() + n.width() / 2;
+        double bottom = n.cy() + n.height() / 2;
+        // The 2px stroke covers at least one pixel of the left edge completely.
+        boolean stroked = false;
+        for (int dx = -2; dx <= 2; dx++) {
+            stroked |= r.rgb(left + dx, n.cy()) == 0x28253D;
+        }
+        assertTrue(stroked, "left edge has the stroke colour");
+        assertEquals(WHITE, r.rgb(n.cx(), n.cy()), "inside is white");
+        // The shadow is moved 4px right and down and drawn below the fill: it shows right of the node
+        // as a faint grey, but not on the node itself.
+        int shadow = r.rgb(right + 3, n.cy());
+        assertEquals(240, channel(shadow, 16), 2);
+        assertEquals(WHITE, r.rgb(right - 4, bottom - 4), "the fill covers the shadow");
+        assertEquals(WHITE, r.rgb(left - 3, n.cy()), "no shadow on the left");
+    }
+
+    @Test
+    void drawsClusterBox() throws IOException {
+        Rendered r = render("flowchart TD\n  subgraph S\n    A\n  end");
+        ClusterBox c = r.layout().clusters().get(0);
+        // The first subgraph takes the first palette pair: fill #FDF4FF, stroke #E879F9.
+        assertEquals(0xFDF4FF, r.rgb(c.x() + 6, c.y() + c.height() / 2), "box fill");
+        assertEquals(WHITE, r.rgb(c.x() - 4, c.y() + c.height() / 2), "outside the box");
+        int darkest = 255;
+        for (int dx = -1; dx <= 1; dx++) {
+            darkest = Math.min(darkest, channel(r.rgb(c.x() + dx, c.y() + c.height() / 2), 8));
+        }
+        assertTrue(darkest < 0xC8, "left border has the stroke colour, green channel " + darkest);
     }
 }
