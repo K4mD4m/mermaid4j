@@ -106,12 +106,14 @@ public final class FlowchartPng {
     /** Subgraph boxes, outermost first so that a nested box lies on top of its parent. */
     private static void drawClusters(Graphics2D g, Flowchart chart, Layout layout) {
         Map<String, Integer> indices = ClusterPalette.indices(chart);
+        Map<String, FlowSubgraph> subgraphs = subgraphs(chart);
         // The model lists a nested subgraph before its parent.
         for (int i = layout.clusters().size() - 1; i >= 0; i--) {
             ClusterBox c = layout.clusters().get(i);
             ClusterPalette.Pair colors = ClusterPalette.pair(indices.getOrDefault(c.id(), 0));
             ShapeOutline box = new ShapeOutline(List.of(new ShapeOutline.Rect(c.x(), c.y(), c.width(), c.height(), 0)));
-            ShapePainter.paint(g, box, colors.fill(), colors.stroke(), CLUSTER_STROKE, false);
+            PngStyle style = style(chart, subgraphs.get(c.id()));
+            ShapePainter.paint(g, box, style, colors.fill(), colors.stroke(), CLUSTER_STROKE, false);
         }
     }
 
@@ -125,8 +127,12 @@ public final class FlowchartPng {
                 continue;
             }
             TextPainter.paintBlock(g, TextPainter.titleRow(sub.title()), LABEL_FONT_SIZE, rows(chart),
-                    c.x() + c.width() / 2, c.y() + c.titleHeight() / 2);
+                    c.x() + c.width() / 2, c.y() + c.titleHeight() / 2, style(chart, sub));
         }
+    }
+
+    private static PngStyle style(Flowchart chart, FlowSubgraph sub) {
+        return sub == null ? PngStyle.NONE : PngStyle.resolve(chart.classDefs(), sub.classes(), List.of());
     }
 
     private static Map<String, FlowSubgraph> subgraphs(Flowchart chart) {
@@ -150,7 +156,8 @@ public final class FlowchartPng {
     /** Edge lines and markers, then the label backgrounds and the label text on top of them. */
     private static void drawEdges(Graphics2D g, Flowchart chart, Layout layout) {
         for (EdgeRoute route : layout.edges()) {
-            EdgePainter.paint(g, chart, chart.edges().get(route.index()), route);
+            FlowEdge edge = chart.edges().get(route.index());
+            EdgePainter.paint(g, chart, edge, route, PngStyle.resolve(chart.classDefs(), edge.classes(), List.of()));
         }
         for (EdgeRoute route : layout.edges()) {
             if (!chart.edges().get(route.index()).label().isEmpty()) {
@@ -162,7 +169,7 @@ public final class FlowchartPng {
             if (!edge.label().isEmpty()) {
                 TextPainter.paintBlock(g, TextPainter.edgeRows(edge.label(), edge.labelType() == LabelType.MARKDOWN,
                         EDGE_WRAP_WIDTH, LABEL_FONT_SIZE), LABEL_FONT_SIZE, rows(chart), route.label().x(),
-                        route.label().y());
+                        route.label().y(), PngStyle.resolve(chart.classDefs(), edge.classes(), List.of()));
             }
         }
     }
@@ -179,16 +186,18 @@ public final class FlowchartPng {
             g.translate(box.cx(), box.cy());
             AffineTransform centred = g.getTransform();
             g.translate(0, mediaShift(node, box));
-            ShapePainter.paint(g, outline(node, box), NODE_FILL, NODE_STROKE, NODE_STROKE_WIDTH, true);
+            PngStyle style = node == null ? PngStyle.NONE
+                    : PngStyle.resolve(chart.classDefs(), node.classes(), node.styles());
+            ShapePainter.paint(g, outline(node, box), style, NODE_FILL, NODE_STROKE, NODE_STROKE_WIDTH, true);
             g.setTransform(centred);
-            drawNodeLabel(g, chart, subgraphs, node, box);
+            drawNodeLabel(g, chart, subgraphs, node, box, style);
             g.setTransform(saved);
         }
     }
 
     /** Draws the label of a node, in coordinates relative to the node centre. */
     private static void drawNodeLabel(Graphics2D g, Flowchart chart, Map<String, FlowSubgraph> subgraphs,
-            FlowNode node, NodeBox box) {
+            FlowNode node, NodeBox box, PngStyle style) {
         // The layout gives a shape without text (and the hourglass) a label box of width 0.
         if (box.labelWidth() == 0) {
             return;
@@ -210,7 +219,7 @@ public final class FlowchartPng {
             cy = (top ? -box.height() / 2 : box.height() / 2 - box.labelHeight()) + box.labelHeight() / 2;
         }
         TextPainter.paintBlock(g, TextPainter.plainRows(node.label(), NODE_WRAP_WIDTH, LABEL_FONT_SIZE),
-                LABEL_FONT_SIZE, rows(chart), 0, cy);
+                LABEL_FONT_SIZE, rows(chart), 0, cy, style);
     }
 
     /** How far the picture of an icon or image node lies from the node centre; 0 for other nodes. */

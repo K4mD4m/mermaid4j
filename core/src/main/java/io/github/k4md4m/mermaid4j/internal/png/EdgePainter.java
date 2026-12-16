@@ -48,6 +48,19 @@ final class EdgePainter {
      * @param route the route of the edge
      */
     static void paint(Graphics2D g, Flowchart chart, FlowEdge edge, EdgeRoute route) {
+        paint(g, chart, edge, route, PngStyle.NONE);
+    }
+
+    /**
+     * Draws the line and the markers of one edge, with the stroke colour, width and dashes of a style.
+     *
+     * @param g the graphics to paint on, in diagram coordinates
+     * @param chart the flowchart that owns the edge
+     * @param edge the edge
+     * @param route the route of the edge
+     * @param style the style of the edge
+     */
+    static void paint(Graphics2D g, Flowchart chart, FlowEdge edge, EdgeRoute route, PngStyle style) {
         if (edge.stroke() == Stroke.INVISIBLE || route.points().size() < 2) {
             return;
         }
@@ -55,9 +68,10 @@ final class EdgePainter {
         boolean dagre = "dagre".equals(chart.config().layout());
         List<Point> points = trim(route.points(), edge.startHead(), edge.endHead());
         Path2D path = dagre ? basis(points) : rounded(points);
-        g.setColor(INK);
-        double width = edge.stroke() == Stroke.THICK ? THICK_WIDTH : WIDTH;
-        float[] dashes = dashes(edge, plain, length(path));
+        Color ink = style.stroke().orElse(INK);
+        g.setColor(ink);
+        double width = style.strokeWidth().orElse(edge.stroke() == Stroke.THICK ? THICK_WIDTH : WIDTH);
+        float[] dashes = style.dashes().isPresent() ? userDashes(style) : dashes(edge, plain, length(path));
         if (dashes == null || dashes.length > 0) {
             BasicStroke stroke = dashes == null
                     ? new BasicStroke((float) width, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, MITER_LIMIT)
@@ -68,8 +82,8 @@ final class EdgePainter {
         }
         List<Point> tips = tips(path);
         if (tips.size() == 4) {
-            paintMarker(g, edge.startHead(), false, !plain, tips.get(0), tips.get(1));
-            paintMarker(g, edge.endHead(), true, !plain, tips.get(3), tips.get(2));
+            paintMarker(g, ink, edge.startHead(), false, !plain, tips.get(0), tips.get(1));
+            paintMarker(g, ink, edge.endHead(), true, !plain, tips.get(3), tips.get(2));
         }
     }
 
@@ -278,6 +292,12 @@ final class EdgePainter {
         return out;
     }
 
+    /** The dashes a style asks for; null, a solid line, when it asks for none. */
+    private static float[] userDashes(PngStyle style) {
+        float[] dashes = PngStyle.toArray(style.dashes().orElseThrow());
+        return dashes.length == 0 ? null : dashes;
+    }
+
     /**
      * Draws a marker with its reference point on {@code at}, turned along the line.
      *
@@ -285,7 +305,7 @@ final class EdgePainter {
      *        end marker: the direction of the line is {@code at - along} for an end marker and
      *        {@code along - at} for a start marker
      */
-    private static void paintMarker(Graphics2D g, ArrowHead head, boolean end, boolean margin, Point at,
+    private static void paintMarker(Graphics2D g, Color ink, ArrowHead head, boolean end, boolean margin, Point at,
             Point along) {
         if (head == ArrowHead.NONE) {
             return;
@@ -299,7 +319,7 @@ final class EdgePainter {
         double scale = Math.min(m.width / m.viewWidth, m.height / m.viewHeight);
         g.scale(scale, scale);
         g.translate(-m.refX, -m.refY);
-        g.setColor(INK);
+        g.setColor(ink);
         g.fill(m.shape);
         if (m.strokeWidth > 0) {
             g.setStroke(new BasicStroke((float) m.strokeWidth, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER,

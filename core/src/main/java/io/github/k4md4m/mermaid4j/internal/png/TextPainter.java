@@ -120,6 +120,23 @@ final class TextPainter {
      */
     static void paintBlock(Graphics2D g, List<List<MarkdownRows.Word>> rows, double fontPx, Rows stack, double cx,
             double cy) {
+        paintBlock(g, rows, fontPx, stack, cx, cy, PngStyle.NONE);
+    }
+
+    /**
+     * Draws rows of words centred on a point, in the text colour of a style.
+     *
+     * @param g the graphics to paint on, in diagram coordinates; its state is the same after the call
+     * @param rows the rows
+     * @param fontPx the font size in pixels
+     * @param stack how rows are stacked
+     * @param cx the horizontal centre of the block
+     * @param cy the vertical centre of the block
+     * @param style the style of the element; its {@code color} replaces the theme ink
+     */
+    static void paintBlock(Graphics2D g, List<List<MarkdownRows.Word>> rows, double fontPx, Rows stack, double cx,
+            double cy, PngStyle style) {
+        Color ink = style.color().orElse(INK);
         Fonts fonts = Fonts.of(g, fontPx);
         double top = cy - stack.height(rows.size()) / 2;
         State saved = State.save(g);
@@ -128,7 +145,7 @@ final class TextPainter {
             double first = top + (stack.firstLine() - fonts.content()) / 2 + fonts.ascent();
             for (int i = 0; i < rows.size(); i++) {
                 double baseline = first + i * stack.pitch();
-                paintRow(g, rows.get(i), cx, baseline, fonts);
+                paintRow(g, rows.get(i), cx, baseline, fonts, ink);
             }
         } finally {
             saved.restore(g);
@@ -148,7 +165,7 @@ final class TextPainter {
         Fonts fonts = Fonts.of(g, fontPx);
         State saved = State.save(g);
         try {
-            paintRow(g, List.of(new MarkdownRows.Word(text, false, false)), cx, baseline, fonts);
+            paintRow(g, List.of(new MarkdownRows.Word(text, false, false)), cx, baseline, fonts, INK);
         } finally {
             saved.restore(g);
         }
@@ -174,7 +191,7 @@ final class TextPainter {
     }
 
     private static void paintRow(Graphics2D g, List<MarkdownRows.Word> row, double cx, double baseline,
-            Fonts fonts) {
+            Fonts fonts, Color ink) {
         StringBuilder sb = new StringBuilder();
         for (MarkdownRows.Word w : row) {
             sb.append(w.text());
@@ -184,7 +201,7 @@ final class TextPainter {
         double left = cx - starts[starts.length - 1] / 2;
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_OFF);
-        g.setColor(INK);
+        g.setColor(ink);
         int glyph = 0;
         for (MarkdownRows.Word w : row) {
             Font font = w.bold() ? fonts.bold() : fonts.regular();
