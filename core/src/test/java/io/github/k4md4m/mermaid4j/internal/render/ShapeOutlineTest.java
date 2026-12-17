@@ -3,6 +3,7 @@ package io.github.k4md4m.mermaid4j.internal.render;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -135,5 +136,114 @@ class ShapeOutlineTest {
     void mediaShiftMovesThePictureAwayFromTheLabel() {
         assertEquals(-12, ShapeOutline.mediaShift(16, false), 1e-9);
         assertEquals(12, ShapeOutline.mediaShift(16, true), 1e-9);
+    }
+
+    /** Walks a path and returns the bounding box of its end points as {minX, minY, maxX, maxY}. */
+    private static double[] endPointBounds(ShapeOutline.Path p) {
+        double[] b = {1e9, 1e9, -1e9, -1e9};
+        double x = 0;
+        double y = 0;
+        for (ShapeOutline.Segment s : p.segments()) {
+            double[] a = s.args();
+            if (a.length == 0) {
+                continue;
+            }
+            double ex = a[a.length - 2];
+            double ey = a[a.length - 1];
+            x = s.relative() ? x + ex : ex;
+            y = s.relative() ? y + ey : ey;
+            b[0] = Math.min(b[0], x);
+            b[1] = Math.min(b[1], y);
+            b[2] = Math.max(b[2], x);
+            b[3] = Math.max(b[3], y);
+        }
+        return b;
+    }
+
+    private static ShapeOutline.Path second(NodeShape shape, double w, double h) {
+        List<ShapeOutline.Part> parts = ShapeOutline.of(shape, w, h).parts();
+        assertEquals(2, parts.size());
+        assertEquals(ShapeOutline.box(w, h).data(), ((ShapeOutline.Path) parts.get(0)).data());
+        return assertInstanceOf(ShapeOutline.Path.class, parts.get(1));
+    }
+
+    @Test
+    void braceRightIsAnOpenStrokeOnTheRightOfItsBox() {
+        ShapeOutline.Path p = second(NodeShape.BRACE_RIGHT, 166, 55);
+        assertEquals("M 73,-27.5 a 5,5 0 0 1 5,5 L 78,-5 a 5,5 0 0 0 5,5 a 5,5 0 0 0 -5,5 L 78,22.5 a 5,5 0 0 1 -5,5",
+                p.data());
+        assertEquals(ShapeOutline.Segment.Op.ARC, p.segments().get(p.segments().size() - 1).op());
+        assertFalse(p.data().contains("Z"));
+        assertArrayEquals(new double[] {73, -27.5, 83, 27.5}, endPointBounds(p), 1e-9);
+    }
+
+    @Test
+    void bracesAreTwoOpenStrokesInsideTheBox() {
+        ShapeOutline.Path p = second(NodeShape.BRACES, 173, 55);
+        assertFalse(p.data().contains("Z"));
+        assertEquals(2, p.segments().stream().filter(s -> s.op() == ShapeOutline.Segment.Op.MOVE).count());
+        double[] b = endPointBounds(p);
+        assertEquals(-27.5, b[1], 1e-9);
+        assertEquals(27.5, b[3], 1e-9);
+        assertEquals(-b[0], b[2], 1e-9);
+    }
+
+    @Test
+    void bracesGrowWithTheHeightOfTheBox() {
+        double[] b = endPointBounds(second(NodeShape.BRACE_RIGHT, 300, 120));
+        assertEquals(-60, b[1], 1e-9);
+        assertEquals(60, b[3], 1e-9);
+        assertEquals(150, b[2], 1e-9);
+    }
+
+    @Test
+    void boltIsAClosedZigzagInsideItsBox() {
+        ShapeOutline.Path p = second(NodeShape.BOLT, 35, 70);
+        assertEquals("M 17.5,-35 L -17.5,3.5 L 3.5,3.5 L -17.5,35 L 17.5,-3.5 L -3.5,-3.5 Z", p.data());
+    }
+
+    @Test
+    void flagIsASineWaveRectangle() {
+        ShapeOutline.Path p = second(NodeShape.FLAG, 152, 61.5);
+        assertTrue(p.data().startsWith("M -76,25.625 L -76,25.625 L "), p.data());
+        assertTrue(p.data().endsWith("Z"));
+        double[] b = endPointBounds(p);
+        assertEquals(-76, b[0], 1e-9);
+        assertEquals(76, b[2], 1e-9);
+        assertEquals(-30.75, b[1], 0.3);
+        assertEquals(30.75, b[3], 0.3);
+        assertEquals(105, p.segments().size());
+    }
+
+    @Test
+    void delayHasAHalfRoundRightEnd() {
+        assertEquals("M -78.6,-22.5 L 56.1,-22.5 a 22.5,22.5 0 0 1 22.5,22.5 a 22.5,22.5 0 0 1 -22.5,22.5 L -78.6,22.5 Z",
+                second(NodeShape.DELAY, 157.2, 45).data());
+    }
+
+    @Test
+    void curvedTrapezoidIsPointedOnTheLeftAndRoundOnTheRight() {
+        assertEquals("M 72.5,-22.5 L -83.75,-22.5 L -95,0 L -83.75,22.5 L 72.5,22.5 a 22.5,22.5 0 0 0 22.5,-22.5 a 22.5,22.5 0 0 0 -22.5,-22.5 Z",
+                second(NodeShape.CURVED_TRAPEZOID, 190, 45).data());
+    }
+
+    @Test
+    void bowRectBulgesOnTheLeftAndIsHollowOnTheRight() {
+        double rx = 16.5 / (2.5 + 33 / 50.0);
+        ShapeOutline.Path p = second(NodeShape.BOW_RECT, 152 + rx, 33);
+        assertEquals("M " + SvgWriter.num(76 + rx / 2) + ",-16.5", p.data().substring(0, p.data().indexOf(" L")));
+        String r = SvgWriter.num(rx);
+        assertTrue(p.data().contains(" a " + r + ",16.5 0 0 0 -" + r + ",16.5 a " + r + ",16.5 0 0 0 " + r + ",16.5 L "),
+                p.data());
+        assertTrue(p.data().contains(" a " + r + ",16.5 0 0 1 -" + r + ",-16.5 a " + r + ",16.5 0 0 1 " + r + ",-16.5 Z"),
+                p.data());
+    }
+
+    @Test
+    void onlyTheBracesAreUnfilled() {
+        assertFalse(ShapeOutline.isFilled(NodeShape.BRACES));
+        assertFalse(ShapeOutline.isFilled(NodeShape.BRACE_RIGHT));
+        assertTrue(ShapeOutline.isFilled(NodeShape.BOLT));
+        assertEquals(1, ShapeOutline.drawn(NodeShape.BOW_RECT, 157.2, 33).parts().size());
     }
 }

@@ -41,6 +41,7 @@ public final class FlowchartPng {
     private static final String PIXEL_LIMIT = "png pixels";
     // Colours and widths of the reference stylesheet's neo look.
     private static final Color NODE_FILL = Color.decode("#ffffff");
+    private static final Color NO_FILL = new Color(0, 0, 0, 0);
     private static final Color NODE_STROKE = Color.decode("#28253D");
     private static final double NODE_STROKE_WIDTH = 2;
     private static final double CLUSTER_STROKE = 1;
@@ -203,8 +204,9 @@ public final class FlowchartPng {
                     : PngStyle.resolve(chart.classDefs(), node.classes(), node.styles());
             // The reference draws the text shape as a bare rect without frame, fill or shadow.
             if (node == null || node.shape() != NodeShape.TEXT) {
-                ShapePainter.paint(g, outline(node, box), style, NODE_FILL, NODE_STROKE, NODE_STROKE_WIDTH, true,
-                        node != null && strokedTwice(node.shape()));
+                boolean filled = node == null || ShapeOutline.isFilled(node.shape());
+                ShapePainter.paint(g, outline(node, box), style, filled ? NODE_FILL : NO_FILL, NODE_STROKE,
+                        NODE_STROKE_WIDTH, filled, node != null && strokedTwice(node.shape()));
             }
             g.setTransform(centred);
             drawNodeLabel(g, chart, subgraphs, node, box, style);

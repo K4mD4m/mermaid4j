@@ -67,6 +67,13 @@ public record ShapeOutline(List<Part> parts) {
             case FRAMED_CIRCLE -> List.of(box(width, height), circlePath(width / 2), circlePath(FRAME_DOT));
             case FILLED_CIRCLE -> List.of(box(width, height), circlePath(width / 2));
             case CROSSED_CIRCLE -> List.of(box(width, height), circlePath(width / 2), cross(width / 2));
+            case BRACE_RIGHT -> List.of(box(width, height), OutlineGeometry.braceRight(width, height));
+            case BRACES -> List.of(box(width, height), OutlineGeometry.braces(width, height));
+            case BOLT -> List.of(box(width, height), OutlineGeometry.bolt(width, height));
+            case FLAG -> List.of(box(width, height), OutlineGeometry.flag(width, height));
+            case DELAY -> List.of(box(width, height), OutlineGeometry.delay(width, height));
+            case CURVED_TRAPEZOID -> List.of(box(width, height), OutlineGeometry.curvedTrapezoid(width, height));
+            case BOW_RECT -> List.of(box(width, height), OutlineGeometry.bowRect(width, height));
             case FORK -> List.of(box(width, height), box(width, height));
             case HOURGLASS -> List.of(box(width, height), hourglass(width, height));
             default -> List.of(box(width, height));
@@ -85,10 +92,21 @@ public record ShapeOutline(List<Part> parts) {
     public static ShapeOutline drawn(NodeShape shape, double width, double height) {
         ShapeOutline outline = of(shape, width, height);
         return switch (shape) {
-            case FRAMED_CIRCLE, FILLED_CIRCLE, CROSSED_CIRCLE, FORK, HOURGLASS ->
+            case FRAMED_CIRCLE, FILLED_CIRCLE, CROSSED_CIRCLE, FORK, HOURGLASS, BRACE_RIGHT, BRACES, BOLT, FLAG,
+                    DELAY, CURVED_TRAPEZOID, BOW_RECT ->
                 new ShapeOutline(outline.parts().subList(1, outline.parts().size()));
             default -> outline;
         };
+    }
+
+    /**
+     * Tells whether the outline of a shape is filled; Mermaid draws the curly braces as open strokes.
+     *
+     * @param shape the node shape
+     * @return {@code false} for the braces
+     */
+    public static boolean isFilled(NodeShape shape) {
+        return shape != NodeShape.BRACE_RIGHT && shape != NodeShape.BRACES;
     }
 
     /**

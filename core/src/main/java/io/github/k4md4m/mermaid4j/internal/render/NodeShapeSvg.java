@@ -49,6 +49,13 @@ final class NodeShapeSvg {
                 }
                 w.end();
             }
+            case BRACE_RIGHT, BRACES -> {
+                // Like Mermaid, an invisible box around the strokes gives the group its full size.
+                w.start("g", "class", OUTER_PATH);
+                w.empty("path", "d", ShapeOutline.box(width, height).data(), "style", "fill:none;stroke-opacity:0");
+                w.empty("path", "d", path(parts, 0).data(), "style", "fill:none");
+                w.end();
+            }
             default -> group(w, path(parts, 0));
         }
     }
