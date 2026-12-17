@@ -4,6 +4,7 @@ package io.github.k4md4m.mermaid4j.internal.png;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.k4md4m.mermaid4j.internal.layout.ClusterBox;
@@ -11,6 +12,7 @@ import io.github.k4md4m.mermaid4j.internal.layout.Layout;
 import io.github.k4md4m.mermaid4j.internal.layout.NaiveLayout;
 import io.github.k4md4m.mermaid4j.internal.layout.NodeBox;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
+import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.parse.FlowchartParser;
 import io.github.k4md4m.mermaid4j.internal.render.ViewBox;
 import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
@@ -356,5 +358,14 @@ class FlowchartPngTest {
                 + "  style A fill:#00ff00");
         NodeBox n = r.layout().nodes().get(0);
         assertEquals(0x00FF00, r.rgb(n.cx() + n.width() / 2 - 6, n.cy() - n.height() / 2 + 6));
+    }
+
+    @Test
+    void strokesOnlyTheShapesTheReferenceDrawsAsTwoPaths() {
+        assertTrue(FlowchartPng.strokedTwice(NodeShape.STADIUM));
+        assertTrue(FlowchartPng.strokedTwice(NodeShape.STACKED_DOCUMENT));
+        assertFalse(FlowchartPng.strokedTwice(NodeShape.RECT));
+        assertFalse(FlowchartPng.strokedTwice(NodeShape.CYLINDER));
+        assertFalse(FlowchartPng.strokedTwice(NodeShape.DIAMOND));
     }
 }
