@@ -43,6 +43,12 @@ class TextMeasurerTest {
     }
 
     @Test
+    void wrapCountsTrailingSpaceOfInnerWord() {
+        assertEquals(List.of("This is the", "(text) in the box"),
+                TextMeasurer.lines("This is the (text) in the box", 120, 14));
+    }
+
+    @Test
     void wrapsLongLabelGreedily() {
         assertEquals(List.of("This is the text", "in the box"),
                 TextMeasurer.lines("This is the text in the box", 120, 14));
