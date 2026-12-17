@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: Apache-2.0
+package io.github.k4md4m.mermaid4j.internal.render;
+
+import io.github.k4md4m.mermaid4j.internal.layout.NodeBox;
+import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
+
+/**
+ * Where the label of a node sits inside its box, for the shapes whose label is not centered. The values follow the
+ * shape code of Mermaid, which places the label with a shape specific translation.
+ */
+public final class LabelOffset {
+
+    /** Flowchart node padding of Mermaid. */
+    private static final double PADDING = 15;
+    private static final double WINDOW_RECT_OFFSET = 10;
+
+    private LabelOffset() {
+    }
+
+    /**
+     * Returns the top left corner of the label box relative to the node center.
+     *
+     * @param shape the node shape
+     * @param box the placed box with its label size
+     * @param htmlLabels whether labels are HTML labels (changes the label position of triangles)
+     * @return {x, y} of the label box corner
+     */
+    public static double[] topLeft(NodeShape shape, NodeBox box, boolean htmlLabels) {
+        double lw = box.labelWidth();
+        double lh = box.labelHeight();
+        double x = -lw / 2;
+        double y = -lh / 2;
+        switch (shape) {
+            case CYLINDER -> y += PADDING / 1.5;
+            case LINED_CYLINDER -> y += box.width() / 2 / (2.5 + box.width() / 50);
+            case TRIANGLE -> y = box.height() / 2 - (lh + PADDING / (htmlLabels ? 2 : 1));
+            case FLIPPED_TRIANGLE -> y = -box.height() / 2 + PADDING / 2;
+            case SLOPED_RECT -> {
+                x = -box.width() / 2 + PADDING;
+                y = -box.height() / 1.5 / 4 + PADDING;
+            }
+            case WINDOW_PANE -> {
+                x += WINDOW_RECT_OFFSET / 2;
+                y += WINDOW_RECT_OFFSET / 2;
+            }
+            default -> {
+            }
+        }
+        return new double[] {x, y};
+    }
+}
