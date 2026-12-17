@@ -90,6 +90,7 @@ flowchart/docs-042 geometry
 flowchart/docs-042 image
 flowchart/docs-042 structure
 flowchart/docs-043 geometry
+flowchart/docs-043 image
 flowchart/docs-043 structure
 flowchart/docs-044 geometry
 flowchart/docs-044 structure
