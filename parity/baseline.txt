@@ -122,6 +122,7 @@ flowchart/docs-055 structure
 flowchart/docs-056 geometry
 flowchart/docs-056 structure
 flowchart/docs-057 geometry
+flowchart/docs-057 image
 flowchart/docs-057 structure
 flowchart/docs-058 geometry
 flowchart/docs-058 structure
