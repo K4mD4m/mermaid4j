@@ -82,6 +82,33 @@ class ShapePainterTest {
     }
 
     @Test
+    void filledCircleIsFilledWithTheInk() {
+        BufferedImage img = paintShape(NodeShape.FILLED_CIRCLE, 14, 14);
+        assertEquals(0xFF28253D, img.getRGB(40, 25));
+    }
+
+    @Test
+    void dataStoreStrokesOnlyTopAndBottom() {
+        BufferedImage img = paintShape(NodeShape.DATA_STORE, 60, 30);
+        assertEquals(0xFF28253D, img.getRGB(40, 25 - 15));
+        assertEquals(0xFF28253D, img.getRGB(40, 25 + 14));
+        assertEquals(0xFFFFFFFF, img.getRGB(40 - 30, 25));
+        assertEquals(0xFFFFFFFF, img.getRGB(40 + 29, 25));
+    }
+
+    private static BufferedImage paintShape(NodeShape shape, double w, double h) {
+        BufferedImage img = new BufferedImage(80, 50, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, 80, 50);
+        g.translate(40, 25);
+        ShapePainter.paint(g, ShapeOutline.drawn(shape, w, h), PngStyle.NONE, Color.WHITE,
+                Color.decode("#28253D"), 2, false, false);
+        g.dispose();
+        return img;
+    }
+
+    @Test
     void strokingTwiceDarkensTheAntialiasedEdge() {
         int once = edgePixel(false);
         int twice = edgePixel(true);
