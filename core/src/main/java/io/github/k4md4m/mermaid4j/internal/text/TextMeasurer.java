@@ -141,12 +141,19 @@ public final class TextMeasurer {
     private static void wrapParagraph(String paragraph, double maxWidthPx, double fontSizePx,
             List<String> out) {
         StringBuilder line = new StringBuilder();
-        for (String word : paragraph.split(" +")) {
+        String[] words = paragraph.split(" +");
+        int last = words.length - 1;
+        while (last >= 0 && words[last].isEmpty()) {
+            last--;
+        }
+        for (int i = 0; i <= last; i++) {
+            String word = words[i];
             if (word.isEmpty()) {
                 continue;
             }
-            if (line.length() > 0
-                    && width(line + " " + word, fontSizePx) > maxWidthPx) {
+            // An inner word is followed by a space in the HTML label, and that space counts too.
+            String candidate = line + " " + word + (i < last ? " " : "");
+            if (line.length() > 0 && width(candidate, fontSizePx) > maxWidthPx) {
                 out.add(line.toString());
                 line.setLength(0);
             }
