@@ -165,6 +165,20 @@ class FlowchartPngTest {
         assertEquals(WHITE, r.rgb((from.x() + to.x()) / 2, (from.y() + to.y()) / 2));
     }
 
+    @Test
+    void textShapeHasNoFrameFillOrShadow() throws IOException {
+        Rendered r = render("flowchart TD\n  A@{ shape: text, label: \"Hi\" }");
+        NodeBox n = r.layout().nodes().get(0);
+        double left = n.cx() - n.width() / 2;
+        double right = n.cx() + n.width() / 2;
+        double bottom = n.cy() + n.height() / 2;
+        for (int d = -2; d <= 2; d++) {
+            assertEquals(WHITE, r.rgb(left + d, n.cy()), "left border stays white");
+            assertEquals(WHITE, r.rgb(right + d, n.cy()), "right border stays white");
+            assertEquals(WHITE, r.rgb(n.cx(), bottom + d), "bottom border stays white");
+        }
+    }
+
     private static boolean isInk(int rgb) {
         return channel(rgb, 16) < 0xB0 && channel(rgb, 8) < 0xB0 && channel(rgb, 0) < 0xB0;
     }
