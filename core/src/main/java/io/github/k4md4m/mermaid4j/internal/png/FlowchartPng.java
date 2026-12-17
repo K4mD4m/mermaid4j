@@ -16,10 +16,13 @@ import io.github.k4md4m.mermaid4j.internal.parse.LimitException;
 import io.github.k4md4m.mermaid4j.internal.render.LabelOffset;
 import io.github.k4md4m.mermaid4j.internal.render.ShapeOutline;
 import io.github.k4md4m.mermaid4j.internal.render.ViewBox;
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.Line2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -52,6 +55,9 @@ public final class FlowchartPng {
     private static final double EDGE_WRAP_WIDTH = 200;
     private static final double COLLAPSED_SEPARATOR_GAP = 8;
     private static final double COLLAPSED_INDICATOR_ROW = 20;
+    private static final double COLLAPSED_RADIUS = 8;
+    private static final double COLLAPSED_SEPARATOR_HALF = 32;
+    private static final double COLLAPSED_DOT_RADIUS = 2.5;
 
     private FlowchartPng() {}
 
@@ -191,6 +197,7 @@ public final class FlowchartPng {
 
     private static void drawNodes(Graphics2D g, Flowchart chart, Layout layout) {
         Map<String, FlowSubgraph> subgraphs = subgraphs(chart);
+        Map<String, Integer> indices = ClusterPalette.indices(chart);
         Map<String, FlowNode> nodes = new HashMap<>();
         for (FlowNode n : chart.nodes()) {
             nodes.putIfAbsent(n.id(), n);
@@ -204,7 +211,10 @@ public final class FlowchartPng {
             PngStyle style = node == null ? PngStyle.NONE
                     : PngStyle.resolve(chart.classDefs(), node.classes(), node.styles());
             // The reference draws the text shape as a bare rect without frame, fill or shadow.
-            if (node == null || node.shape() != NodeShape.TEXT) {
+            FlowSubgraph collapsed = node == null ? subgraphs.get(box.id()) : null;
+            if (collapsed != null && collapsed.collapsed()) {
+                drawCollapsedGroup(g, box, ClusterPalette.pair(indices.getOrDefault(box.id(), 0)));
+            } else if (node == null || node.shape() != NodeShape.TEXT) {
                 boolean filled = node == null || ShapeOutline.isFilled(node.shape());
                 ShapePainter.paint(g, outline(node, box), style, filled ? NODE_FILL : NO_FILL, NODE_STROKE,
                         NODE_STROKE_WIDTH, filled, node != null && strokedTwice(node.shape()));
@@ -212,6 +222,24 @@ public final class FlowchartPng {
             g.setTransform(centred);
             drawNodeLabel(g, chart, subgraphs, node, box, style);
             g.setTransform(saved);
+        }
+    }
+
+    /** A collapsed group: rounded box, dashed separator below the title and three indicator dots. */
+    private static void drawCollapsedGroup(Graphics2D g, NodeBox box, ClusterPalette.Pair colors) {
+        ShapeOutline rect = new ShapeOutline(List.of(new ShapeOutline.Rect(-box.width() / 2, -box.height() / 2,
+                box.width(), box.height(), COLLAPSED_RADIUS)));
+        ShapePainter.paint(g, rect, PngStyle.NONE, colors.fill(), colors.stroke(), NODE_STROKE_WIDTH, false, false);
+        double labelBottom = -(COLLAPSED_SEPARATOR_GAP + COLLAPSED_INDICATOR_ROW) / 2 + box.labelHeight() / 2;
+        double separatorY = labelBottom + COLLAPSED_SEPARATOR_GAP;
+        g.setColor(colors.stroke());
+        g.setStroke(new BasicStroke((float) CLUSTER_STROKE, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f,
+                new float[] {3f, 3f}, 0f));
+        g.draw(new Line2D.Double(-COLLAPSED_SEPARATOR_HALF, separatorY, COLLAPSED_SEPARATOR_HALF, separatorY));
+        double dotY = separatorY + COLLAPSED_INDICATOR_ROW / 2;
+        for (int i = -1; i <= 1; i++) {
+            g.fill(new Ellipse2D.Double(i * 10 - COLLAPSED_DOT_RADIUS, dotY - COLLAPSED_DOT_RADIUS,
+                    2 * COLLAPSED_DOT_RADIUS, 2 * COLLAPSED_DOT_RADIUS));
         }
     }
 
