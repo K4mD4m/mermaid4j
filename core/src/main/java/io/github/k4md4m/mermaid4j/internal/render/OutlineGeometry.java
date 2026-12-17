@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Geometry of the curly braces, the bolt, the flag, the delay, the display and the stored data shapes. The width
+ * Geometry of the curly braces, the bolt, the flag, the delay, the curved trapezoid and the bow-tie rectangle shapes. The width
  * and height passed in are the bounding box of the drawn outline (what the layout uses); the outline is centred
  * in it. Mermaid draws these with point lists, here the quarter and half circles are real arcs.
  */
@@ -20,7 +20,7 @@ final class OutlineGeometry {
     private OutlineGeometry() {
     }
 
-    /** The radius of the braces: a tenth of the text box height, at least 5, with the box {@code height} tall. */
+    /** The radius of the braces: a tenth of the brace height (the box height without the two radii, so a twelfth of {@code height}), at least 5. */
     private static double braceRadius(double height) {
         return Math.max(MIN_BRACE_RADIUS, height / 12);
     }
@@ -120,8 +120,8 @@ final class OutlineGeometry {
         double l = -width / 2;
         double t = -r;
         return new Path(List.of(Segment.move(l + rw, t), Segment.line(l + tw, t), Segment.line(l, 0),
-                Segment.line(l + tw, r), Segment.line(l + rw, r), Segment.arcBy(r, r, false, r, -r), Segment.arcBy(r, r, false, -r, -r),
-                Segment.close()));
+                Segment.line(l + tw, r), Segment.line(l + rw, r), Segment.arcBy(r, r, false, r, -r),
+                Segment.arcBy(r, r, false, -r, -r), Segment.close()));
     }
 
     /** Stored data: both short sides are two quarter ellipses, the left one bulging out and the right one in. */
