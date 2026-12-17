@@ -201,7 +201,10 @@ public final class FlowchartPng {
             g.translate(0, mediaShift(node, box));
             PngStyle style = node == null ? PngStyle.NONE
                     : PngStyle.resolve(chart.classDefs(), node.classes(), node.styles());
-            ShapePainter.paint(g, outline(node, box), style, NODE_FILL, NODE_STROKE, NODE_STROKE_WIDTH, true);
+            // The reference draws the text shape as a bare rect without frame, fill or shadow.
+            if (node == null || node.shape() != NodeShape.TEXT) {
+                ShapePainter.paint(g, outline(node, box), style, NODE_FILL, NODE_STROKE, NODE_STROKE_WIDTH, true);
+            }
             g.setTransform(centred);
             drawNodeLabel(g, chart, subgraphs, node, box, style);
             g.setTransform(saved);
