@@ -252,4 +252,18 @@ class NaiveLayoutTest {
             assertEquals(r.points().get(2).y(), r.points().get(3).y(), 1e-6);
         }
     }
+
+    @Test
+    void jogsTwentyAfterSourceBox() {
+        Layout l = layout("flowchart TD\n  A --> B\n  A --> C");
+        NodeBox a = node(l, "A");
+        boolean jogged = false;
+        for (EdgeRoute r : l.edges()) {
+            if (r.points().size() == 4) {
+                jogged = true;
+                assertEquals(a.cy() + a.height() / 2 + 20, r.points().get(1).y(), 1e-6);
+            }
+        }
+        assertTrue(jogged);
+    }
 }
