@@ -37,6 +37,8 @@ public final class NaiveLayout {
     private static final double NODE_WRAP = 120;
     private static final double COLLAPSED_MIN_WIDTH = 80;
     private static final double COLLAPSED_SEPARATOR_GAP = 8;
+    /** Distance after the source box at which an orthogonal edge changes its cross coordinate. */
+    private static final double JOG_OFFSET = 20;
     private static final double COLLAPSED_INDICATOR_ROW = 20;
 
     private NaiveLayout() {
@@ -619,8 +621,10 @@ public final class NaiveLayout {
         if (Math.abs(aCross - bCross) <= 0.5) {
             return List.of(a, b);
         }
-        // ELK routes orthogonally: leave straight, jog across at the middle of the gap, arrive straight.
-        double m = ((vertical ? a.y() : a.x()) + (vertical ? b.y() : b.x())) / 2;
+        // ELK routes orthogonally: leave straight, jog across 20 px after the source box, arrive straight.
+        double edge = forward ? from[main] + from[main + 2] : from[main];
+        double bm = vertical ? b.y() : b.x();
+        double m = forward ? Math.min(edge + JOG_OFFSET, bm) : Math.max(edge - JOG_OFFSET, bm);
         return vertical
                 ? List.of(a, new Point(a.x(), m), new Point(b.x(), m), b)
                 : List.of(a, new Point(m, a.y()), new Point(m, b.y()), b);
