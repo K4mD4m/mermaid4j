@@ -15,8 +15,28 @@ import java.util.Objects;
  * draw the same geometry. An outline is immutable.
  *
  * @param parts the rectangles, circles and paths that make up the outline, in drawing order
+ * @param ink how the reference paints the outline, when it differs from a filled and fully stroked shape
  */
-public record ShapeOutline(List<Part> parts) {
+public record ShapeOutline(List<Part> parts, Ink ink) {
+
+    /** How the reference paints a shape. */
+    public enum Ink {
+        /** A fill and a stroke in the theme colours. */
+        NORMAL,
+        /** The fill takes the stroke colour, as for the filled circle. */
+        SOLID,
+        /** Only the top and bottom edges of the rectangle are stroked, as for the data store. */
+        TOP_BOTTOM
+    }
+
+    /**
+     * Creates an outline painted in the usual way.
+     *
+     * @param parts the parts of the outline
+     */
+    public ShapeOutline(List<Part> parts) {
+        this(parts, Ink.NORMAL);
+    }
 
     private static final double ROUND_RADIUS = 12;
     private static final double NOTCH = 12;
@@ -33,6 +53,7 @@ public record ShapeOutline(List<Part> parts) {
      */
     public ShapeOutline {
         parts = List.copyOf(parts);
+        Objects.requireNonNull(ink);
     }
 
     /**
@@ -45,7 +66,19 @@ public record ShapeOutline(List<Part> parts) {
      * @return the outline, centred on the origin
      */
     public static ShapeOutline of(NodeShape shape, double width, double height) {
-        return new ShapeOutline(switch (shape) {
+        return new ShapeOutline(parts(shape, width, height), ink(shape));
+    }
+
+    private static Ink ink(NodeShape shape) {
+        return switch (shape) {
+            case FILLED_CIRCLE -> Ink.SOLID;
+            case DATA_STORE -> Ink.TOP_BOTTOM;
+            default -> Ink.NORMAL;
+        };
+    }
+
+    private static List<Part> parts(NodeShape shape, double width, double height) {
+        return (switch (shape) {
             case RECT, DATA_STORE, TEXT -> List.of(new Rect(-width / 2, -height / 2, width, height, 0));
             case ROUND -> List.of(new Rect(-width / 2, -height / 2, width, height, ROUND_RADIUS));
             case DIAMOND, PARALLELOGRAM, PARALLELOGRAM_ALT, TRAPEZOID, INV_TRAPEZOID, HEXAGON, NOTCHED_RECT,
@@ -94,7 +127,7 @@ public record ShapeOutline(List<Part> parts) {
         return switch (shape) {
             case FRAMED_CIRCLE, FILLED_CIRCLE, CROSSED_CIRCLE, FORK, HOURGLASS, BRACE_RIGHT, BRACES, BOLT, FLAG,
                     DELAY, CURVED_TRAPEZOID, BOW_RECT ->
-                new ShapeOutline(outline.parts().subList(1, outline.parts().size()));
+                new ShapeOutline(outline.parts().subList(1, outline.parts().size()), outline.ink());
             default -> outline;
         };
     }

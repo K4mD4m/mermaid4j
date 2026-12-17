@@ -43,8 +43,8 @@ final class ShapePainter {
      */
     static void paint(Graphics2D g, ShapeOutline outline, PngStyle style, Color fill, Color stroke,
             double strokeWidth, boolean shadow, boolean twice) {
-        fill = style.fill().orElse(fill);
         stroke = style.stroke().orElse(stroke);
+        fill = style.fill().orElse(outline.ink() == ShapeOutline.Ink.SOLID ? stroke : fill);
         strokeWidth = style.strokeWidth().orElse(strokeWidth);
         List<Shape> shapes = outline.parts().stream().map(ShapePainter::toShape).toList();
         if (shadow) {
@@ -60,7 +60,7 @@ final class ShapePainter {
             g.fill(s);
         }
         g.setColor(stroke);
-        g.setStroke(stroke(strokeWidth, style));
+        g.setStroke(stroke(strokeWidth, style, outline));
         for (int pass = 0; pass < (twice ? 2 : 1); pass++) {
             for (Shape s : shapes) {
                 g.draw(s);
@@ -68,8 +68,13 @@ final class ShapePainter {
         }
     }
 
-    private static BasicStroke stroke(double width, PngStyle style) {
+    private static BasicStroke stroke(double width, PngStyle style, ShapeOutline outline) {
         float[] dashes = style.dashes().map(PngStyle::toArray).orElse(new float[0]);
+        if (dashes.length == 0 && outline.ink() == ShapeOutline.Ink.TOP_BOTTOM
+                && outline.parts().get(0) instanceof ShapeOutline.Rect r) {
+            // The reference dashes the rectangle as (width, height): top and bottom drawn, sides left out.
+            dashes = new float[] {(float) r.width(), (float) r.height()};
+        }
         return dashes.length == 0
                 ? new BasicStroke((float) width, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, MITER_LIMIT)
                 : new BasicStroke((float) width, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, MITER_LIMIT, dashes,
