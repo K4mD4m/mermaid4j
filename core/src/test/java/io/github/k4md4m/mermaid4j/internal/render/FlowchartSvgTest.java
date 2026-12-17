@@ -246,4 +246,32 @@ class FlowchartSvgTest {
         assertNotNull(group);
         assertTrue(group.getTextContent().contains("My <Group>"));
     }
+
+    /** Returns the transform of the label group of the first node. */
+    private static String nodeLabelTransform(String source) throws Exception {
+        Document doc = parse(svg(source));
+        Element node = withClass(doc, "g", "node").get(0);
+        for (Element g : withClass(doc, "g", "label")) {
+            if (g.getParentNode() == node) {
+                return g.getAttribute("transform");
+            }
+        }
+        throw new AssertionError("no label");
+    }
+
+    @Test
+    void cylinderLabelIsShiftedDownByTenPixels() throws Exception {
+        String plain = nodeLabelTransform("flowchart LR\n  A[hello]");
+        String cyl = nodeLabelTransform("flowchart LR\n  A@{ shape: cyl, label: \"hello\" }");
+        double plainY = Double.parseDouble(plain.substring(plain.indexOf(',') + 1, plain.indexOf(')')));
+        double cylY = Double.parseDouble(cyl.substring(cyl.indexOf(',') + 1, cyl.indexOf(')')));
+        assertEquals(plainY + 10, cylY, 1e-9);
+    }
+
+    @Test
+    void triangleLabelSitsNearTheBottom() throws Exception {
+        String tri = nodeLabelTransform("flowchart LR\n  A@{ shape: tri, label: \"hello\" }");
+        double y = Double.parseDouble(tri.substring(tri.indexOf(',') + 1, tri.indexOf(')')));
+        assertTrue(y > 0, tri);
+    }
 }

@@ -13,6 +13,7 @@ import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.LabelType;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.parse.LimitException;
+import io.github.k4md4m.mermaid4j.internal.render.LabelOffset;
 import io.github.k4md4m.mermaid4j.internal.render.ShapeOutline;
 import io.github.k4md4m.mermaid4j.internal.render.ViewBox;
 import java.awt.Color;
@@ -231,14 +232,20 @@ public final class FlowchartPng {
             }
             return;
         }
+        double cx = 0;
         double cy = 0;
+        if (!MediaBox.isMedia(node.shape())) {
+            double[] p = LabelOffset.topLeft(node.shape(), box, chart.config().htmlLabels());
+            cx = p[0] + box.labelWidth() / 2;
+            cy = p[1] + box.labelHeight() / 2;
+        }
         if (MediaBox.isMedia(node.shape())) {
             // Above or below the picture, flush with the edge of the outer box.
             boolean top = "t".equals(node.metadata().get("pos"));
             cy = (top ? -box.height() / 2 : box.height() / 2 - box.labelHeight()) + box.labelHeight() / 2;
         }
         TextPainter.paintBlock(g, TextPainter.plainRows(node.label(), NODE_WRAP_WIDTH, LABEL_FONT_SIZE),
-                LABEL_FONT_SIZE, rows(chart), 0, cy, style);
+                LABEL_FONT_SIZE, rows(chart), cx, cy, style);
     }
 
     /** How far the picture of an icon or image node lies from the node centre; 0 for other nodes. */
