@@ -287,6 +287,16 @@ class FlowchartPngTest {
     }
 
     @Test
+    void collapsedGroupIsPaintedWithPaletteColoursAndIndicatorDots() throws IOException {
+        Rendered r = render("flowchart TD\n  subgraph one [Group title]\n    A --> B\n  end\n  one@{ view: collapsed }");
+        NodeBox n = r.layout().nodes().stream().filter(b -> b.id().equals("one")).findFirst().orElseThrow();
+        double dotY = n.cy() - (8 + 20) / 2.0 + n.labelHeight() / 2 + 8 + 10;
+        assertEquals(0xE879F9, r.rgb(n.cx(), dotY), "centre dot");
+        assertEquals(0xE879F9, r.rgb(n.cx() - 10, dotY), "left dot");
+        assertEquals(0xFDF4FF, r.rgb(n.cx() - 20, dotY), "box fill between the dots");
+    }
+
+    @Test
     void iconLabelSitsBelowThePicture() throws IOException {
         Rendered r = render("flowchart TD\n  A@{ icon: \"fa:user\", label: \"User\", pos: \"b\", h: 60 }");
         NodeBox n = r.layout().nodes().get(0);
