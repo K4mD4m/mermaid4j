@@ -126,7 +126,7 @@ public final class FlowchartPng {
             ClusterPalette.Pair colors = ClusterPalette.pair(indices.getOrDefault(c.id(), 0));
             ShapeOutline box = new ShapeOutline(List.of(new ShapeOutline.Rect(c.x(), c.y(), c.width(), c.height(), 0)));
             PngStyle style = style(chart, subgraphs.get(c.id()));
-            ShapePainter.paint(g, box, style, colors.fill(), colors.stroke(), CLUSTER_STROKE, false);
+            ShapePainter.paint(g, box, style, colors.fill(), colors.stroke(), CLUSTER_STROKE, false, false);
         }
     }
 
@@ -203,7 +203,8 @@ public final class FlowchartPng {
                     : PngStyle.resolve(chart.classDefs(), node.classes(), node.styles());
             // The reference draws the text shape as a bare rect without frame, fill or shadow.
             if (node == null || node.shape() != NodeShape.TEXT) {
-                ShapePainter.paint(g, outline(node, box), style, NODE_FILL, NODE_STROKE, NODE_STROKE_WIDTH, true);
+                ShapePainter.paint(g, outline(node, box), style, NODE_FILL, NODE_STROKE, NODE_STROKE_WIDTH, true,
+                        node != null && strokedTwice(node.shape()));
             }
             g.setTransform(centred);
             drawNodeLabel(g, chart, subgraphs, node, box, style);
@@ -247,6 +248,20 @@ public final class FlowchartPng {
     }
 
     /** The outline of a node; icons, images and collapsed subgraphs (no node) are drawn as plain boxes. */
+    /**
+     * Tells whether the reference strokes a shape twice. In the neo look every {@code path} gets the stroke, and
+     * these shapes are two paths (fill and outline); the other shapes are a rect, polygon, circle or one path.
+     */
+    static boolean strokedTwice(NodeShape shape) {
+        return switch (shape) {
+            case STADIUM, ASYMMETRIC, BOLT, DOCUMENT, DELAY, CURVED_TRAPEZOID, DIVIDED_RECT, LINED_RECT, TRIANGLE,
+                    WINDOW_PANE, FILLED_CIRCLE, NOTCHED_PENTAGON, FLIPPED_TRIANGLE, SLOPED_RECT, STACKED_DOCUMENT,
+                    BOW_RECT, CROSSED_CIRCLE, TAGGED_DOCUMENT, TAGGED_RECT, FLAG, LINED_DOCUMENT, FRAMED_CIRCLE,
+                    FORK, HOURGLASS -> true;
+            default -> false;
+        };
+    }
+
     private static ShapeOutline outline(FlowNode node, NodeBox box) {
         if (node == null) {
             return ShapeOutline.of(NodeShape.RECT, box.width(), box.height());

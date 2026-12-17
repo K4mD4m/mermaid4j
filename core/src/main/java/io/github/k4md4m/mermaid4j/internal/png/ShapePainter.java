@@ -28,22 +28,8 @@ final class ShapePainter {
     }
 
     /**
-     * Paints an outline around the origin of the current transform.
-     *
-     * @param g the graphics to paint on
-     * @param outline the outline
-     * @param fill the fill colour
-     * @param stroke the stroke colour
-     * @param strokeWidth the stroke width in user units
-     * @param shadow whether to draw the drop shadow
-     */
-    static void paint(Graphics2D g, ShapeOutline outline, Color fill, Color stroke, double strokeWidth,
-            boolean shadow) {
-        paint(g, outline, PngStyle.NONE, fill, stroke, strokeWidth, shadow);
-    }
-
-    /**
-     * Paints an outline, taking fill, stroke, width and dashes from a style where it sets them.
+     * Paints an outline around the origin of the current transform, taking fill, stroke, width and dashes from
+     * a style where it sets them.
      *
      * @param g the graphics to paint on
      * @param outline the outline
@@ -52,9 +38,11 @@ final class ShapePainter {
      * @param stroke the stroke colour when the style sets none
      * @param strokeWidth the stroke width when the style sets none
      * @param shadow whether to draw the drop shadow
+     * @param twice whether to stroke the outline twice, as the reference does for shapes it draws as a fill
+     *     path plus an outline path that both get the stroke
      */
     static void paint(Graphics2D g, ShapeOutline outline, PngStyle style, Color fill, Color stroke,
-            double strokeWidth, boolean shadow) {
+            double strokeWidth, boolean shadow, boolean twice) {
         fill = style.fill().orElse(fill);
         stroke = style.stroke().orElse(stroke);
         strokeWidth = style.strokeWidth().orElse(strokeWidth);
@@ -73,8 +61,10 @@ final class ShapePainter {
         }
         g.setColor(stroke);
         g.setStroke(stroke(strokeWidth, style));
-        for (Shape s : shapes) {
-            g.draw(s);
+        for (int pass = 0; pass < (twice ? 2 : 1); pass++) {
+            for (Shape s : shapes) {
+                g.draw(s);
+            }
         }
     }
 

@@ -8,7 +8,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.render.ShapeOutline;
 import io.github.k4md4m.mermaid4j.internal.render.ShapeOutline.Segment;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.Shape;
+import java.awt.image.BufferedImage;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
@@ -75,5 +79,27 @@ class ShapePainterTest {
         Shape circle = ShapePainter.toShape(new ShapeOutline.Circle(4));
         assertInstanceOf(Ellipse2D.class, circle);
         assertEquals(new Rectangle2D.Double(-4, -4, 8, 8), circle.getBounds2D());
+    }
+
+    @Test
+    void strokingTwiceDarkensTheAntialiasedEdge() {
+        int once = edgePixel(false);
+        int twice = edgePixel(true);
+        assertTrue((twice & 0xFF) < (once & 0xFF), "a second stroke composites over the first");
+    }
+
+    /** Paints a stroked box with a half-covered top edge and returns the pixel on that edge. */
+    private static int edgePixel(boolean twice) {
+        BufferedImage image = new BufferedImage(40, 40, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = image.createGraphics();
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, 40, 40);
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+        g.translate(20, 20.25);
+        ShapePainter.paint(g, new ShapeOutline(List.of(new ShapeOutline.Rect(-10, -10, 20, 20, 0))), PngStyle.NONE,
+                Color.WHITE, Color.BLACK, 1, false, twice);
+        g.dispose();
+        return image.getRGB(20, 9);
     }
 }
