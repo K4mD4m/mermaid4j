@@ -274,4 +274,25 @@ class FlowchartSvgTest {
         double y = Double.parseDouble(tri.substring(tri.indexOf(',') + 1, tri.indexOf(')')));
         assertTrue(y > 0, tri);
     }
+
+    private static double[] labelXy(String source) throws Exception {
+        String t = nodeLabelTransform(source);
+        String[] parts = t.substring(t.indexOf('(') + 1, t.indexOf(')')).split(",");
+        return new double[] {Double.parseDouble(parts[0]), Double.parseDouble(parts[1])};
+    }
+
+    @Test
+    void documentLabelSitsInTheUpperPartOfTheBox() throws Exception {
+        double[] doc = labelXy("flowchart TD\n  A@{ shape: doc, label: \"Document\" }");
+        double[] plain = labelXy("flowchart TD\n  A[Document]");
+        assertTrue(doc[1] < plain[1], "doc label above center");
+    }
+
+    @Test
+    void oddShapeLabelIsShiftedRightOfCenter() throws Exception {
+        double[] odd = labelXy("flowchart TD\n  A@{ shape: odd, label: \"Odd shape\" }");
+        double[] plain = labelXy("flowchart TD\n  A[Odd shape]");
+        assertTrue(odd[0] > plain[0], "odd label shifted right");
+        assertEquals(plain[1], odd[1], 1e-9);
+    }
 }

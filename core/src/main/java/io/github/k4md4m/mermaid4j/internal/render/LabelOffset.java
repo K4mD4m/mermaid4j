@@ -10,9 +10,16 @@ import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
  */
 public final class LabelOffset {
 
-    /** Flowchart node padding of Mermaid. */
+    /** Flowchart node padding of Mermaid; document shapes anchor the label this far from the top left corner. */
     private static final double PADDING = 15;
     private static final double WINDOW_RECT_OFFSET = 10;
+    /** Offset of the back sheets of a stacked document (the {@code rectOffset} of Mermaid). */
+    private static final double STACK_OFFSET = 10;
+    /**
+     * Vertical label padding of the stacked document: three times 12, as Mermaid computes the inner height as
+     * label height plus {@code 3 * labelPaddingY}; the wave amplitude is a quarter of that height.
+     */
+    private static final double STACK_PADDING = 36;
 
     private LabelOffset() {
     }
@@ -43,6 +50,26 @@ public final class LabelOffset {
                 x += WINDOW_RECT_OFFSET / 2;
                 y += WINDOW_RECT_OFFSET / 2;
             }
+            case DOCUMENT -> {
+                x = -box.width() / 2 + PADDING;
+                y = -box.height() / 2 + PADDING;
+            }
+            case LINED_DOCUMENT -> {
+                double w = box.width() / 1.1;
+                x = -w / 2 + PADDING + w / 40;
+                y = -box.height() / 2 + PADDING;
+            }
+            case TAGGED_DOCUMENT -> {
+                double h = box.height() / 1.25;
+                x = -box.width() / 1.1 / 2 + PADDING;
+                y = -h / 2 + PADDING - h / 16;
+            }
+            case STACKED_DOCUMENT -> {
+                x = -lw / 2 - STACK_OFFSET;
+                y = -lh / 2 + STACK_OFFSET - (lh + STACK_PADDING) / 4;
+            }
+            case ASYMMETRIC -> x = box.height() / 8 - lw / 2;
+            case H_CYLINDER -> x = -lw / 2 - box.height() / 2 / (2.5 + box.height() / 50);
             default -> {
             }
         }
