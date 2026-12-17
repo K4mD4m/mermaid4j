@@ -310,7 +310,7 @@ public final class FlowchartSvg {
             NodeShapeSvg.write(w, node.shape(), box.width(), box.height());
         }
         if (NodeShapeSvg.hasLabel(node.shape())) {
-            String labelOffset = media ? mediaLabelOffset(box, top) : offset(box.labelWidth(), box.labelHeight());
+            String labelOffset = media ? mediaLabelOffset(box, top) : shapeLabelOffset(node, box, htmlLabels);
             w.start("g", "class", "label", "transform", labelOffset);
             String text = NodeShapeSvg.labelText(node.shape(), plain(node.label()));
             if (htmlLabels) {
@@ -365,6 +365,11 @@ public final class FlowchartSvg {
     private static String mediaLabelOffset(NodeBox box, boolean top) {
         double y = top ? -box.height() / 2 : box.height() / 2 - box.labelHeight();
         return "translate(" + num(-box.labelWidth() / 2) + ", " + num(y) + ")";
+    }
+
+    private static String shapeLabelOffset(FlowNode node, NodeBox box, boolean htmlLabels) {
+        double[] p = LabelOffset.topLeft(node.shape(), box, htmlLabels);
+        return "translate(" + num(p[0]) + ", " + num(p[1]) + ")";
     }
 
     private static String offset(double width, double height) {
