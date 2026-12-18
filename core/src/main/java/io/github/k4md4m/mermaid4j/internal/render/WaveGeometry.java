@@ -127,6 +127,8 @@ final class WaveGeometry {
             double[] p = points.get(i);
             segments.add(i == 0 ? ShapeOutline.Segment.move(p[0], p[1] + dy) : ShapeOutline.Segment.line(p[0], p[1] + dy));
         }
+        // Mermaid closes these paths, so the stroke includes the edge from the last point back to the first.
+        segments.add(ShapeOutline.Segment.close());
         return new ShapeOutline.Path(segments);
     }
 }
