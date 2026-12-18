@@ -26,9 +26,11 @@ import org.junit.jupiter.api.Test;
 class FlowchartPngTest {
 
     @Test
-    void contentRatioLeavesRoomForTheBodyMargin() {
-        assertEquals(0.96, FlowchartPng.contentRatio(200), 1e-12);
-        assertEquals(1, FlowchartPng.contentRatio(8), 1e-12);
+    void drawScaleLeavesRoomForTheBodyMargin() {
+        ViewBox box = new ViewBox(0, 0, 192.466, 82);
+        assertEquals((193 - 8) / 192.466, FlowchartPng.drawScale(box, 193), 1e-12);
+        assertEquals(1, FlowchartPng.drawScale(new ViewBox(0, 0, 5, 5), 5), 1e-12);
+        assertEquals((784 - 8) / 1568.0, FlowchartPng.drawScale(new ViewBox(0, 0, 1568, 400), 784), 1e-12);
     }
 
     @Test
@@ -65,7 +67,7 @@ class FlowchartPngTest {
     private record Rendered(BufferedImage image, ViewBox box, Layout layout) {
         int rgb(double x, double y) {
             // The drawing fills (width - 8) / width of the canvas, from its top-left corner.
-            double k = FlowchartPng.contentRatio(image.getWidth());
+            double k = FlowchartPng.drawScale(box, image.getWidth());
             return image.getRGB((int) Math.floor((x - box.x()) * k), (int) Math.floor((y - box.y()) * k)) & 0xFFFFFF;
         }
     }
