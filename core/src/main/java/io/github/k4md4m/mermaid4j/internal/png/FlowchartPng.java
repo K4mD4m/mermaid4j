@@ -11,6 +11,7 @@ import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.FlowSubgraph;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.LabelType;
+import io.github.k4md4m.mermaid4j.internal.text.MarkdownRows;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.parse.LimitException;
 import io.github.k4md4m.mermaid4j.internal.render.EdgeHops;
@@ -149,9 +150,17 @@ public final class FlowchartPng {
             if (sub == null) {
                 continue;
             }
-            TextPainter.paintBlock(g, TextPainter.titleRow(sub.title()), LABEL_FONT_SIZE, rows(chart),
+            TextPainter.paintBlock(g, titleRows(sub), LABEL_FONT_SIZE, rows(chart),
                     c.x() + c.width() / 2, c.y() + c.titleHeight() / 2, style(chart, sub));
         }
+    }
+
+    /** One row for a plain title, Markdown rows for a Markdown title. */
+    private static List<List<MarkdownRows.Word>> titleRows(FlowSubgraph sub) {
+        if (sub.titleType() == LabelType.MARKDOWN) {
+            return MarkdownRows.split(sub.title(), true, Double.MAX_VALUE, LABEL_FONT_SIZE);
+        }
+        return TextPainter.titleRow(sub.title());
     }
 
     private static PngStyle style(Flowchart chart, FlowSubgraph sub) {
@@ -188,7 +197,7 @@ public final class FlowchartPng {
         }
         for (EdgeRoute route : layout.edges()) {
             if (!chart.edges().get(route.index()).label().isEmpty()) {
-                EdgePainter.paintLabelBackground(g, route);
+                EdgePainter.paintLabelBackground(g, route, chart.config().htmlLabels());
             }
         }
         for (EdgeRoute route : layout.edges()) {
@@ -286,7 +295,8 @@ public final class FlowchartPng {
             cy = (top ? -box.height() / 2 : box.height() / 2 - box.labelHeight()) + box.labelHeight() / 2;
             MediaPainter.paintLabelBackground(g, box.labelWidth(), box.labelHeight(), cy);
         }
-        TextPainter.paintBlock(g, TextPainter.plainRows(node.label(), NODE_WRAP_WIDTH, LABEL_FONT_SIZE),
+        TextPainter.paintBlock(g, TextPainter.edgeRows(node.label(), node.labelType() == LabelType.MARKDOWN,
+                NODE_WRAP_WIDTH, LABEL_FONT_SIZE),
                 LABEL_FONT_SIZE, rows(chart), cx, cy, style);
     }
 
