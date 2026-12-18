@@ -28,6 +28,8 @@ final class EdgePainter {
     private static final Color INK = Color.BLACK;
     /** The reference label background, opaque. */
     private static final Color LABEL_BACKGROUND = Color.decode("#cccccc");
+    /** The reference background of an SVG label: the same grey at half opacity. */
+    private static final Color HALF_LABEL_BACKGROUND = new Color(0xcc, 0xcc, 0xcc, 128);
     private static final double WIDTH = 2;
     private static final double THICK_WIDTH = 3.5;
     private static final double CORNER_RADIUS = 5;
@@ -48,6 +50,7 @@ final class EdgePainter {
      * @param chart the flowchart that owns the edge
      * @param edge the edge
      * @param route the route of the edge
+     * @param htmlLabels whether the labels are HTML, whose background is opaque
      */
     static void paint(Graphics2D g, Flowchart chart, FlowEdge edge, EdgeRoute route) {
         paint(g, chart, edge, route, PngStyle.NONE);
@@ -60,6 +63,7 @@ final class EdgePainter {
      * @param chart the flowchart that owns the edge
      * @param edge the edge
      * @param route the route of the edge
+     * @param htmlLabels whether the labels are HTML, whose background is opaque
      * @param style the style of the edge
      */
     static void paint(Graphics2D g, Flowchart chart, FlowEdge edge, EdgeRoute route, PngStyle style) {
@@ -73,6 +77,7 @@ final class EdgePainter {
      * @param chart the flowchart that owns the edge
      * @param edge the edge
      * @param route the route of the edge
+     * @param htmlLabels whether the labels are HTML, whose background is opaque
      * @param style the style of the edge
      * @param hops the hops of the route, ordered along it; ignored for the dagre layout
      */
@@ -109,9 +114,11 @@ final class EdgePainter {
      *
      * @param g the graphics to paint on, in diagram coordinates
      * @param route the route of the edge
+     * @param htmlLabels whether the labels are HTML, whose background is opaque
      */
-    static void paintLabelBackground(Graphics2D g, EdgeRoute route) {
-        g.setColor(LABEL_BACKGROUND);
+    static void paintLabelBackground(Graphics2D g, EdgeRoute route, boolean htmlLabels) {
+        // SVG labels (htmlLabels off) draw the background as a rect at half opacity; HTML labels are opaque.
+        g.setColor(htmlLabels ? LABEL_BACKGROUND : HALF_LABEL_BACKGROUND);
         g.fill(new Rectangle2D.Double(route.label().x() - route.labelWidth() / 2,
                 route.label().y() - route.labelHeight() / 2, route.labelWidth(), route.labelHeight()));
     }

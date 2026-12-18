@@ -392,4 +392,28 @@ class FlowchartPngTest {
         assertFalse(FlowchartPng.strokedTwice(NodeShape.CYLINDER));
         assertFalse(FlowchartPng.strokedTwice(NodeShape.DIAMOND));
     }
+
+    private static int inkWidth(String source) throws IOException {
+        Rendered r = render(source);
+        NodeBox n = r.layout().nodes().get(0);
+        int min = Integer.MAX_VALUE;
+        int max = -1;
+        for (int y = (int) (n.cy() - 8); y <= n.cy() + 8; y++) {
+            for (int x = (int) (n.cx() - n.width() / 2 + 3); x < n.cx() + n.width() / 2 - 3; x++) {
+                if (isInk(r.rgb(x, y))) {
+                    min = Math.min(min, x);
+                    max = Math.max(max, x);
+                }
+            }
+        }
+        return max - min;
+    }
+
+    @Test
+    void markdownNodeLabelPaintsWithoutMarkers() throws IOException {
+        int markdown = inkWidth("flowchart TD\n  A[\"`**cat**`\"]");
+        int plain = inkWidth("flowchart TD\n  A[\"**cat**\"]");
+        // Four asterisks are left out, so the bold word is clearly narrower than the text with its markers.
+        assertTrue(markdown < plain - 8, "markdown " + markdown + " plain " + plain);
+    }
 }
