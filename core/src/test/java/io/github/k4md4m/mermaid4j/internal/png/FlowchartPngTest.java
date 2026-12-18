@@ -11,6 +11,7 @@ import io.github.k4md4m.mermaid4j.internal.layout.ClusterBox;
 import io.github.k4md4m.mermaid4j.internal.layout.Layout;
 import io.github.k4md4m.mermaid4j.internal.layout.NaiveLayout;
 import io.github.k4md4m.mermaid4j.internal.layout.NodeBox;
+import io.github.k4md4m.mermaid4j.internal.render.ShapeOutline;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.parse.FlowchartParser;
@@ -296,6 +297,17 @@ class FlowchartPngTest {
         assertEquals(0xE879F9, r.rgb(n.cx(), dotY), "centre dot");
         assertEquals(0xE879F9, r.rgb(n.cx() - 10, dotY), "left dot");
         assertEquals(0xFDF4FF, r.rgb(n.cx() - 20, dotY), "box fill between the dots");
+    }
+
+    @Test
+    void iconNodeDrawsPlaceholderSquare() throws IOException {
+        Rendered r = render("flowchart TD\n  A@{ icon: \"fa:user\", label: \"User\", pos: \"b\", h: 60 }");
+        NodeBox n = r.layout().nodes().get(0);
+        double pictureY = n.cy() + ShapeOutline.mediaShift(n.labelHeight(), false);
+        assertEquals(0x087EBF, r.rgb(n.cx() + 14, pictureY), "placeholder beside the question mark");
+        assertEquals(0x087EBF, r.rgb(n.cx() + 24, pictureY + 24), "placeholder corner area");
+        assertEquals(0x087EBF, r.rgb(n.cx(), pictureY - 25), "placeholder above the question mark");
+        assertEquals(0xFFFFFF, r.rgb(n.cx() + 33, pictureY), "white frame outside the placeholder");
     }
 
     @Test
