@@ -12,6 +12,7 @@ import io.github.k4md4m.mermaid4j.internal.text.LabelText;
 import io.github.k4md4m.mermaid4j.internal.text.MarkdownRows;
 import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -37,8 +38,6 @@ public final class NaiveLayout {
     private static final double NODE_WRAP = 120;
     private static final double COLLAPSED_MIN_WIDTH = 80;
     private static final double COLLAPSED_SEPARATOR_GAP = 8;
-    /** Distance after the source box at which an orthogonal edge changes its cross coordinate. */
-    private static final double JOG_OFFSET = 20;
     private static final double COLLAPSED_INDICATOR_ROW = 20;
 
     private NaiveLayout() {
@@ -72,30 +71,27 @@ public final class NaiveLayout {
             sizes[i] = sizeById.get(nodes.get(i).id());
         }
         int[] rank = ranks(chart, index);
-        double[][] centers = place(chart, rank, sizes, labelGaps(chart, index, rank));
-        centerLoneNodes(chart, index, rank, centers);
-        Map<String, double[]> rects = new HashMap<>();
-        List<double[]> clusterRects = clusters(chart, index, centers, sizes, rects);
-        double[][] over = overflows(chart, sizes, fixed);
-        double[] shift = shift(centers, sizes, over, clusterRects);
-
-        Map<String, double[]> byId = new HashMap<>();
-        for (FlowSubgraph sub : chart.subgraphs()) {
-            double[] r = rects.get(sub.id());
-            byId.put(sub.id(), new double[] {r[0] + shift[0], r[1] + shift[1], r[2], r[3]});
+        double[] gaps = labelGaps(chart, index, rank);
+        boolean[] open = new boolean[gaps.length];
+        for (int r = 0; r < gaps.length; r++) {
+            open[r] = gaps[r] == SPACING;
         }
-        for (int i = 0; i < n; i++) {
-            double cx = centers[i][0] + shift[0];
-            double cy = centers[i][1] + shift[1];
-            byId.put(nodes.get(i).id(), new double[] {cx - sizes[i][0] / 2, cy - sizes[i][1] / 2, sizes[i][0], sizes[i][1]});
-        }
-        for (Map.Entry<String, SubgraphBlocks.Block> block : blocks.entrySet()) {
-            double[] origin = byId.get(block.getKey());
-            for (Map.Entry<String, double[]> e : block.getValue().rects().entrySet()) {
-                double[] r = e.getValue();
-                byId.put(e.getKey(), new double[] {origin[0] + r[0], origin[1] + r[1], r[2], r[3]});
+        Placement placement = placeAll(chart, index, rank, sizes, fixed, blocks, gaps);
+        Channels channels = channels(full, index, rank, open, ports(full, placement.byId()), placement.byId());
+        boolean widened = false;
+        for (int r = 0; r < gaps.length; r++) {
+            if (channels.slots()[r] > 0 && ChannelRouter.gap(channels.slots()[r]) > gaps[r]) {
+                gaps[r] = ChannelRouter.gap(channels.slots()[r]);
+                widened = true;
             }
         }
+        if (widened) {
+            // cross-axis positions and slots do not depend on the gaps; only the rank ends move
+            placement = placeAll(chart, index, rank, sizes, fixed, blocks, gaps);
+            channels = channels(full, index, rank, open, ports(full, placement.byId()), placement.byId());
+        }
+        Map<String, double[]> byId = placement.byId();
+        double[][] over = placement.over();
         List<NodeBox> boxes = new ArrayList<>();
         double[][] boxOver = new double[full.nodes().size()][];
         for (int i = 0; i < boxOver.length; i++) {
@@ -111,8 +107,43 @@ public final class NaiveLayout {
             double titleWidth = TextMeasurer.width(LabelText.parse(sub.title()).plainText(), FONT_SIZE);
             clusterBoxes.add(new ClusterBox(sub.id(), r[0], r[1], r[2], r[3], titleWidth, LINE_HEIGHT));
         }
-        List<EdgeRoute> routes = routes(full, byId, blocks);
+        List<EdgeRoute> routes = routes(full, byId, blocks, channels);
         return withBounds(boxes, boxOver, routes, clusterBoxes);
+    }
+
+    /** Node and subgraph rectangles {x, y, width, height} by id, and how far each node's shape overflows its box. */
+    private record Placement(Map<String, double[]> byId, double[][] over) {
+    }
+
+    /** Places the nodes with the given gaps, then the subgraphs and blocks, and moves the content to the origin. */
+    private static Placement placeAll(Flowchart chart, Map<String, Integer> index, int[] rank, double[][] sizes,
+            Set<String> fixed, Map<String, SubgraphBlocks.Block> blocks, double[] gaps) {
+        List<FlowNode> nodes = chart.nodes();
+        double[][] centers = place(chart, rank, sizes, gaps);
+        centerLoneNodes(chart, index, rank, centers);
+        Map<String, double[]> rects = new HashMap<>();
+        List<double[]> clusterRects = clusters(chart, index, centers, sizes, rects);
+        double[][] over = overflows(chart, sizes, fixed);
+        double[] shift = shift(centers, sizes, over, clusterRects);
+
+        Map<String, double[]> byId = new HashMap<>();
+        for (FlowSubgraph sub : chart.subgraphs()) {
+            double[] r = rects.get(sub.id());
+            byId.put(sub.id(), new double[] {r[0] + shift[0], r[1] + shift[1], r[2], r[3]});
+        }
+        for (int i = 0; i < nodes.size(); i++) {
+            double cx = centers[i][0] + shift[0];
+            double cy = centers[i][1] + shift[1];
+            byId.put(nodes.get(i).id(), new double[] {cx - sizes[i][0] / 2, cy - sizes[i][1] / 2, sizes[i][0], sizes[i][1]});
+        }
+        for (Map.Entry<String, SubgraphBlocks.Block> block : blocks.entrySet()) {
+            double[] origin = byId.get(block.getKey());
+            for (Map.Entry<String, double[]> e : block.getValue().rects().entrySet()) {
+                double[] r = e.getValue();
+                byId.put(e.getKey(), new double[] {origin[0] + r[0], origin[1] + r[1], r[2], r[3]});
+            }
+        }
+        return new Placement(byId, over);
     }
 
     /**
@@ -307,7 +338,7 @@ public final class NaiveLayout {
             ranks = Math.max(ranks, r + 1);
         }
         double[] gaps = new double[Math.max(ranks, 1)];
-        java.util.Arrays.fill(gaps, SPACING);
+        Arrays.fill(gaps, SPACING);
         boolean vertical = chart.direction() == Direction.TB || chart.direction() == Direction.BT;
         double[] label = new double[ranks];
         for (FlowEdge e : chart.edges()) {
@@ -330,34 +361,79 @@ public final class NaiveLayout {
                 gaps[r] = SPACING + label[r] + SPACING;
             }
         }
-        widenCrossingGaps(chart, index, rank, gaps);
         return gaps;
     }
 
     /**
-     * Widens a gap to twice the spacing when two edges between the same two adjacent ranks swap their
-     * cross-axis order, so that Mermaid's separate edge tracks fit between the ranks.
+     * The routing of the edges between adjacent ranks.
+     *
+     * @param slots per gap, the number of slots; 0 when nothing is routed there
+     * @param tracks the track of every routed edge, by edge index
      */
-    private static void widenCrossingGaps(Flowchart chart, Map<String, Integer> index, int[] rank, double[] gaps) {
-        List<int[]> spans = new ArrayList<>();
-        for (FlowEdge e : chart.edges()) {
-            Integer from = index.get(e.from());
-            Integer to = index.get(e.to());
-            if (from == null || to == null || Math.abs(rank[from] - rank[to]) != 1) {
-                continue;
-            }
-            spans.add(rank[from] < rank[to] ? new int[] {from, to} : new int[] {to, from});
+    private record Channels(int[] slots, Map<Integer, Track> tracks) {
+    }
+
+    /**
+     * Where an edge runs in its gap: the channel and the main-axis coordinate of the end of the source rank.
+     *
+     * @param channel the slots and the optional cut
+     * @param origin the end of the source rank along the main axis
+     * @param sign 1 when the main axis grows from source to target, otherwise -1
+     */
+    private record Track(ChannelRouter.Channel channel, double origin, int sign) {
+
+        double at(int slot) {
+            return origin + sign * ChannelRouter.offset(slot);
         }
-        for (int i = 0; i < spans.size(); i++) {
-            for (int j = i + 1; j < spans.size(); j++) {
-                int[] a = spans.get(i);
-                int[] b = spans.get(j);
-                // within a rank the node index is the cross-axis order
-                if (rank[a[0]] == rank[b[0]] && (a[0] - b[0]) * (a[1] - b[1]) < 0) {
-                    gaps[rank[a[0]]] = Math.max(gaps[rank[a[0]]], 2 * SPACING);
-                }
+    }
+
+    /**
+     * Routes the unlabelled edges between adjacent ranks, gap by gap. Edges that skip ranks, run backwards,
+     * loop, end in a subgraph or lie in a gap that holds a label keep a single jog behind the source box.
+     */
+    private static Channels channels(Flowchart chart, Map<String, Integer> index, int[] rank, boolean[] open,
+            Map<String, Double> ports, Map<String, double[]> boxes) {
+        List<List<ChannelRouter.Segment>> byGap = new ArrayList<>();
+        for (int r = 0; r < open.length; r++) {
+            byGap.add(new ArrayList<>());
+        }
+        for (int i = 0; i < chart.edges().size(); i++) {
+            FlowEdge edge = chart.edges().get(i);
+            Integer from = index.get(edge.from());
+            Integer to = index.get(edge.to());
+            Double fp = ports.get(i + ":from");
+            Double tp = ports.get(i + ":to");
+            if (from != null && to != null && rank[to] == rank[from] + 1 && open[rank[from]]
+                    && edge.label().isEmpty() && fp != null && tp != null) {
+                byGap.get(rank[from]).add(new ChannelRouter.Segment(i, fp, tp));
             }
         }
+        boolean vertical = chart.direction() == Direction.TB || chart.direction() == Direction.BT;
+        boolean reversed = chart.direction() == Direction.BT || chart.direction() == Direction.RL;
+        double[] origin = rankEnds(index, rank, boxes, vertical ? 1 : 0, reversed, open.length);
+        int[] slots = new int[open.length];
+        Map<Integer, Track> tracks = new HashMap<>();
+        for (int r = 0; r < open.length; r++) {
+            ChannelRouter.Plan plan = ChannelRouter.route(byGap.get(r));
+            slots[r] = plan.slots();
+            for (ChannelRouter.Channel channel : plan.channels()) {
+                tracks.put(channel.edge(), new Track(channel, origin[r], reversed ? -1 : 1));
+            }
+        }
+        return new Channels(slots, tracks);
+    }
+
+    /** Per rank, the main-axis coordinate where its nodes end towards the next rank. */
+    private static double[] rankEnds(Map<String, Integer> index, int[] rank,
+            Map<String, double[]> boxes, int main, boolean reversed, int ranks) {
+        double[] ends = new double[ranks];
+        Arrays.fill(ends, reversed ? Double.MAX_VALUE : -Double.MAX_VALUE);
+        for (Map.Entry<String, Integer> node : index.entrySet()) {
+            double[] box = boxes.get(node.getKey());
+            int r = rank[node.getValue()];
+            ends[r] = reversed ? Math.min(ends[r], box[main]) : Math.max(ends[r], box[main] + box[main + 2]);
+        }
+        return ends;
     }
 
     /**
@@ -484,7 +560,7 @@ public final class NaiveLayout {
     }
 
     private static List<EdgeRoute> routes(Flowchart chart, Map<String, double[]> boxes,
-            Map<String, SubgraphBlocks.Block> blocks) {
+            Map<String, SubgraphBlocks.Block> blocks, Channels channels) {
         Map<String, Double> ports = ports(chart, boxes);
         Set<String> diamonds = new HashSet<>();
         for (FlowNode node : chart.nodes()) {
@@ -510,7 +586,7 @@ public final class NaiveLayout {
                 Double tp = ports.get(i + ":to");
                 ported = fp != null || tp != null;
                 points = ported
-                        ? ported(from, to, fp, tp, vertical, diamonds.contains(edge.from()), diamonds.contains(edge.to()))
+                        ? ported(from, to, fp, tp, vertical, diamonds.contains(edge.from()), diamonds.contains(edge.to()), channels.tracks().get(i))
                         : straight(from, to);
             }
             Point a = points.get(0);
@@ -597,7 +673,7 @@ public final class NaiveLayout {
 
     /** A straight edge whose ends sit at the given cross-axis ports; a null port falls back to the box border. */
     private static List<Point> ported(double[] from, double[] to, Double fp, Double tp, boolean vertical,
-            boolean fromDiamond, boolean toDiamond) {
+            boolean fromDiamond, boolean toDiamond, Track track) {
         int main = vertical ? 1 : 0;
         boolean forward = to[main] + to[main + 2] / 2 > from[main] + from[main + 2] / 2;
         double fm = forward ? from[main] + from[main + 2] : from[main];
@@ -621,13 +697,40 @@ public final class NaiveLayout {
         if (Math.abs(aCross - bCross) <= 0.5) {
             return List.of(a, b);
         }
-        // ELK routes orthogonally: leave straight, jog across 20 px after the source box, arrive straight.
+        // ELK routes orthogonally: leave straight, change the cross coordinate in a channel, arrive straight.
+        if (track != null) {
+            return channelPath(a, b, vertical, track);
+        }
         double edge = forward ? from[main] + from[main + 2] : from[main];
         double bm = vertical ? b.y() : b.x();
-        double m = forward ? Math.min(edge + JOG_OFFSET, bm) : Math.max(edge - JOG_OFFSET, bm);
+        double jog = ChannelRouter.offset(0);
+        double m = forward ? Math.min(edge + jog, bm) : Math.max(edge - jog, bm);
         return vertical
                 ? List.of(a, new Point(a.x(), m), new Point(b.x(), m), b)
                 : List.of(a, new Point(m, a.y()), new Point(m, b.y()), b);
+    }
+
+    /** The bend points of an edge in its channel: along the first slot, optionally across a cut, along the last. */
+    private static List<Point> channelPath(Point a, Point b, boolean vertical, Track track) {
+        ChannelRouter.Channel channel = track.channel();
+        double aCross = vertical ? a.x() : a.y();
+        double bCross = vertical ? b.x() : b.y();
+        double first = track.at(channel.slot());
+        double last = track.at(channel.lastSlot());
+        List<Point> points = new ArrayList<>();
+        points.add(a);
+        points.add(onAxes(aCross, first, vertical));
+        if (channel.isSplit()) {
+            points.add(onAxes(channel.split(), first, vertical));
+            points.add(onAxes(channel.split(), last, vertical));
+        }
+        points.add(onAxes(bCross, last, vertical));
+        points.add(b);
+        return points;
+    }
+
+    private static Point onAxes(double cross, double main, boolean vertical) {
+        return vertical ? new Point(cross, main) : new Point(main, cross);
     }
 
     /** Main-axis coordinate where a diamond's outline meets the cross-axis position {@code port}. */

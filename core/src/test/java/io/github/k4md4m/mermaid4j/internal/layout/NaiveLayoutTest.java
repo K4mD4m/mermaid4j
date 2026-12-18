@@ -266,4 +266,71 @@ class NaiveLayoutTest {
         }
         assertTrue(jogged);
     }
+
+    private static EdgeRoute edge(Layout l, int index) {
+        return l.edges().stream().filter(e -> e.index() == index).findFirst().orElseThrow();
+    }
+
+    private static void assertPoints(EdgeRoute route, double... coordinates) {
+        assertEquals(coordinates.length / 2, route.points().size());
+        for (int i = 0; i < route.points().size(); i++) {
+            assertEquals(coordinates[2 * i], route.points().get(i).x(), 1e-6, "x of point " + i);
+            assertEquals(coordinates[2 * i + 1], route.points().get(i).y(), 1e-6, "y of point " + i);
+        }
+    }
+
+    @Test
+    void routesCrossingEdgesInThreeChannels() {
+        Layout l = layout("flowchart TB\n A & B--> C & D");
+        assertPoints(edge(l, 0), 66, 57, 66, 137);
+        assertPoints(edge(l, 1), 110, 57, 110, 97, 258, 97, 258, 137);
+        assertPoints(edge(l, 2), 258, 57, 258, 77, 184, 77, 184, 117, 110, 117, 110, 137);
+        assertPoints(edge(l, 3), 302, 57, 302, 137);
+    }
+
+    @Test
+    void routesCrossingEdgesLeftToRightInTransposedChannels() {
+        Layout l = layout("flowchart LR\n A & B--> C & D");
+        double ends = node(l, "A").cx() + 76;
+        EdgeRoute straight = edge(l, 0);
+        assertEquals(2, straight.points().size());
+        EdgeRoute over = edge(l, 1);
+        assertEquals(4, over.points().size());
+        assertEquals(ends + 40, over.points().get(1).x(), 1e-6);
+        EdgeRoute split = edge(l, 2);
+        assertEquals(6, split.points().size());
+        assertEquals(ends + 20, split.points().get(1).x(), 1e-6);
+        assertEquals(ends + 60, split.points().get(3).x(), 1e-6);
+        assertEquals(77, split.points().get(2).y(), 1e-6);
+        assertEquals(77, split.points().get(3).y(), 1e-6);
+    }
+
+    @Test
+    void mirrorsTheChannelsForBottomToTop() {
+        Layout l = layout("flowchart BT\n A & B--> C & D");
+        double top = node(l, "A").cy() - 22.5;
+        assertPoints(edge(l, 1), 110, top, 110, top - 40, 258, top - 40, 258, top - 80);
+        EdgeRoute split = edge(l, 2);
+        assertEquals(top - 20, split.points().get(1).y(), 1e-6);
+        assertEquals(top - 60, split.points().get(3).y(), 1e-6);
+        assertEquals(184, split.points().get(2).x(), 1e-6);
+    }
+
+    @Test
+    void sizesTheGapByTheNumberOfSlots() {
+        Layout l = layout("flowchart TB\n A & B--> C & D & E");
+        assertEquals(node(l, "A").cy() + 45 + 100, node(l, "C").cy());
+        EdgeRoute first = edge(l, 0);
+        assertEquals(node(l, "A").cy() + 22.5 + 20, first.points().get(1).y(), 1e-6);
+        assertEquals(node(l, "C").cy() - 22.5, first.points().get(3).y(), 1e-6);
+    }
+
+    @Test
+    void keepsASingleJogForEdgesThatSkipARank() {
+        Layout l = layout("flowchart TB\n A --> B --> C\n A --> C\n D --> C");
+        NodeBox a = node(l, "A");
+        EdgeRoute skipping = edge(l, 2);
+        assertEquals(4, skipping.points().size());
+        assertEquals(a.cy() + 22.5 + 20, skipping.points().get(1).y(), 1e-6);
+    }
 }
