@@ -50,7 +50,6 @@ final class EdgePainter {
      * @param chart the flowchart that owns the edge
      * @param edge the edge
      * @param route the route of the edge
-     * @param htmlLabels whether the labels are HTML, whose background is opaque
      */
     static void paint(Graphics2D g, Flowchart chart, FlowEdge edge, EdgeRoute route) {
         paint(g, chart, edge, route, PngStyle.NONE);
@@ -63,7 +62,6 @@ final class EdgePainter {
      * @param chart the flowchart that owns the edge
      * @param edge the edge
      * @param route the route of the edge
-     * @param htmlLabels whether the labels are HTML, whose background is opaque
      * @param style the style of the edge
      */
     static void paint(Graphics2D g, Flowchart chart, FlowEdge edge, EdgeRoute route, PngStyle style) {
@@ -77,7 +75,6 @@ final class EdgePainter {
      * @param chart the flowchart that owns the edge
      * @param edge the edge
      * @param route the route of the edge
-     * @param htmlLabels whether the labels are HTML, whose background is opaque
      * @param style the style of the edge
      * @param hops the hops of the route, ordered along it; ignored for the dagre layout
      */
