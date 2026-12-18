@@ -215,6 +215,13 @@ public final class FlowchartPng {
             FlowSubgraph collapsed = node == null ? subgraphs.get(box.id()) : null;
             if (collapsed != null && collapsed.collapsed()) {
                 drawCollapsedGroup(g, box, ClusterPalette.pair(indices.getOrDefault(box.id(), 0)));
+            } else if (node != null && MediaBox.isMedia(node.shape())) {
+                boolean icon = MediaPainter.isIcon(node.shape());
+                ShapePainter.paint(g, outline(node, box), style, NODE_FILL,
+                        icon ? MediaPainter.ICON_FRAME : NODE_STROKE, MediaPainter.FRAME_WIDTH, false, false);
+                if (icon) {
+                    MediaPainter.paintPlaceholder(g);
+                }
             } else if (node == null || node.shape() != NodeShape.TEXT) {
                 boolean filled = node == null || ShapeOutline.isFilled(node.shape());
                 ShapePainter.paint(g, outline(node, box), style, filled ? NODE_FILL : NO_FILL, NODE_STROKE,
@@ -272,6 +279,7 @@ public final class FlowchartPng {
             // Above or below the picture, flush with the edge of the outer box.
             boolean top = "t".equals(node.metadata().get("pos"));
             cy = (top ? -box.height() / 2 : box.height() / 2 - box.labelHeight()) + box.labelHeight() / 2;
+            MediaPainter.paintLabelBackground(g, box.labelWidth(), box.labelHeight(), cy);
         }
         TextPainter.paintBlock(g, TextPainter.plainRows(node.label(), NODE_WRAP_WIDTH, LABEL_FONT_SIZE),
                 LABEL_FONT_SIZE, rows(chart), cx, cy, style);
