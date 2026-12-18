@@ -13,6 +13,7 @@ import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.LabelType;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.parse.LimitException;
+import io.github.k4md4m.mermaid4j.internal.render.EdgeHops;
 import io.github.k4md4m.mermaid4j.internal.render.LabelOffset;
 import io.github.k4md4m.mermaid4j.internal.render.ShapeOutline;
 import io.github.k4md4m.mermaid4j.internal.render.ViewBox;
@@ -177,9 +178,13 @@ public final class FlowchartPng {
 
     /** Edge lines and markers, then the label backgrounds and the label text on top of them. */
     private static void drawEdges(Graphics2D g, Flowchart chart, Layout layout) {
+        Map<Integer, List<EdgeHops.Hop>> hops = "dagre".equals(chart.config().layout())
+                ? Map.of() : EdgeHops.find(layout.edges());
+        int position = 0;
         for (EdgeRoute route : layout.edges()) {
             FlowEdge edge = chart.edges().get(route.index());
-            EdgePainter.paint(g, chart, edge, route, PngStyle.resolve(chart.classDefs(), edge.classes(), List.of()));
+            EdgePainter.paint(g, chart, edge, route, PngStyle.resolve(chart.classDefs(), edge.classes(), List.of()),
+                    hops.getOrDefault(position++, List.of()));
         }
         for (EdgeRoute route : layout.edges()) {
             if (!chart.edges().get(route.index()).label().isEmpty()) {
