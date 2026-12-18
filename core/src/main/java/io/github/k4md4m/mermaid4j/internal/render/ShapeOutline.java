@@ -40,6 +40,7 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
 
     private static final double ROUND_RADIUS = 12;
     private static final double NOTCH = 12;
+    private static final double KAPPA = 0.5522847498307936;
     private static final double SUBROUTINE_BAR = 8;
     private static final double SMALL_RADIUS = 7;
     private static final double INNER_RING = 12;
@@ -281,14 +282,20 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
                 Segment.line(0, -base), Segment.close()));
     }
 
+    /**
+     * A rectangle whose short sides are half circles of the given radius (the stadium). The caps are cubic
+     * curves with the usual circle constant, so they stay circular and their control points stay in the box.
+     */
     private static Path rounded(double width, double height, double radius) {
         double l = -width / 2;
         double r = width / 2;
         double t = -height / 2;
         double b = height / 2;
-        return new Path(List.of(Segment.move(l + radius, t), Segment.line(r - radius, t), Segment.quad(r, t, r, 0),
-                Segment.quad(r, b, r - radius, b), Segment.line(l + radius, b), Segment.quad(l, b, l, 0),
-                Segment.quad(l, t, l + radius, t), Segment.close()));
+        double k = radius * KAPPA;
+        return new Path(List.of(Segment.move(l + radius, t), Segment.line(r - radius, t),
+                Segment.cubic(r - radius + k, t, r, -k, r, 0), Segment.cubic(r, k, r - radius + k, b, r - radius, b),
+                Segment.line(l + radius, b), Segment.cubic(l + radius - k, b, l, k, l, 0),
+                Segment.cubic(l, -k, l + radius - k, t, l + radius, t), Segment.close()));
     }
 
     /** A part of an outline. */

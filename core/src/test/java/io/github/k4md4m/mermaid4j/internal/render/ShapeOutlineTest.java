@@ -35,6 +35,28 @@ class ShapeOutlineTest {
     }
 
     @Test
+    void stadiumCapsAreCircularCurves() {
+        List<ShapeOutline.Segment> segments = path(NodeShape.STADIUM).segments();
+        ShapeOutline.Segment cap = segments.get(2);
+        assertEquals(ShapeOutline.Segment.Op.CUBIC, cap.op());
+        // The cap ends at the middle of the right side and its control points stay within the box.
+        assertEquals(50, cap.args()[4]);
+        assertEquals(0, cap.args()[5]);
+        assertEquals(30 + 20 * 0.5522847498307936, cap.args()[0], 1e-9);
+    }
+
+    @Test
+    void documentOutlinesAreClosed() {
+        for (NodeShape s : new NodeShape[] {NodeShape.DOCUMENT, NodeShape.LINED_DOCUMENT, NodeShape.TAGGED_DOCUMENT,
+                NodeShape.STACKED_DOCUMENT}) {
+            for (ShapeOutline.Part part : ShapeOutline.of(s, 100, 60).parts()) {
+                List<ShapeOutline.Segment> segs = ((ShapeOutline.Path) part).segments();
+                assertEquals(ShapeOutline.Segment.Op.CLOSE, segs.get(segs.size() - 1).op());
+            }
+        }
+    }
+
+    @Test
     void diamondPointsListTheFourCorners() {
         assertEquals("0,-20 50,0 0,20 -50,0", path(NodeShape.DIAMOND).points());
     }
