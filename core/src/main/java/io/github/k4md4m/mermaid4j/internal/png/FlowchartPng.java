@@ -81,7 +81,8 @@ public final class FlowchartPng {
             g.fillRect(0, 0, size[0], size[1]);
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
-            double scale = scale(box) * contentRatio(size[0]);
+            // The drawing fills the canvas minus the body margin.
+            double scale = size[0] <= BODY_MARGIN ? scale(box) : (size[0] - BODY_MARGIN) / box.width();
             g.scale(scale, scale);
             g.translate(-box.x(), -box.y());
             drawClusters(g, chart, layout);

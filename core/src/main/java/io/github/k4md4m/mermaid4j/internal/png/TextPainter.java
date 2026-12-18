@@ -38,12 +38,17 @@ final class TextPainter {
      *
      * @param firstLine the height of the box of the first row
      * @param pitch the distance between two baselines
+     * @param html whether the rows are HTML line boxes, whose baselines the browser snaps to whole pixels
      */
-    record Rows(double firstLine, double pitch) {
+    record Rows(double firstLine, double pitch, boolean html) {
+
+        Rows(double firstLine, double pitch) {
+            this(firstLine, pitch, false);
+        }
 
         /** HTML labels: every row is a line box of 1.5 times the font size. */
         static Rows html(double fontPx) {
-            return new Rows(1.5 * fontPx, 1.5 * fontPx);
+            return new Rows(1.5 * fontPx, 1.5 * fontPx, true);
         }
 
         /** SVG text labels: rows 1.1em apart, the first in the 17px glyph box of 14px text. */
@@ -142,14 +147,25 @@ final class TextPainter {
         State saved = State.save(g);
         try {
             // Baselines are one pitch apart; the first sits in the box of the first row.
-            double first = top + (stack.firstLine() - fonts.content()) / 2 + fonts.ascent();
+            // The browser floors the half-leading of an HTML line box.
+            double leading = (stack.firstLine() - fonts.content()) / 2;
+            double first = top + (stack.html() ? Math.floor(leading) : leading) + fonts.ascent();
             for (int i = 0; i < rows.size(); i++) {
                 double baseline = first + i * stack.pitch();
+                if (stack.html()) {
+                    baseline = snapToPixel(saved.transform(), baseline);
+                }
                 paintRow(g, rows.get(i), cx, baseline, fonts, ink);
             }
         } finally {
             saved.restore(g);
         }
+    }
+
+    /** Rounds a baseline to a whole device pixel, halves up, and returns it in diagram coordinates. */
+    private static double snapToPixel(AffineTransform t, double y) {
+        double device = t.getScaleY() * y + t.getTranslateY();
+        return (Math.floor(device + 0.5) - t.getTranslateY()) / t.getScaleY();
     }
 
     /**

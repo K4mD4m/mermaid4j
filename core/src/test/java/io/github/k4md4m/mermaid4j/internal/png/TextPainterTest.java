@@ -146,6 +146,12 @@ class TextPainterTest {
     }
 
     @Test
+    void htmlRowsAreFlaggedAndSvgRowsAreNot() {
+        assertTrue(TextPainter.Rows.html(14).html());
+        assertFalse(TextPainter.Rows.svg(14).html());
+    }
+
+    @Test
     void svgRowsAreOnePointOneEmApart() {
         assertEquals(15.4, rowGap(TextPainter.Rows.svg(14)), 1);
     }
