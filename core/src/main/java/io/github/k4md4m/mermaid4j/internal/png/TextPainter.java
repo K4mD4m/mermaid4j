@@ -42,10 +42,6 @@ final class TextPainter {
      */
     record Rows(double firstLine, double pitch, boolean html) {
 
-        Rows(double firstLine, double pitch) {
-            this(firstLine, pitch, false);
-        }
-
         /** HTML labels: every row is a line box of 1.5 times the font size. */
         static Rows html(double fontPx) {
             return new Rows(1.5 * fontPx, 1.5 * fontPx, true);
@@ -53,7 +49,7 @@ final class TextPainter {
 
         /** SVG text labels: rows 1.1em apart, the first in the 17px glyph box of 14px text. */
         static Rows svg(double fontPx) {
-            return new Rows(fontPx * 17 / 14, 1.1 * fontPx);
+            return new Rows(fontPx * 17 / 14, 1.1 * fontPx, false);
         }
 
         double height(int rows) {
@@ -162,8 +158,13 @@ final class TextPainter {
         }
     }
 
-    /** Rounds a baseline to a whole device pixel, halves up, and returns it in diagram coordinates. */
-    private static double snapToPixel(AffineTransform t, double y) {
+    /**
+     * Rounds a baseline to a whole device pixel, halves up, and returns it in diagram coordinates. The browser
+     * snaps in page coordinates, where the view box origin is the page origin; the transform's translation
+     * carries the view box offset, so the device y is {@code s * (y - viewBoxY)}, that is
+     * {@code s * (top + 15)} measured from the view box top.
+     */
+    static double snapToPixel(AffineTransform t, double y) {
         double device = t.getScaleY() * y + t.getTranslateY();
         return (Math.floor(device + 0.5) - t.getTranslateY()) / t.getScaleY();
     }

@@ -81,8 +81,7 @@ public final class FlowchartPng {
             g.fillRect(0, 0, size[0], size[1]);
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
-            // The drawing fills the canvas minus the body margin.
-            double scale = size[0] <= BODY_MARGIN ? scale(box) : (size[0] - BODY_MARGIN) / box.width();
+            double scale = drawScale(box, size[0]);
             g.scale(scale, scale);
             g.translate(-box.x(), -box.y());
             drawClusters(g, chart, layout);
@@ -110,15 +109,16 @@ public final class FlowchartPng {
     }
 
     /**
-     * The share of the canvas width that the drawing fills. The reference tool resizes the browser
-     * viewport to the clip width, so the page's 8 px body margin makes the SVG render that much
-     * narrower than the screenshot, which keeps the full canvas size.
+     * The scale of the drawing. The reference tool resizes the browser viewport to the clip width, so the
+     * page's 8 px body margin makes the SVG render that much narrower than the screenshot, which keeps the
+     * full canvas size.
      *
+     * @param box the view box of the diagram
      * @param canvasWidth the canvas width in pixels
-     * @return {@code (canvasWidth - 8) / canvasWidth}, or 1 for a canvas not wider than the margin
+     * @return {@code (canvasWidth - 8) / box.width()}, or the plain scale for a canvas not wider than the margin
      */
-    static double contentRatio(int canvasWidth) {
-        return canvasWidth <= BODY_MARGIN ? 1 : (canvasWidth - BODY_MARGIN) / (double) canvasWidth;
+    static double drawScale(ViewBox box, int canvasWidth) {
+        return canvasWidth <= BODY_MARGIN ? scale(box) : (canvasWidth - BODY_MARGIN) / box.width();
     }
 
     private static double scale(ViewBox box) {

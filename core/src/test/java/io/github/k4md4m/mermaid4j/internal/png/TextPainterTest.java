@@ -152,6 +152,58 @@ class TextPainterTest {
     }
 
     @Test
+    void snapsHtmlBaselineToWholeDevicePixels() {
+        // s = 0.5, translate -3: device y of baseline 15 is 4.5, which rounds half up to 5.
+        AffineTransform t = new AffineTransform(0.5, 0, 0, 0.5, 0, -3);
+        assertEquals(16, TextPainter.snapToPixel(t, 15), 1e-9);
+        // 14.9 -> device 4.45 -> 4, back in diagram coordinates 14.
+        assertEquals(14, TextPainter.snapToPixel(t, 14.9), 1e-9);
+        assertEquals(14, TextPainter.snapToPixel(t, 14), 1e-9);
+    }
+
+    @Test
+    void htmlRowIsPaintedOnTheSnappedBaseline() {
+        // Scale 0.5 puts baseline 15 + top on a half pixel; the ink must end on the rounded row.
+        BufferedImage snapped = paintScaled(TextPainter.Rows.html(14), 0.5, 20.4);
+        BufferedImage same = paintScaled(TextPainter.Rows.html(14), 0.5, 20.0);
+        assertEquals(bounds(same)[1], bounds(snapped)[1], "baseline snapped to the same pixel");
+    }
+
+    @Test
+    void rowsAreSnappedOnlyWhenTheyAreHtml() {
+        // Same geometry with and without the flag: whole-pixel leading, so only the snapping can differ.
+        boolean differs = false;
+        for (double cy = 20; cy < 22; cy += 0.1) {
+            BufferedImage snapped = paintScaled(new TextPainter.Rows(21, 21, true), 0.5, cy);
+            BufferedImage raw = paintScaled(new TextPainter.Rows(21, 21, false), 0.5, cy);
+            differs |= !sameImage(snapped, raw);
+        }
+        assertTrue(differs, "unflagged rows keep their fractional baseline");
+        assertTrue(sameImage(paintScaled(TextPainter.Rows.html(14), 0.5, 20.0),
+                paintScaled(TextPainter.Rows.html(14), 0.5, 20.4)));
+    }
+
+    private static boolean sameImage(BufferedImage a, BufferedImage b) {
+        for (int y = 0; y < SIZE; y++) {
+            for (int x = 0; x < SIZE; x++) {
+                if (a.getRGB(x, y) != b.getRGB(x, y)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static BufferedImage paintScaled(TextPainter.Rows stack, double scale, double cy) {
+        BufferedImage image = canvas();
+        Graphics2D g = image.createGraphics();
+        g.scale(scale, scale);
+        TextPainter.paintBlock(g, List.of(row("H", false, false)), 14, stack, 20, cy);
+        g.dispose();
+        return image;
+    }
+
+    @Test
     void svgRowsAreOnePointOneEmApart() {
         assertEquals(15.4, rowGap(TextPainter.Rows.svg(14)), 1);
     }
