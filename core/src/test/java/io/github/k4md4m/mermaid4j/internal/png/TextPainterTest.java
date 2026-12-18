@@ -132,6 +132,19 @@ class TextPainterTest {
     }
 
     @Test
+    void glyphsAreFilledOutlinesWithPartialCoverage() {
+        BufferedImage image = paint(List.of(row("Hill", false, false)), TextPainter.Rows.html(14));
+        boolean partial = false;
+        for (int y = 0; y < image.getHeight() && !partial; y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                int v = image.getRGB(x, y) & 0xFF;
+                partial |= v > 0x40 && v < 0xF0;
+            }
+        }
+        assertTrue(partial, "edges are anti-aliased");
+    }
+
+    @Test
     void italicLeansRight() {
         int[] upright = bounds(paint(List.of(row("Hill", false, false)), TextPainter.Rows.html(14)));
         int[] slanted = bounds(paint(List.of(row("Hill", false, true)), TextPainter.Rows.html(14)));
