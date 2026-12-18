@@ -416,4 +416,48 @@ class FlowchartPngTest {
         // Four asterisks are left out, so the bold word is clearly narrower than the text with its markers.
         assertTrue(markdown < plain - 8, "markdown " + markdown + " plain " + plain);
     }
+
+    private static int inkPixels(String source) throws IOException {
+        Rendered r = render(source);
+        NodeBox n = r.layout().nodes().get(0);
+        int count = 0;
+        for (int y = (int) (n.cy() - 8); y <= n.cy() + 8; y++) {
+            for (int x = (int) (n.cx() - n.width() / 2 + 3); x < n.cx() + n.width() / 2 - 3; x++) {
+                if (isInk(r.rgb(x, y))) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    @Test
+    void markdownNodeLabelIsBold() throws IOException {
+        int bold = inkPixels("flowchart TD\n  A[\"`**cat**`\"]");
+        int regular = inkPixels("flowchart TD\n  A[\"`cat`\"]");
+        assertTrue(bold > regular, "bold " + bold + " regular " + regular);
+    }
+
+    private static int titleInkWidth(String title) throws IOException {
+        Rendered r = render("flowchart TD\n  subgraph S[\"" + title + "\"]\n    A[\"a long member label here\"]\n  end");
+        ClusterBox c = r.layout().clusters().get(0);
+        int min = Integer.MAX_VALUE;
+        int max = -1;
+        for (int y = (int) (c.y() + 2); y < c.y() + c.titleHeight() - 2; y++) {
+            for (int x = (int) (c.x() + 3); x < c.x() + c.width() - 3; x++) {
+                if (isInk(r.rgb(x, y))) {
+                    min = Math.min(min, x);
+                    max = Math.max(max, x);
+                }
+            }
+        }
+        return max - min;
+    }
+
+    @Test
+    void markdownSubgraphTitlePaintsWithoutMarkers() throws IOException {
+        int markdown = titleInkWidth("`**Two**`");
+        int plain = titleInkWidth("**Two**");
+        assertTrue(markdown < plain - 8, "markdown " + markdown + " plain " + plain);
+    }
 }

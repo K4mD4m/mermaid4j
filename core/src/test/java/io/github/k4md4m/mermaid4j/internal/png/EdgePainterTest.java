@@ -52,4 +52,27 @@ class EdgePainterTest {
         assertFalse(path.contains(49.5, 0.5), "path is a curve, not a filled corner");
         assertTrue(path.getBounds2D().getMaxX() <= 50 + 1e-9);
     }
+
+    private static int labelBackgroundRed(boolean htmlLabels) {
+        java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(40, 20,
+                java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.awt.Graphics2D g = image.createGraphics();
+        g.setColor(java.awt.Color.WHITE);
+        g.fillRect(0, 0, 40, 20);
+        EdgePainter.paintLabelBackground(g, new io.github.k4md4m.mermaid4j.internal.layout.EdgeRoute(0,
+                List.of(new Point(0, 0), new Point(1, 1)), new Point(20, 10), 20, 10), htmlLabels);
+        g.dispose();
+        return (image.getRGB(20, 10) >> 16) & 0xFF;
+    }
+
+    @Test
+    void htmlLabelBackgroundIsOpaque() {
+        assertEquals(0xCC, labelBackgroundRed(true));
+    }
+
+    @Test
+    void svgLabelBackgroundIsHalfTransparent() {
+        // #cccccc at alpha 128 over white.
+        assertEquals(229, labelBackgroundRed(false), 1);
+    }
 }
