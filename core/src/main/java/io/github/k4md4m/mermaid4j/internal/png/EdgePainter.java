@@ -7,11 +7,13 @@ import io.github.k4md4m.mermaid4j.internal.model.ArrowHead;
 import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.Stroke;
+import io.github.k4md4m.mermaid4j.internal.render.EdgeHops;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Arc2D;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.FlatteningPathIterator;
 import java.awt.geom.Path2D;
@@ -61,13 +63,28 @@ final class EdgePainter {
      * @param style the style of the edge
      */
     static void paint(Graphics2D g, Flowchart chart, FlowEdge edge, EdgeRoute route, PngStyle style) {
+        paint(g, chart, edge, route, style, List.of());
+    }
+
+    /**
+     * Draws the line and the markers of one edge, with hops over the edges it crosses.
+     *
+     * @param g the graphics to paint on, in diagram coordinates
+     * @param chart the flowchart that owns the edge
+     * @param edge the edge
+     * @param route the route of the edge
+     * @param style the style of the edge
+     * @param hops the hops of the route, ordered along it; ignored for the dagre layout
+     */
+    static void paint(Graphics2D g, Flowchart chart, FlowEdge edge, EdgeRoute route, PngStyle style,
+            List<EdgeHops.Hop> hops) {
         if (edge.stroke() == Stroke.INVISIBLE || route.points().size() < 2) {
             return;
         }
         boolean plain = edge.animated(chart.classDefs()) || "classic".equals(chart.config().look());
         boolean dagre = "dagre".equals(chart.config().layout());
         List<Point> points = trim(route.points(), edge.startHead(), edge.endHead());
-        Path2D path = dagre ? basis(points) : rounded(points);
+        Path2D path = dagre ? basis(points) : rounded(points, hops);
         Color ink = style.stroke().orElse(INK);
         g.setColor(ink);
         double width = style.strokeWidth().orElse(edge.stroke() == Stroke.THICK ? THICK_WIDTH : WIDTH);
@@ -126,6 +143,11 @@ final class EdgePainter {
 
     /** A polyline whose bends are rounded: the line stops short of each bend and a quadratic curve turns it. */
     static Path2D rounded(List<Point> points) {
+        return rounded(points, List.of());
+    }
+
+    /** Like {@link #rounded(List)}, with an arc over each hop; a hop belongs to the piece it names. */
+    static Path2D rounded(List<Point> points, List<EdgeHops.Hop> hops) {
         Path2D.Double path = new Path2D.Double();
         Point first = points.get(0);
         path.moveTo(first.x(), first.y());
@@ -138,6 +160,7 @@ final class EdgePainter {
             if (len1 < EPSILON || len2 < EPSILON) {
                 continue;
             }
+            hop(path, hops, i - 1);
             double cos = ((a.x() - p.x()) * (b.x() - p.x()) + (a.y() - p.y()) * (b.y() - p.y())) / (len1 * len2);
             double half = Math.acos(Math.max(-1, Math.min(1, cos))) / 2;
             double sin = Math.sin(half);
@@ -145,9 +168,32 @@ final class EdgePainter {
             path.lineTo(p.x() + (a.x() - p.x()) / len1 * cut, p.y() + (a.y() - p.y()) / len1 * cut);
             path.quadTo(p.x(), p.y(), p.x() + (b.x() - p.x()) / len2 * cut, p.y() + (b.y() - p.y()) / len2 * cut);
         }
+        hop(path, hops, points.size() - 2);
         Point last = points.get(points.size() - 1);
         path.lineTo(last.x(), last.y());
         return path;
+    }
+
+    private static void hop(Path2D.Double path, List<EdgeHops.Hop> hops, int segment) {
+        for (EdgeHops.Hop h : hops) {
+            if (h.segment() != segment) {
+                continue;
+            }
+            double cx = (h.before().x() + h.after().x()) / 2;
+            double cy = (h.before().y() + h.after().y()) / 2;
+            double r = h.radius();
+            path.lineTo(h.before().x(), h.before().y());
+            // The arc bumps up on a horizontal piece and right on a vertical one.
+            boolean horizontal = Math.abs(h.after().x() - h.before().x()) > Math.abs(h.after().y() - h.before().y());
+            double start;
+            if (horizontal) {
+                start = h.sweep() == 1 ? 180 : 0;
+            } else {
+                start = h.sweep() == 1 ? 90 : 270;
+            }
+            double extent = h.sweep() == 1 ? -180 : 180;
+            path.append(new Arc2D.Double(cx - r, cy - r, 2 * r, 2 * r, start, extent, Arc2D.OPEN), true);
+        }
     }
 
     /** A uniform cubic B-spline through the points, as d3's {@code curveBasis} draws it. */

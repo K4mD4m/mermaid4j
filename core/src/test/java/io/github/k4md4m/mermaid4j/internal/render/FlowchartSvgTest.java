@@ -105,7 +105,7 @@ class FlowchartSvgTest {
         assertFalse(first.hasAttribute("marker-start"));
         String json = new String(Base64.getDecoder().decode(first.getAttribute("data-points")), StandardCharsets.UTF_8);
         assertEquals("[{\"x\":164,\"y\":27},{\"x\":204,\"y\":27}]", json);
-        assertEquals("M 164,27 L 204,27", first.getAttribute("d"));
+        assertEquals("M164,27 L204,27", first.getAttribute("d"));
 
         Element both = edges.get(1);
         assertEquals("url(#my-svg_flowchart-v2-pointStart-margin)", both.getAttribute("marker-start"));
@@ -294,5 +294,17 @@ class FlowchartSvgTest {
         double[] plain = labelXy("flowchart TD\n  A[Odd shape]");
         assertTrue(odd[0] > plain[0], "odd label shifted right");
         assertEquals(plain[1], odd[1], 1e-9);
+    }
+
+    @Test
+    void crossingEdgeHopsOverTheOtherOne() {
+        String out = svg("flowchart TB\n  A & B--> C & D");
+        assertTrue(out.contains("L178,97 A6,6 0 0 1 190,97"), out);
+        assertEquals(1, out.split(" A6,6 ", -1).length - 1);
+    }
+
+    @Test
+    void edgesWithoutCrossingHaveNoHop() {
+        assertFalse(svg("flowchart TB\n  A --> B\n  A --> C").contains(" A6,6 "));
     }
 }

@@ -26,6 +26,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -137,14 +138,18 @@ public final class FlowchartSvg {
 
     private static void edges(SvgWriter w, Flowchart chart, Layout layout) {
         w.start("g", "class", "edges edgePaths");
+        Map<Integer, List<EdgeHops.Hop>> hops = "dagre".equals(chart.config().layout())
+                ? Map.of() : EdgeHops.find(layout.edges());
+        int position = -1;
         for (EdgeRoute route : layout.edges()) {
+            position++;
             FlowEdge e = chart.edges().get(route.index());
             boolean animated = e.animated(chart.classDefs());
             // The classic look and animated edges use markers without the extra margin.
             boolean plainMarkers = animated || "classic".equals(chart.config().look());
             List<String> attrs = new ArrayList<>(List.of(
                     "id", SVG_ID + "-" + e.id(),
-                    "d", pathData(route.points()),
+                    "d", pathData(route.points(), hops.getOrDefault(position, List.of())),
                     "class", edgeClasses(e, animated),
                     "data-edge", "true",
                     "data-et", "edge",
@@ -182,10 +187,21 @@ public final class FlowchartSvg {
         attrs.add("url(#" + MARKER_PREFIX + kind + side + (plain ? "" : "-margin") + ")");
     }
 
-    private static String pathData(List<Point> points) {
+    private static String pathData(List<Point> points, List<EdgeHops.Hop> hops) {
         StringBuilder sb = new StringBuilder();
+        int next = 0;
         for (int i = 0; i < points.size(); i++) {
-            sb.append(i == 0 ? "M " : " L ").append(num(points.get(i).x())).append(',').append(num(points.get(i).y()));
+            if (i > 0) {
+                sb.append(' ');
+                while (next < hops.size() && hops.get(next).segment() == i - 1) {
+                    EdgeHops.Hop h = hops.get(next++);
+                    sb.append('L').append(num(h.before().x())).append(',').append(num(h.before().y()))
+                            .append(" A").append(num(h.radius())).append(',').append(num(h.radius())).append(" 0 0 ")
+                            .append(h.sweep()).append(' ').append(num(h.after().x())).append(',')
+                            .append(num(h.after().y())).append(' ');
+                }
+            }
+            sb.append(i == 0 ? "M" : "L").append(num(points.get(i).x())).append(',').append(num(points.get(i).y()));
         }
         return sb.toString();
     }
