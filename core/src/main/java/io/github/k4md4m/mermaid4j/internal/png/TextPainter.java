@@ -9,6 +9,7 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.Shape;
 import java.awt.Stroke;
 import java.awt.font.LineMetrics;
 import java.awt.geom.AffineTransform;
@@ -190,11 +191,12 @@ final class TextPainter {
 
     /** The parts of the graphics state that painting text changes. */
     private record State(Color color, Font font, Stroke stroke, AffineTransform transform, Object antialiasing,
-            Object fractional) {
+            Object fractional, Object shapes) {
         static State save(Graphics2D g) {
             return new State(g.getColor(), g.getFont(), g.getStroke(), g.getTransform(),
                     g.getRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING),
-                    g.getRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS));
+                    g.getRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS),
+                    g.getRenderingHint(RenderingHints.KEY_ANTIALIASING));
         }
 
         void restore(Graphics2D g) {
@@ -204,6 +206,7 @@ final class TextPainter {
             g.setTransform(transform);
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, antialiasing);
             g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, fractional);
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, shapes);
         }
     }
 
@@ -218,6 +221,7 @@ final class TextPainter {
         double left = cx - starts[starts.length - 1] / 2;
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_OFF);
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setColor(ink);
         int glyph = 0;
         for (MarkdownRows.Word w : row) {
@@ -242,8 +246,9 @@ final class TextPainter {
             g.shear(ITALIC_SHEAR, 0);
         }
         if (font.canDisplay(cp)) {
-            g.setFont(font);
-            g.drawString(new String(Character.toChars(cp)), 0f, 0f);
+            // Filling the outline avoids the platform's glyph hinting and its rounding of the glyph origin.
+            Shape outline = font.createGlyphVector(g.getFontRenderContext(), Character.toChars(cp)).getOutline();
+            g.fill(outline);
         } else {
             double size = font.getSize2D();
             g.setStroke(new BasicStroke(1f));
