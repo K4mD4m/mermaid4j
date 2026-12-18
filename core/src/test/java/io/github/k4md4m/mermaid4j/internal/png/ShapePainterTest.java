@@ -16,7 +16,7 @@ import java.awt.image.BufferedImage;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
-import java.awt.geom.RoundRectangle2D;
+import java.awt.geom.PathIterator;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -72,10 +72,20 @@ class ShapePainterTest {
     }
 
     @Test
+    void roundedRectangleStartsOnTheTopEdge() {
+        Shape rect = ShapePainter.toShape(new ShapeOutline.Rect(-20, -10, 40, 20, 4));
+        double[] c = new double[6];
+        assertEquals(PathIterator.SEG_MOVETO, rect.getPathIterator(null).currentSegment(c));
+        assertEquals(-16, c[0], 1e-9);
+        assertEquals(-10, c[1], 1e-9);
+        assertEquals(new Rectangle2D.Double(-20, -10, 40, 20), rect.getBounds2D());
+    }
+
+    @Test
     void partsBecomeAwtShapes() {
         Shape rect = ShapePainter.toShape(new ShapeOutline.Rect(-5, -5, 10, 10, 0));
         assertInstanceOf(Rectangle2D.class, rect);
-        assertInstanceOf(RoundRectangle2D.class, ShapePainter.toShape(new ShapeOutline.Rect(-5, -5, 10, 10, 3)));
+        assertInstanceOf(Path2D.class, ShapePainter.toShape(new ShapeOutline.Rect(-5, -5, 10, 10, 3)));
         Shape circle = ShapePainter.toShape(new ShapeOutline.Circle(4));
         assertInstanceOf(Ellipse2D.class, circle);
         assertEquals(new Rectangle2D.Double(-4, -4, 8, 8), circle.getBounds2D());

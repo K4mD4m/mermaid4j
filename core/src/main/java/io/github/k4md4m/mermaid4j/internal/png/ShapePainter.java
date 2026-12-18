@@ -12,7 +12,6 @@ import java.awt.geom.Ellipse2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
-import java.awt.geom.RoundRectangle2D;
 import java.util.List;
 
 /** Draws shape outlines with {@code java.awt}: the drop shadow first, then the fill, then the stroke. */
@@ -23,6 +22,8 @@ final class ShapePainter {
     private static final double SHADOW_OFFSET = 4;
     // SVG's default miter limit; java.awt's own is 10.
     private static final float MITER_LIMIT = 4;
+    /** Control point distance of a cubic quarter circle, as a fraction of the radius. */
+    private static final double KAPPA = 0.5522847498307936;
 
     private ShapePainter() {
     }
@@ -82,6 +83,29 @@ final class ShapePainter {
     }
 
     /**
+     * A rounded rectangle as a path that starts on the top edge and runs clockwise, as an SVG {@code rect}
+     * does; {@code RoundRectangle2D} starts on the left edge, which shifts where a dash pattern begins.
+     */
+    private static Path2D.Double roundedRect(ShapeOutline.Rect r) {
+        double rx = Math.min(r.radius(), r.width() / 2);
+        double ry = Math.min(r.radius(), r.height() / 2);
+        double x1 = r.x() + r.width();
+        double y1 = r.y() + r.height();
+        Path2D.Double p = new Path2D.Double();
+        p.moveTo(r.x() + rx, r.y());
+        p.lineTo(x1 - rx, r.y());
+        p.curveTo(x1 - rx + KAPPA * rx, r.y(), x1, r.y() + ry - KAPPA * ry, x1, r.y() + ry);
+        p.lineTo(x1, y1 - ry);
+        p.curveTo(x1, y1 - ry + KAPPA * ry, x1 - rx + KAPPA * rx, y1, x1 - rx, y1);
+        p.lineTo(r.x() + rx, y1);
+        p.curveTo(r.x() + rx - KAPPA * rx, y1, r.x(), y1 - ry + KAPPA * ry, r.x(), y1 - ry);
+        p.lineTo(r.x(), r.y() + ry);
+        p.curveTo(r.x(), r.y() + ry - KAPPA * ry, r.x() + rx - KAPPA * rx, r.y(), r.x() + rx, r.y());
+        p.closePath();
+        return p;
+    }
+
+    /**
      * Converts one part of an outline to a {@code java.awt} shape.
      *
      * @param part the part
@@ -90,7 +114,7 @@ final class ShapePainter {
     static Shape toShape(ShapeOutline.Part part) {
         if (part instanceof ShapeOutline.Rect r) {
             return r.radius() > 0
-                    ? new RoundRectangle2D.Double(r.x(), r.y(), r.width(), r.height(), 2 * r.radius(), 2 * r.radius())
+                    ? roundedRect(r)
                     : new Rectangle2D.Double(r.x(), r.y(), r.width(), r.height());
         }
         if (part instanceof ShapeOutline.Circle c) {
