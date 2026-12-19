@@ -92,4 +92,11 @@ class TextMeasurerTest {
         assertEquals(4, starts.length);
         assertEquals(TextMeasurer.width("a\uD83D\uDE00b", 14), starts[3]);
     }
+
+    @Test
+    void iconSlotIsOneAndAQuarterEmAndHeartIsTwelvePixels() {
+        assertEquals(17.5, TextMeasurer.width(String.valueOf(LabelText.ICON_EMPTY), 14));
+        assertEquals(17.5, TextMeasurer.width(String.valueOf(LabelText.ICON_MISSING), 14));
+        assertEquals(12, TextMeasurer.width("\u2764", 14));
+    }
 }

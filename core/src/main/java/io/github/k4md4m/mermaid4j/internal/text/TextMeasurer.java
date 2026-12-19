@@ -25,6 +25,9 @@ public final class TextMeasurer {
     static final int FALLBACK_ADVANCE = 600;
 
     private static final int FIRST = 0x20;
+    /** U+2764 comes from the browser's fallback font, 12 px wide at 14 px. */
+    private static final int HEAVY_HEART = 0x2764;
+    private static final int HEAVY_HEART_ADVANCE = 857;
 
     private static final int[] ADVANCES = {
         300, 350, 600, 600, 600, 600, 600, 350, 400, 400, 600, 600, 350, 450, 350, 600,
@@ -66,7 +69,7 @@ public final class TextMeasurer {
         for (int i = 0; i < text.length(); ) {
             int cp = text.codePointAt(i);
             i += Character.charCount(cp);
-            sum += Math.round(advance(cp) * fontSizePx / 1000);
+            sum += scaledAdvance(cp, fontSizePx);
             sum += Math.round(kerning(previous, cp) * fontSizePx / 1000);
             previous = cp;
         }
@@ -91,7 +94,7 @@ public final class TextMeasurer {
             i += Character.charCount(cp);
             sum += Math.round(kerning(previous, cp) * fontSizePx / 1000);
             starts[n++] = sum;
-            sum += Math.round(advance(cp) * fontSizePx / 1000);
+            sum += scaledAdvance(cp, fontSizePx);
             previous = cp;
         }
         starts[n] = sum;
@@ -165,7 +168,21 @@ public final class TextMeasurer {
         out.add(line.toString());
     }
 
+    /**
+     * An icon slot is an inline block 1.25 em wide, which the browser does not round; other advances are
+     * rounded to whole pixels.
+     */
+    private static double scaledAdvance(int cp, double fontSizePx) {
+        if (cp == LabelText.ICON_EMPTY || cp == LabelText.ICON_MISSING) {
+            return 1.25 * fontSizePx;
+        }
+        return Math.round(advance(cp) * fontSizePx / 1000);
+    }
+
     private static int advance(int codePoint) {
+        if (codePoint == HEAVY_HEART) {
+            return HEAVY_HEART_ADVANCE;
+        }
         int index = codePoint - FIRST;
         return index >= 0 && index < ADVANCES.length ? ADVANCES[index] : FALLBACK_ADVANCE;
     }

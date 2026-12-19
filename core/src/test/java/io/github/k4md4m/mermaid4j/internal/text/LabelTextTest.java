@@ -33,4 +33,10 @@ class LabelTextTest {
         assertEquals(List.of(new LabelText.Text("Hello # world; x")), t.segments());
         assertEquals("Hello # world; x", t.plainText());
     }
+
+    @Test
+    void displayTextKeepsAnIconSlotPerIcon() {
+        String text = LabelText.parse("fa:fa-twitter a fab:fa-twitter b fa:fa-car").displayText();
+        assertEquals(LabelText.ICON_MISSING + " a " + LabelText.ICON_EMPTY + " b " + LabelText.ICON_EMPTY, text);
+    }
 }
