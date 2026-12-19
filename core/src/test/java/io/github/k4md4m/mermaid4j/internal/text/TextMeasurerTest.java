@@ -92,4 +92,15 @@ class TextMeasurerTest {
         assertEquals(4, starts.length);
         assertEquals(TextMeasurer.width("a\uD83D\uDE00b", 14), starts[3]);
     }
+
+    @Test
+    void iconBoxIsOnePointTwoFiveEmWide() {
+        String text = LabelText.parse("a fa:fa-ban b").displayText();
+        assertEquals(TextMeasurer.width("a  b", 14) + 17.5, TextMeasurer.width(text, 14));
+    }
+
+    @Test
+    void heartAdvancesTwelvePixels() {
+        assertEquals(12, TextMeasurer.width("\u2764", 14));
+    }
 }

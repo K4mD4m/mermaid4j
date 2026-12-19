@@ -25,6 +25,9 @@ public final class TextMeasurer {
     static final int FALLBACK_ADVANCE = 600;
 
     private static final int FIRST = 0x20;
+    /** U+2764 is not in the font; the browser draws it from a fallback font with a 12 px advance at 14 px. */
+    static final int HEART = 0x2764;
+    private static final int HEART_ADVANCE = 838;
 
     private static final int[] ADVANCES = {
         300, 350, 600, 600, 600, 600, 600, 350, 400, 400, 600, 600, 350, 450, 350, 600,
@@ -66,7 +69,7 @@ public final class TextMeasurer {
         for (int i = 0; i < text.length(); ) {
             int cp = text.codePointAt(i);
             i += Character.charCount(cp);
-            sum += Math.round(advance(cp) * fontSizePx / 1000);
+            sum += advancePx(cp, fontSizePx);
             sum += Math.round(kerning(previous, cp) * fontSizePx / 1000);
             previous = cp;
         }
@@ -91,7 +94,7 @@ public final class TextMeasurer {
             i += Character.charCount(cp);
             sum += Math.round(kerning(previous, cp) * fontSizePx / 1000);
             starts[n++] = sum;
-            sum += Math.round(advance(cp) * fontSizePx / 1000);
+            sum += advancePx(cp, fontSizePx);
             previous = cp;
         }
         starts[n] = sum;
@@ -165,7 +168,18 @@ public final class TextMeasurer {
         out.add(line.toString());
     }
 
+    /** An icon box is 1.25 em wide, not rounded; every other advance is rounded to a whole pixel. */
+    private static double advancePx(int cp, double fontSizePx) {
+        if (cp == LabelText.EMPTY_ICON || cp == LabelText.MISSING_ICON) {
+            return 1.25 * fontSizePx;
+        }
+        return Math.round(advance(cp) * fontSizePx / 1000);
+    }
+
     private static int advance(int codePoint) {
+        if (codePoint == HEART) {
+            return HEART_ADVANCE;
+        }
         int index = codePoint - FIRST;
         return index >= 0 && index < ADVANCES.length ? ADVANCES[index] : FALLBACK_ADVANCE;
     }
