@@ -333,4 +333,17 @@ class NaiveLayoutTest {
         assertEquals(4, skipping.points().size());
         assertEquals(a.cy() + 22.5 + 20, skipping.points().get(1).y(), 1e-6);
     }
+
+    @Test
+    void alignsLayerByEdgeRatio() {
+        Layout l = layout("flowchart TB\n  A --> B\n  A --> C\n  C --> D\n  X{{wide}} --> C");
+        NodeBox b = node(l, "B");
+        NodeBox c = node(l, "C");
+        // B only has an incoming edge (ratio 0), so its top sits on the band start
+        // C has two incoming and one outgoing edge (ratio 1/3)
+        double bandTop = Math.min(b.cy() - b.height() / 2, c.cy() - c.height() / 2);
+        assertEquals(bandTop, b.cy() - b.height() / 2, 1e-9);
+        assertEquals(bandTop + (Math.max(b.height(), c.height()) - c.height()) / 3,
+                c.cy() - c.height() / 2, 1e-9);
+    }
 }
