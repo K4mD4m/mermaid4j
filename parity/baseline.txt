@@ -106,6 +106,7 @@ flowchart/docs-043 geometry
 flowchart/docs-043 image
 flowchart/docs-043 structure
 flowchart/docs-044 geometry
+flowchart/docs-044 image
 flowchart/docs-044 structure
 flowchart/docs-045 geometry
 flowchart/docs-045 structure
