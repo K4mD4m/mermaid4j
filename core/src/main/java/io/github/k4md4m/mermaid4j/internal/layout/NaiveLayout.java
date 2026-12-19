@@ -119,7 +119,7 @@ public final class NaiveLayout {
     private static Placement placeAll(Flowchart chart, Map<String, Integer> index, int[] rank, double[][] sizes,
             Set<String> fixed, Map<String, SubgraphBlocks.Block> blocks, double[] gaps) {
         List<FlowNode> nodes = chart.nodes();
-        double[][] centers = place(chart, rank, sizes, gaps);
+        double[][] centers = place(chart, index, rank, sizes, gaps);
         centerLoneNodes(chart, index, rank, centers);
         Map<String, double[]> rects = new HashMap<>();
         List<double[]> clusterRects = clusters(chart, index, centers, sizes, rects);
@@ -469,8 +469,19 @@ public final class NaiveLayout {
     }
 
     /** Places the nodes on a grid, one rank per row (top-bottom) or column (left-right). */
-    private static double[][] place(Flowchart chart, int[] rank, double[][] sizes, double[] gaps) {
+    private static double[][] place(Flowchart chart, Map<String, Integer> index, int[] rank, double[][] sizes,
+            double[] gaps) {
         int n = sizes.length;
+        int[] in = new int[n];
+        int[] out = new int[n];
+        for (FlowEdge e : chart.edges()) {
+            Integer from = index.get(e.from());
+            Integer to = index.get(e.to());
+            if (from != null && to != null && !from.equals(to)) {
+                out[from]++;
+                in[to]++;
+            }
+        }
         boolean vertical = chart.direction() == Direction.TB || chart.direction() == Direction.BT;
         int ranks = 0;
         for (int r : rank) {
@@ -500,7 +511,10 @@ public final class NaiveLayout {
             double cross = sizes[i][vertical ? 0 : 1];
             double start = (widest - bandSpan[r]) / 2 + cursor[r];
             cursor[r] += cross + SPACING;
-            double main = bandStart[r] + bandSize[r] / 2;
+            // ELK offsets a node along the layer axis by out / (in + out), so sources hug the band start
+            double ratio = in[i] + out[i] == 0 ? 0.5 : (double) out[i] / (in[i] + out[i]);
+            double main = bandStart[r] + (bandSize[r] - sizes[i][vertical ? 1 : 0]) * ratio
+                    + sizes[i][vertical ? 1 : 0] / 2;
             main = reversed ? total - main : main;
             double across = start + cross / 2;
             centers[i] = vertical ? new double[] {across, main} : new double[] {main, across};
