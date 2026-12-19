@@ -268,4 +268,20 @@ class ShapeOutlineTest {
         assertTrue(ShapeOutline.isFilled(NodeShape.BOLT));
         assertEquals(1, ShapeOutline.drawn(NodeShape.BOW_RECT, 157.2, 33).parts().size());
     }
+
+    @Test
+    void hourglassStrokesFourOpenEdgesAndFillsOneClosedPath() {
+        ShapeOutline outline = ShapeOutline.drawn(NodeShape.HOURGLASS, 40, 40);
+        ShapeOutline.Path fill = assertInstanceOf(ShapeOutline.Path.class, outline.parts().get(0));
+        assertEquals(1, outline.parts().size());
+        assertEquals(ShapeOutline.Segment.Op.CLOSE, fill.segments().get(fill.segments().size() - 1).op());
+        List<ShapeOutline.Part> strokes = outline.strokes();
+        assertEquals(4, strokes.size());
+        for (ShapeOutline.Part edge : strokes) {
+            List<ShapeOutline.Segment> segments = assertInstanceOf(ShapeOutline.Path.class, edge).segments();
+            assertEquals(2, segments.size());
+            assertEquals(ShapeOutline.Segment.Op.MOVE, segments.get(0).op());
+            assertEquals(ShapeOutline.Segment.Op.LINE, segments.get(1).op());
+        }
+    }
 }

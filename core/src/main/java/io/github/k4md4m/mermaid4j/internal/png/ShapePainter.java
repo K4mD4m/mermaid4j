@@ -48,6 +48,9 @@ final class ShapePainter {
         fill = style.fill().orElse(outline.ink() == ShapeOutline.Ink.SOLID ? stroke : fill);
         strokeWidth = style.strokeWidth().orElse(strokeWidth);
         List<Shape> shapes = outline.parts().stream().map(ShapePainter::toShape).toList();
+        List<Shape> strokes = outline.ink() == ShapeOutline.Ink.EDGES
+                ? outline.strokes().stream().map(ShapePainter::toShape).toList()
+                : shapes;
         if (shadow) {
             Area union = new Area();
             for (Shape s : shapes) {
@@ -63,7 +66,7 @@ final class ShapePainter {
         g.setColor(stroke);
         g.setStroke(stroke(strokeWidth, style, outline));
         for (int pass = 0; pass < (twice ? 2 : 1); pass++) {
-            for (Shape s : shapes) {
+            for (Shape s : strokes) {
                 g.draw(s);
             }
         }

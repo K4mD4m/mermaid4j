@@ -26,7 +26,9 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
         /** The fill takes the stroke colour, as for the filled circle. */
         SOLID,
         /** Only the top and bottom edges of the rectangle are stroked, as for the data store. */
-        TOP_BOTTOM
+        TOP_BOTTOM,
+        /** Every edge of the closed path is stroked as its own open line with butt ends, as for the hourglass. */
+        EDGES
     }
 
     /**
@@ -74,6 +76,7 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
         return switch (shape) {
             case FILLED_CIRCLE -> Ink.SOLID;
             case DATA_STORE -> Ink.TOP_BOTTOM;
+            case HOURGLASS -> Ink.EDGES;
             default -> Ink.NORMAL;
         };
     }
@@ -131,6 +134,59 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
                 new ShapeOutline(outline.parts().subList(1, outline.parts().size()), outline.ink());
             default -> outline;
         };
+    }
+
+    /**
+     * Returns the parts to stroke. They are the parts themselves, except for {@link Ink#EDGES}, where each
+     * straight edge of a path becomes an open subpath so that the corners get no joins. The parts stay the
+     * closed shapes for the fill and the shadow.
+     *
+     * @return the parts to stroke
+     */
+    public List<Part> strokes() {
+        if (ink != Ink.EDGES) {
+            return parts;
+        }
+        List<Part> edges = new ArrayList<>();
+        for (Part part : parts) {
+            if (part instanceof Path path) {
+                edges.addAll(edgesOf(path));
+            } else {
+                edges.add(part);
+            }
+        }
+        return edges;
+    }
+
+    private static List<Part> edgesOf(Path path) {
+        List<Part> edges = new ArrayList<>();
+        double[] start = new double[2];
+        double[] cur = new double[2];
+        for (Segment s : path.segments()) {
+            double[] a = s.args();
+            switch (s.op()) {
+                case MOVE -> {
+                    start = new double[] {a[0], a[1]};
+                    cur = start;
+                }
+                case LINE -> {
+                    edges.add(edge(cur, new double[] {a[0], a[1]}));
+                    cur = new double[] {a[0], a[1]};
+                }
+                case CLOSE -> {
+                    if (cur[0] != start[0] || cur[1] != start[1]) {
+                        edges.add(edge(cur, start));
+                    }
+                    cur = start;
+                }
+                default -> throw new IllegalStateException("edges of curves are not split: " + s.op());
+            }
+        }
+        return edges;
+    }
+
+    private static Path edge(double[] from, double[] to) {
+        return new Path(List.of(Segment.move(from[0], from[1]), Segment.line(to[0], to[1])));
     }
 
     /**
