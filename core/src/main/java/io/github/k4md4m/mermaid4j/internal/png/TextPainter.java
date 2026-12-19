@@ -13,6 +13,8 @@ import java.awt.Shape;
 import java.awt.Stroke;
 import java.awt.font.LineMetrics;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Line2D;
+import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.List;
@@ -69,7 +71,7 @@ final class TextPainter {
      */
     static List<List<MarkdownRows.Word>> plainRows(String source, double wrap, double fontPx) {
         List<List<MarkdownRows.Word>> rows = new ArrayList<>();
-        for (String line : TextMeasurer.lines(LabelText.parse(source).plainText(), wrap, fontPx)) {
+        for (String line : TextMeasurer.lines(LabelText.parse(source).displayText(), wrap, fontPx)) {
             rows.add(List.of(new MarkdownRows.Word(line, false, false)));
         }
         return rows;
@@ -96,7 +98,7 @@ final class TextPainter {
      * @return one row with the decoded text
      */
     static List<List<MarkdownRows.Word>> titleRow(String source) {
-        return List.of(List.of(new MarkdownRows.Word(LabelText.parse(source).plainText(), false, false)));
+        return List.of(List.of(new MarkdownRows.Word(LabelText.parse(source).displayText(), false, false)));
     }
 
     /** The two weights of the bundled font at one size, with the vertical metrics of a line. */
@@ -238,6 +240,35 @@ final class TextPainter {
         }
     }
 
+    private static final int HEAVY_HEART = 0x2764;
+
+    /** The heart of the fallback font: about 10 px wide and 8 px tall at 14 px, sitting on the baseline. */
+    private static Shape heart() {
+        Path2D.Double p = new Path2D.Double();
+        p.moveTo(6, -0.3);
+        p.curveTo(3.5, -2.3, 0.8, -4.2, 0.8, -6.2);
+        p.curveTo(0.8, -7.8, 2, -8.6, 3.2, -8.6);
+        p.curveTo(4.4, -8.6, 5.4, -8, 6, -7);
+        p.curveTo(6.6, -8, 7.6, -8.6, 8.8, -8.6);
+        p.curveTo(10, -8.6, 11.2, -7.8, 11.2, -6.2);
+        p.curveTo(11.2, -4.2, 8.5, -2.3, 6, -0.3);
+        p.closePath();
+        return p;
+    }
+
+    /** A box with a cross, drawn in the middle of an icon slot of the given width. */
+    private static void drawMissingIcon(Graphics2D g, double slot) {
+        double left = (slot - BOX_W) / 2;
+        g.setStroke(new BasicStroke(1.5f));
+        g.draw(new Rectangle2D.Double(left, -BOX_H + 1, BOX_W, BOX_H));
+        g.setStroke(new BasicStroke(1.2f));
+        g.draw(new Line2D.Double(left, -BOX_H + 1, left + BOX_W, 1));
+        g.draw(new Line2D.Double(left + BOX_W, -BOX_H + 1, left, 1));
+    }
+
+    private static final double BOX_W = 9;
+    private static final double BOX_H = 12;
+
     private static void drawGlyph(Graphics2D g, int cp, Font font, boolean italic, double x, double advance,
             double baseline) {
         AffineTransform saved = g.getTransform();
@@ -245,7 +276,13 @@ final class TextPainter {
         if (italic) {
             g.shear(ITALIC_SHEAR, 0);
         }
-        if (font.canDisplay(cp)) {
+        if (cp == LabelText.ICON_MISSING) {
+            drawMissingIcon(g, advance);
+        } else if (cp == LabelText.ICON_EMPTY) {
+            // The icon font has no glyph here: the slot stays blank.
+        } else if (cp == HEAVY_HEART) {
+            g.fill(heart());
+        } else if (font.canDisplay(cp)) {
             // Filling the outline avoids the platform's glyph hinting and its rounding of the glyph origin.
             Shape outline = font.createGlyphVector(g.getFontRenderContext(), Character.toChars(cp)).getOutline();
             g.fill(outline);

@@ -4,6 +4,7 @@ package io.github.k4md4m.mermaid4j.internal.text;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -31,7 +32,28 @@ public record LabelText(List<Segment> segments) {
      * @param prefix the icon family, for example {@code fa} or {@code fab}
      * @param name the icon name without the {@code fa-} part
      */
-    public record Icon(String prefix, String name) implements Segment {}
+    public record Icon(String prefix, String name) implements Segment {
+
+        /**
+         * Whether the icon is a brand glyph requested from the solid family ({@code fa:fa-twitter}). The
+         * reference stylesheet has no such glyph and its fallback font shows a box with a cross.
+         *
+         * @return true for a brand name under the {@code fa} prefix
+         */
+        public boolean missingGlyph() {
+            return "fa".equals(prefix) && BRANDS.contains(name);
+        }
+    }
+
+    /** Stands for an icon without a visible glyph in {@link #displayText()}; the slot is 1.25 em wide. */
+    public static final char ICON_EMPTY = '\uE000';
+    /** Stands for an icon drawn as a box with a cross in {@link #displayText()}; the slot is 1.25 em wide. */
+    public static final char ICON_MISSING = '\uE001';
+
+    private static final Set<String> BRANDS = Set.of("twitter", "github", "github-alt", "facebook", "google",
+            "linkedin", "youtube", "instagram", "apple", "windows", "android", "amazon", "slack", "reddit",
+            "pinterest", "paypal", "spotify", "dropbox", "discord", "telegram", "whatsapp", "docker", "gitlab",
+            "linux", "microsoft", "wordpress", "bitcoin", "firefox", "chrome", "twitch", "tiktok", "skype");
 
     private static final Pattern ENTITY = Pattern.compile("#(\\w+);");
     private static final Pattern ICON = Pattern.compile("(fa[bklrs]?):fa-([\\w-]+)");
@@ -119,6 +141,24 @@ public record LabelText(List<Segment> segments) {
         for (Segment s : segments) {
             if (s instanceof Text t) {
                 sb.append(t.value());
+            }
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Returns the text as it is painted: icons are single private-use characters, {@link #ICON_MISSING} or
+     * {@link #ICON_EMPTY}, so that they take a slot of their own in a row.
+     *
+     * @return the text with icon placeholders
+     */
+    public String displayText() {
+        StringBuilder sb = new StringBuilder();
+        for (Segment s : segments) {
+            if (s instanceof Text t) {
+                sb.append(t.value());
+            } else if (s instanceof Icon i) {
+                sb.append(i.missingGlyph() ? ICON_MISSING : ICON_EMPTY);
             }
         }
         return sb.toString();

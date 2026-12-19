@@ -432,6 +432,22 @@ class FlowchartPngTest {
     }
 
     @Test
+    void brandIconUnderSolidFamilyDrawsBoxButOthersStayBlank() throws IOException {
+        int blank = inkPixels("flowchart TD\n  A[\"fab:fa-twitter ok\"]");
+        int solid = inkPixels("flowchart TD\n  A[\"fa:fa-car ok\"]");
+        int brandInSolid = inkPixels("flowchart TD\n  A[\"fa:fa-twitter ok\"]");
+        assertEquals(blank, solid);
+        assertTrue(brandInSolid > blank + 20, "box " + brandInSolid + " blank " + blank);
+    }
+
+    @Test
+    void heartIsDrawnWithoutTheBundledFont() throws IOException {
+        int heart = inkPixels("flowchart TD\n  A[\"a #10084; b\"]");
+        int gap = inkPixels("flowchart TD\n  A[\"a   b\"]");
+        assertTrue(heart > gap + 20, "heart " + heart + " gap " + gap);
+    }
+
+    @Test
     void markdownNodeLabelIsBold() throws IOException {
         int bold = inkPixels("flowchart TD\n  A[\"`**cat**`\"]");
         int regular = inkPixels("flowchart TD\n  A[\"`cat`\"]");
