@@ -63,7 +63,7 @@ final class NodeSizing {
         if (fixed != null) {
             return fixed;
         }
-        List<String> lines = TextMeasurer.lines(LabelText.parse(label).plainText(), WRAP_WIDTH, FONT_SIZE);
+        List<String> lines = TextMeasurer.lines(LabelText.parse(label).displayText(), WRAP_WIDTH, FONT_SIZE);
         double natural = 0;
         for (String line : lines) {
             natural = Math.max(natural, TextMeasurer.width(line, FONT_SIZE));
@@ -114,7 +114,7 @@ final class NodeSizing {
      */
     private static double[] media(NodeShape shape, String label, Map<String, String> metadata) {
         double[] box = MediaBox.size(shape, metadata);
-        List<String> lines = TextMeasurer.lines(LabelText.parse(label).plainText(), WRAP_WIDTH, FONT_SIZE);
+        List<String> lines = TextMeasurer.lines(LabelText.parse(label).displayText(), WRAP_WIDTH, FONT_SIZE);
         double natural = 0;
         for (String line : lines) {
             natural = Math.max(natural, TextMeasurer.width(line, FONT_SIZE));

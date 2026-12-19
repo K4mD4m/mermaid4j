@@ -13,6 +13,8 @@ import java.awt.Shape;
 import java.awt.Stroke;
 import java.awt.font.LineMetrics;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Line2D;
+import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.List;
@@ -69,7 +71,7 @@ final class TextPainter {
      */
     static List<List<MarkdownRows.Word>> plainRows(String source, double wrap, double fontPx) {
         List<List<MarkdownRows.Word>> rows = new ArrayList<>();
-        for (String line : TextMeasurer.lines(LabelText.parse(source).plainText(), wrap, fontPx)) {
+        for (String line : TextMeasurer.lines(LabelText.parse(source).displayText(), wrap, fontPx)) {
             rows.add(List.of(new MarkdownRows.Word(line, false, false)));
         }
         return rows;
@@ -238,6 +240,35 @@ final class TextPainter {
         }
     }
 
+    private static final int HEART = 0x2764;
+
+    /** The box with an X that the icon font draws for a glyph it lacks: 0.75 em wide, 1 em high. */
+    private static void drawMissingGlyph(Graphics2D g, double size) {
+        double left = 0.25 * size;
+        double w = 0.75 * size;
+        double top = -0.875 * size;
+        double h = size;
+        g.setStroke(new BasicStroke((float) (size / 14 * 1.1)));
+        g.draw(new Rectangle2D.Double(left + 0.55, top + 0.55, w - 1.1, h - 1.1));
+        g.draw(new Line2D.Double(left + 0.55, top + 0.55, left + w - 0.55, top + h - 0.55));
+        g.draw(new Line2D.Double(left + w - 0.55, top + 0.55, left + 0.55, top + h - 0.55));
+    }
+
+    /** A heart for the fallback glyph U+2764, 11 px wide and 7 px high at the baseline, in an advance. */
+    private static Shape heart(double advance) {
+        double cx = advance / 2;
+        Path2D.Double p = new Path2D.Double();
+        p.moveTo(cx, -1.2);
+        p.curveTo(cx - 2.2, -2.8, cx - 5.5, -4.4, cx - 5.5, -6.2);
+        p.curveTo(cx - 5.5, -7.7, cx - 4.4, -8.6, cx - 3.1, -8.6);
+        p.curveTo(cx - 1.9, -8.6, cx - 0.6, -7.9, cx, -6.8);
+        p.curveTo(cx + 0.6, -7.9, cx + 1.9, -8.6, cx + 3.1, -8.6);
+        p.curveTo(cx + 4.4, -8.6, cx + 5.5, -7.7, cx + 5.5, -6.2);
+        p.curveTo(cx + 5.5, -4.4, cx + 2.2, -2.8, cx, -1.2);
+        p.closePath();
+        return p;
+    }
+
     private static void drawGlyph(Graphics2D g, int cp, Font font, boolean italic, double x, double advance,
             double baseline) {
         AffineTransform saved = g.getTransform();
@@ -245,7 +276,13 @@ final class TextPainter {
         if (italic) {
             g.shear(ITALIC_SHEAR, 0);
         }
-        if (font.canDisplay(cp)) {
+        if (cp == LabelText.MISSING_ICON) {
+            drawMissingGlyph(g, font.getSize2D());
+        } else if (cp == LabelText.EMPTY_ICON) {
+            // The icon font is not bundled: the box keeps its width and stays empty.
+        } else if (cp == HEART) {
+            g.fill(heart(advance));
+        } else if (font.canDisplay(cp)) {
             // Filling the outline avoids the platform's glyph hinting and its rounding of the glyph origin.
             Shape outline = font.createGlyphVector(g.getFontRenderContext(), Character.toChars(cp)).getOutline();
             g.fill(outline);
