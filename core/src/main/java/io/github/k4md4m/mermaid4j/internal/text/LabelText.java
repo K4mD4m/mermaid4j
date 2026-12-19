@@ -4,6 +4,13 @@ package io.github.k4md4m.mermaid4j.internal.text;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -33,6 +40,12 @@ public record LabelText(List<Segment> segments) {
      */
     public record Icon(String prefix, String name) implements Segment {}
 
+    /** Stands for an icon box that shows nothing, in {@link #displayText()}. */
+    public static final char EMPTY_ICON = '\uE000';
+    /** Stands for an icon box that shows the box-with-X of a missing glyph, in {@link #displayText()}. */
+    public static final char MISSING_ICON = '\uE001';
+
+    private static final Set<String> BRAND_ONLY = loadBrandNames();
     private static final Pattern ENTITY = Pattern.compile("#(\\w+);");
     private static final Pattern ICON = Pattern.compile("(fa[bklrs]?):fa-([\\w-]+)");
     private static final Map<String, String> NAMED = Map.ofEntries(
@@ -122,5 +135,45 @@ public record LabelText(List<Segment> segments) {
             }
         }
         return sb.toString();
+    }
+
+    /**
+     * Returns the text as the browser lays it out: every icon is one private-use character that
+     * {@link TextMeasurer} gives the 1.25 em width of the icon box. A brand name used with {@code fa},
+     * {@code fas} or {@code far} is {@link #MISSING_ICON} (the face lacks it, so the browser draws its missing
+     * glyph); every other icon is {@link #EMPTY_ICON}, because no icon font is bundled.
+     *
+     * @return the concatenated text with one marker per icon
+     */
+    public String displayText() {
+        StringBuilder sb = new StringBuilder();
+        for (Segment s : segments) {
+            if (s instanceof Text t) {
+                sb.append(t.value());
+            } else if (s instanceof Icon i) {
+                boolean missing = !i.prefix().equals("fab") && !i.prefix().equals("fal")
+                        && !i.prefix().equals("fak") && BRAND_ONLY.contains(i.name());
+                sb.append(missing ? MISSING_ICON : EMPTY_ICON);
+            }
+        }
+        return sb.toString();
+    }
+
+    private static Set<String> loadBrandNames() {
+        Set<String> names = new TreeSet<>();
+        try (var in = LabelText.class.getResourceAsStream("fa-brand-names.txt")) {
+            if (in == null) {
+                throw new IllegalStateException("missing resource fa-brand-names.txt");
+            }
+            BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
+            for (String line = reader.readLine(); line != null; line = reader.readLine()) {
+                if (!line.isEmpty() && line.charAt(0) != '#') {
+                    names.add(line);
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return names;
     }
 }

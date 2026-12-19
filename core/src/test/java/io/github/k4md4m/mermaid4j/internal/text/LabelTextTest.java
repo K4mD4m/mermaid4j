@@ -33,4 +33,12 @@ class LabelTextTest {
         assertEquals(List.of(new LabelText.Text("Hello # world; x")), t.segments());
         assertEquals("Hello # world; x", t.plainText());
     }
+
+    @Test
+    void displayTextMarksBrandNameUnderFaAsMissingGlyph() {
+        assertEquals("" + LabelText.MISSING_ICON + " x", LabelText.parse("fa:fa-twitter x").displayText());
+        assertEquals("" + LabelText.EMPTY_ICON, LabelText.parse("fab:fa-twitter").displayText());
+        assertEquals("" + LabelText.EMPTY_ICON, LabelText.parse("fab:fa-nosuchicon").displayText());
+        assertEquals("" + LabelText.EMPTY_ICON, LabelText.parse("fa:fa-ban").displayText());
+    }
 }
