@@ -187,4 +187,18 @@ class NodeSizingTest {
         assertEquals(210.5, hexagon[0], 0.5);
         assertEquals(102.4, hexagon[1], 0.5);
     }
+
+    @Test
+    void crossedCircleWidthIncludesCurveBulge() {
+        double[] m = NodeSizing.measure(NodeShape.CROSSED_CIRCLE, "Summary");
+        assertEquals(60.057, m[0], 0.001);
+        assertEquals(60, m[1], 0.001);
+    }
+
+    @Test
+    void filledCircleWidthIncludesCurveBulge() {
+        double[] m = NodeSizing.measure(NodeShape.FILLED_CIRCLE, "Junction");
+        assertEquals(14.0133, m[0], 0.0001);
+        assertEquals(14, m[1], 0.001);
+    }
 }
