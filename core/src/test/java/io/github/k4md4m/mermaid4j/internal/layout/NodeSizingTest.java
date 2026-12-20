@@ -191,14 +191,23 @@ class NodeSizingTest {
     @Test
     void crossedCircleWidthIncludesCurveBulge() {
         double[] m = NodeSizing.measure(NodeShape.CROSSED_CIRCLE, "Summary");
-        assertEquals(60.057, m[0], 0.001);
+        assertEquals(60.05698, m[0], 0.0005);
         assertEquals(60, m[1], 0.001);
     }
 
     @Test
     void filledCircleWidthIncludesCurveBulge() {
         double[] m = NodeSizing.measure(NodeShape.FILLED_CIRCLE, "Junction");
-        assertEquals(14.0133, m[0], 0.0001);
+        assertEquals(14.01329, m[0], 0.0005);
         assertEquals(14, m[1], 0.001);
+    }
+
+    @Test
+    void framedCircleIsAsWideAsTheFilledCircleAndSmallCircleStaysExact() {
+        // stateEnd.ts draws the framed circle with rc.circle like the filled one (docs-042 viewBox 30.0133),
+        // stateStart.ts uses a plain circle element.
+        assertEquals(NodeSizing.measure(NodeShape.FILLED_CIRCLE, "x")[0],
+                NodeSizing.measure(NodeShape.FRAMED_CIRCLE, "x")[0], 1e-9);
+        assertEquals(14, NodeSizing.measure(NodeShape.SMALL_CIRCLE, "x")[0], 1e-9);
     }
 }

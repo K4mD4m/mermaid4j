@@ -2,7 +2,6 @@
 package io.github.k4md4m.mermaid4j.internal.layout;
 
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
-import io.github.k4md4m.mermaid4j.internal.render.ShapeOutline;
 import io.github.k4md4m.mermaid4j.internal.text.LabelText;
 import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
 import java.util.List;
@@ -242,11 +241,11 @@ final class NodeSizing {
     /** Shapes that ignore their label: {width, height, 0, 0}, or {@code null} for the others. */
     private static double[] fixedSize(NodeShape shape) {
         return switch (shape) {
-            case SMALL_CIRCLE, FRAMED_CIRCLE -> new double[] {14, 14, 0, 0};
-            case FILLED_CIRCLE -> new double[] {ShapeOutline.circlePathWidth(14), 14, 0, 0};
+            case SMALL_CIRCLE -> new double[] {14, 14, 0, 0};
+            case FRAMED_CIRCLE, FILLED_CIRCLE -> new double[] {CirclePathBox.width(14), 14, 0, 0};
             case FORK -> new double[] {70, 10, 0, 0};
             case BOLT -> new double[] {35, 70, 0, 0};
-            case CROSSED_CIRCLE -> new double[] {ShapeOutline.circlePathWidth(60), 60, 0, 0};
+            case CROSSED_CIRCLE -> new double[] {CirclePathBox.width(60), 60, 0, 0};
             case HOURGLASS -> new double[] {30, 30, 0, 0};
             default -> null;
         };
