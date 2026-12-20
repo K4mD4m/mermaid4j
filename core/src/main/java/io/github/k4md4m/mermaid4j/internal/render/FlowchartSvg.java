@@ -356,7 +356,7 @@ public final class FlowchartSvg {
             String text = NodeShapeSvg.labelText(node.shape(), plain(node.label()));
             if (htmlLabels) {
                 htmlLabel(w, box.labelWidth(), box.labelHeight(), nodeLabelStyle(node.shape(), media, node.label(), box.labelWidth()),
-                        "nodeLabel", text);
+                        node.labelType() == LabelType.MARKDOWN ? "nodeLabel markdown-node-label" : "nodeLabel", text);
             } else {
                 textRows(w, text, node.labelType() == LabelType.MARKDOWN, false, NODE_WRAP_WIDTH);
             }

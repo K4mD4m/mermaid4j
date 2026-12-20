@@ -357,6 +357,30 @@ class FlowchartSvgTest {
         assertViewBox("flowchart LR\n    a[x] --> b{y} --> c[z]", 0, 0);
     }
 
+    @Test
+    void metadataLabelHasMarkdownNodeLabelClass() throws Exception {
+        Document doc = parse(svg("flowchart LR\n    a@{ shape: rect, label: \"Meta\" } --> b[Plain]"));
+        assertEquals(1, withClass(doc, "span", "markdown-node-label").size());
+        assertEquals("Meta", withClass(doc, "span", "markdown-node-label").get(0).getTextContent());
+    }
+
+    @Test
+    void backtickMarkdownLabelHasClassAndPlainLabelDoesNot() throws Exception {
+        Document doc = parse(svg("flowchart LR\n    a[\"`md`\"] --> b[Plain] --> c[\"str\"]"));
+        List<Element> marked = withClass(doc, "span", "markdown-node-label");
+        assertEquals(1, marked.size());
+        assertEquals("md", marked.get(0).getTextContent());
+        assertEquals(3, withClass(doc, "span", "nodeLabel").size());
+    }
+
+    @Test
+    void metadataLabelIsMarkdownInTextRowsToo() throws Exception {
+        Document doc = parse(svg("---\nconfig:\n  htmlLabels: false\n---\nflowchart LR\n  a[**x**]\n  b@{ label: \"**x**\" }"));
+        List<Element> words = withClass(doc, "tspan", "text-inner-tspan");
+        assertEquals("normal", words.get(0).getAttribute("font-weight"));
+        assertEquals("bold", words.get(1).getAttribute("font-weight"));
+    }
+
     private static double[] viewBox(String svg) {
         int i = svg.indexOf("viewBox=\"") + 9;
         String[] p = svg.substring(i, svg.indexOf('"', i)).split(" ");
