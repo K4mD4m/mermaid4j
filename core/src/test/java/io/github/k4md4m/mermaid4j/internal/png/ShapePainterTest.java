@@ -106,6 +106,36 @@ class ShapePainterTest {
         assertEquals(0xFFFFFFFF, img.getRGB(40 + 29, 25));
     }
 
+    @Test
+    void shadowKindFollowsTheReferenceRules() {
+        assertEquals(ShapePainter.Shadow.NORMAL, ShapePainter.Shadow.of(NodeShape.RECT));
+        assertEquals(ShapePainter.Shadow.SMALL, ShapePainter.Shadow.of(NodeShape.SMALL_CIRCLE));
+        assertEquals(ShapePainter.Shadow.SMALL, ShapePainter.Shadow.of(NodeShape.FRAMED_CIRCLE));
+        assertEquals(ShapePainter.Shadow.NONE, ShapePainter.Shadow.of(NodeShape.FLAG));
+    }
+
+    @Test
+    void shadowIsMovedByItsKindOffset() {
+        int normal = shadowPixel(ShapePainter.Shadow.NORMAL);
+        int small = shadowPixel(ShapePainter.Shadow.SMALL);
+        assertEquals(0xFFFFFFFF, shadowPixel(ShapePainter.Shadow.NONE));
+        assertTrue((normal & 0xFF) < 0xFF, "pixel 3 right of the box edge is shadowed by the normal shadow");
+        assertEquals(0xFFFFFFFF, small, "the small shadow reaches only 2 pixels");
+    }
+
+    /** Returns the pixel 3 pixels right of and below the top right corner of a 20 by 20 box with no stroke width. */
+    private static int shadowPixel(ShapePainter.Shadow shadow) {
+        BufferedImage img = new BufferedImage(60, 60, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, 60, 60);
+        g.translate(30, 30);
+        ShapePainter.paint(g, new ShapeOutline(List.of(new ShapeOutline.Rect(-10, -10, 20, 20, 0))), PngStyle.NONE,
+                Color.WHITE, Color.WHITE, 0, shadow, false);
+        g.dispose();
+        return img.getRGB(43, 43);
+    }
+
     private static BufferedImage paintShape(NodeShape shape, double w, double h) {
         BufferedImage img = new BufferedImage(80, 50, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = img.createGraphics();
@@ -113,7 +143,7 @@ class ShapePainterTest {
         g.fillRect(0, 0, 80, 50);
         g.translate(40, 25);
         ShapePainter.paint(g, ShapeOutline.drawn(shape, w, h), PngStyle.NONE, Color.WHITE,
-                Color.decode("#28253D"), 2, false, false);
+                Color.decode("#28253D"), 2, ShapePainter.Shadow.NONE, false);
         g.dispose();
         return img;
     }
@@ -135,7 +165,7 @@ class ShapePainterTest {
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
         g.translate(20, 20.25);
         ShapePainter.paint(g, new ShapeOutline(List.of(new ShapeOutline.Rect(-10, -10, 20, 20, 0))), PngStyle.NONE,
-                Color.WHITE, Color.BLACK, 1, false, twice);
+                Color.WHITE, Color.BLACK, 1, ShapePainter.Shadow.NONE, twice);
         g.dispose();
         return image.getRGB(20, 9);
     }
