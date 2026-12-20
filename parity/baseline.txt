@@ -165,6 +165,7 @@ flowchart/docs-065 geometry
 flowchart/docs-065 image
 flowchart/docs-065 structure
 flowchart/docs-066 geometry
+flowchart/docs-066 image
 flowchart/docs-066 structure
 flowchart/docs-067 geometry
 flowchart/docs-067 image
