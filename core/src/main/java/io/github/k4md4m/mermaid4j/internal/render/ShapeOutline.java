@@ -309,6 +309,21 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
                 Segment.line(r, -3 * h / 4), Segment.close()));
     }
 
+    /** Angle step of the 36 segments of the circle path Mermaid draws for the junction shapes. */
+    private static final double STEP = Math.PI / 18;
+
+    /**
+     * Width of the box that Mermaid's circle path for {@code f-circ} and {@code cross-circ} occupies. Its closing
+     * segment bulges right by an eighth of {@code 1 - cos(10 degrees)} times the radius, so the box is a little
+     * wider than the diameter.
+     *
+     * @param diameter the nominal diameter of the circle
+     * @return the width of the drawn box
+     */
+    public static double circlePathWidth(double diameter) {
+        return diameter * (1 + (1 - Math.cos(STEP)) / 16);
+    }
+
     /** Circle as four quarter arcs, so that the path ends lie on the box edges like the corners of a box. */
     private static Path circlePath(double r) {
         return new Path(List.of(Segment.move(r, 0), Segment.arcBy(r, r, true, -r, r), Segment.arcBy(r, r, true, -r, -r),
