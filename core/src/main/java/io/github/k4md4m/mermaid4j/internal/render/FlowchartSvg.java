@@ -16,6 +16,7 @@ import io.github.k4md4m.mermaid4j.internal.model.FlowSubgraph;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.LabelType;
 import io.github.k4md4m.mermaid4j.internal.model.NodeLink;
+import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.model.Stroke;
 import io.github.k4md4m.mermaid4j.internal.text.LabelText;
 import io.github.k4md4m.mermaid4j.internal.text.MarkdownRows;
@@ -43,6 +44,7 @@ public final class FlowchartSvg {
     private static final double TITLE_OFFSET = ViewBox.TITLE_OFFSET;
     private static final double NODE_WRAP_WIDTH = 120;
     private static final double EDGE_WRAP_WIDTH = 200;
+    private static final double FONT_SIZE = 14;
     private static final int MAX_URL_LENGTH = 2048;
     private static final Set<String> LINK_TARGETS = Set.of("_blank", "_self", "_parent", "_top");
     private static final String STYLE = String.join("",
@@ -292,6 +294,29 @@ public final class FlowchartSvg {
         w.end();
     }
 
+    /**
+     * Returns the style of a node label div. Mermaid sizes the div to the wrapping width when the text wraps
+     * there, to the minimum label width when the text is narrower, and leaves it a bare table cell otherwise.
+     */
+    private static String nodeLabelStyle(NodeShape shape, boolean media, String text, double labelWidth) {
+        String tail = "line-height: 1.5; max-width: " + num(NODE_WRAP_WIDTH) + "px; text-align: center;";
+        if (wraps(text)) {
+            return "display: table; white-space: break-spaces; " + tail + " width: " + num(NODE_WRAP_WIDTH) + "px;";
+        }
+        boolean cell = media || shape == NodeShape.CIRCLE || shape == NodeShape.DOUBLE_CIRCLE
+                || shape == NodeShape.HOURGLASS;
+        if (cell) {
+            return "display: table-cell; white-space: nowrap; " + tail;
+        }
+        return "display: table; white-space: nowrap; " + tail + " width: " + num(labelWidth) + "px;";
+    }
+
+    private static boolean wraps(String label) {
+        String text = LabelText.parse(label).displayText();
+        return TextMeasurer.lines(text, NODE_WRAP_WIDTH, FONT_SIZE).size()
+                > TextMeasurer.lines(text, Double.MAX_VALUE, FONT_SIZE).size();
+    }
+
     private static void node(SvgWriter w, FlowNode node, NodeBox box, int index, boolean htmlLabels) {
         Optional<String[]> link = node.link().flatMap(FlowchartSvg::safeLink);
         link.ifPresent(l -> {
@@ -330,9 +355,7 @@ public final class FlowchartSvg {
             w.start("g", "class", "label", "transform", labelOffset);
             String text = NodeShapeSvg.labelText(node.shape(), plain(node.label()));
             if (htmlLabels) {
-                htmlLabel(w, box.labelWidth(), box.labelHeight(),
-                        "display: table; white-space: nowrap; line-height: 1.5; max-width: " + num(NODE_WRAP_WIDTH)
-                                + "px; text-align: center; width: " + num(box.labelWidth()) + "px;",
+                htmlLabel(w, box.labelWidth(), box.labelHeight(), nodeLabelStyle(node.shape(), media, node.label(), box.labelWidth()),
                         "nodeLabel", text);
             } else {
                 textRows(w, text, node.labelType() == LabelType.MARKDOWN, false, NODE_WRAP_WIDTH);
