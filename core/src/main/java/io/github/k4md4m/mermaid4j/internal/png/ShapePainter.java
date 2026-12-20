@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.k4md4m.mermaid4j.internal.png;
 
+import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.render.ShapeOutline;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -17,13 +18,43 @@ import java.util.List;
 /** Draws shape outlines with {@code java.awt}: the drop shadow first, then the fill, then the stroke. */
 final class ShapePainter {
 
-    /** The reference drop shadow: black at 6% opacity, moved 4 pixels right and down, not blurred. */
+    /** The reference drop shadow: black at 6% opacity, moved right and down, not blurred. */
     private static final Color SHADOW = new Color(0f, 0f, 0f, 0.06f);
-    private static final double SHADOW_OFFSET = 4;
     // SVG's default miter limit; java.awt's own is 10.
     private static final float MITER_LIMIT = 4;
     /** Control point distance of a cubic quarter circle, as a fraction of the radius. */
     private static final double KAPPA = 0.5522847498307936;
+
+    /** The drop shadow of a shape, as the reference theme CSS and inline styles select it. */
+    enum Shadow {
+        /** No shadow: plain paths and shapes whose group has no {@code outer-path} class. */
+        NONE(0),
+        /** The small shadow, moved 2 pixels, set inline on the small and framed circles. */
+        SMALL(2),
+        /** The normal shadow, moved 4 pixels, for rects, polygons, circles and {@code outer-path} elements. */
+        NORMAL(4);
+
+        private final double offset;
+
+        Shadow(double offset) {
+            this.offset = offset;
+        }
+
+        /**
+         * Returns the shadow the reference draws for a node shape.
+         *
+         * @param shape the node shape
+         * @return the shadow kind
+         */
+        static Shadow of(NodeShape shape) {
+            return switch (shape) {
+                case SMALL_CIRCLE, FRAMED_CIRCLE -> SMALL;
+                // The reference wraps these in a group without the outer-path class, so no CSS rule matches.
+                case FORK, FILLED_CIRCLE, BRACE_LEFT, BRACE_RIGHT, BRACES, FLAG -> NONE;
+                default -> NORMAL;
+            };
+        }
+    }
 
     private ShapePainter() {
     }
@@ -38,12 +69,12 @@ final class ShapePainter {
      * @param fill the fill colour when the style sets none
      * @param stroke the stroke colour when the style sets none
      * @param strokeWidth the stroke width when the style sets none
-     * @param shadow whether to draw the drop shadow
+     * @param shadow the drop shadow to draw
      * @param twice whether to stroke the outline twice, as the reference does for shapes it draws as a fill
      *     path plus an outline path that both get the stroke
      */
     static void paint(Graphics2D g, ShapeOutline outline, PngStyle style, Color fill, Color stroke,
-            double strokeWidth, boolean shadow, boolean twice) {
+            double strokeWidth, Shadow shadow, boolean twice) {
         stroke = style.stroke().orElse(stroke);
         fill = style.fill().orElse(outline.ink() == ShapeOutline.Ink.SOLID ? stroke : fill);
         strokeWidth = style.strokeWidth().orElse(strokeWidth);
@@ -51,13 +82,14 @@ final class ShapePainter {
         List<Shape> strokes = outline.ink() == ShapeOutline.Ink.EDGES
                 ? outline.strokes().stream().map(ShapePainter::toShape).toList()
                 : shapes;
-        if (shadow) {
+        if (shadow != Shadow.NONE) {
             Area union = new Area();
             for (Shape s : shapes) {
                 union.add(new Area(s));
             }
             g.setColor(SHADOW);
-            g.fill(AffineTransform.getTranslateInstance(SHADOW_OFFSET, SHADOW_OFFSET).createTransformedShape(union));
+            g.fill(AffineTransform.getTranslateInstance(shadow.offset, shadow.offset)
+                    .createTransformedShape(union));
         }
         g.setColor(fill);
         for (Shape s : shapes) {

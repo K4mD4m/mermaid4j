@@ -137,7 +137,7 @@ public final class FlowchartPng {
             ClusterPalette.Pair colors = ClusterPalette.pair(indices.getOrDefault(c.id(), 0));
             ShapeOutline box = new ShapeOutline(List.of(new ShapeOutline.Rect(c.x(), c.y(), c.width(), c.height(), 0)));
             PngStyle style = style(chart, subgraphs.get(c.id()));
-            ShapePainter.paint(g, box, style, colors.fill(), colors.stroke(), CLUSTER_STROKE, false, false);
+            ShapePainter.paint(g, box, style, colors.fill(), colors.stroke(), CLUSTER_STROKE, ShapePainter.Shadow.NONE, false);
         }
     }
 
@@ -232,14 +232,17 @@ public final class FlowchartPng {
             } else if (node != null && MediaBox.isMedia(node.shape())) {
                 boolean icon = MediaPainter.isIcon(node.shape());
                 ShapePainter.paint(g, outline(node, box), style, NODE_FILL,
-                        icon ? MediaPainter.ICON_FRAME : NODE_STROKE, MediaPainter.FRAME_WIDTH, false, false);
+                        icon ? MediaPainter.ICON_FRAME : NODE_STROKE, MediaPainter.FRAME_WIDTH, ShapePainter.Shadow.NONE,
+                        false);
                 if (icon) {
                     MediaPainter.paintPlaceholder(g);
                 }
             } else if (node == null || node.shape() != NodeShape.TEXT) {
                 boolean filled = node == null || ShapeOutline.isFilled(node.shape());
+                ShapePainter.Shadow shadow = node == null ? ShapePainter.Shadow.NORMAL
+                        : ShapePainter.Shadow.of(node.shape());
                 ShapePainter.paint(g, outline(node, box), style, filled ? NODE_FILL : NO_FILL, NODE_STROKE,
-                        NODE_STROKE_WIDTH, filled, node != null && strokedTwice(node.shape()));
+                        NODE_STROKE_WIDTH, shadow, node != null && strokedTwice(node.shape()));
             }
             g.setTransform(centred);
             drawNodeLabel(g, chart, subgraphs, node, box, style);
@@ -251,7 +254,7 @@ public final class FlowchartPng {
     private static void drawCollapsedGroup(Graphics2D g, NodeBox box, ClusterPalette.Pair colors) {
         ShapeOutline rect = new ShapeOutline(List.of(new ShapeOutline.Rect(-box.width() / 2, -box.height() / 2,
                 box.width(), box.height(), COLLAPSED_RADIUS)));
-        ShapePainter.paint(g, rect, PngStyle.NONE, colors.fill(), colors.stroke(), NODE_STROKE_WIDTH, false, false);
+        ShapePainter.paint(g, rect, PngStyle.NONE, colors.fill(), colors.stroke(), NODE_STROKE_WIDTH, ShapePainter.Shadow.NONE, false);
         double labelBottom = -(COLLAPSED_SEPARATOR_GAP + COLLAPSED_INDICATOR_ROW) / 2 + box.labelHeight() / 2;
         double separatorY = labelBottom + COLLAPSED_SEPARATOR_GAP;
         g.setColor(colors.stroke());
