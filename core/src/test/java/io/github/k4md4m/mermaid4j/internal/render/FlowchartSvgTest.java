@@ -308,18 +308,39 @@ class FlowchartSvgTest {
         assertFalse(svg("flowchart TB\n  A --> B\n  A --> C").contains(" A6,6 "));
     }
 
-    @Test
-    void lonelyDiamondWidensTheViewBoxOnTheRightOnly() {
-        String plain = svg("flowchart LR\n    a[x]");
-        String diamond = svg("flowchart LR\n    a{x}");
-        assertTrue(diamond.contains("viewBox=\""), diamond);
-        String[] p = viewBox(plain);
-        String[] d = viewBox(diamond);
-        assertEquals(Double.parseDouble(p[0]) + 0.5, Double.parseDouble(d[0]), 1e-9);
+    private static void assertViewBox(String source, double dx, double dRight) {
+        Flowchart chart = FlowchartParser.parse(source);
+        io.github.k4md4m.mermaid4j.internal.layout.Layout layout = NaiveLayout.layout(chart);
+        double[] v = viewBox(FlowchartSvg.render(chart, layout));
+        assertEquals(layout.x() - 8 + dx, v[0], 1e-9, "x");
+        assertEquals(layout.width() + 16 - dx + dRight, v[2], 1e-9, "width");
+        assertEquals(layout.x() - 8 + dx + v[2], layout.x() + layout.width() + 8 + dRight, 1e-9, "right");
     }
 
-    private static String[] viewBox(String svg) {
+    @Test
+    void lonelyDiamondShiftsLeftAndRightEdges() {
+        assertViewBox("flowchart LR\n    a{x}", 0.5, 0.5);
+    }
+
+    @Test
+    void diamondAtOnlyTheLeftEdgeMovesOnlyTheLeftEdge() {
+        assertViewBox("flowchart LR\n    a{x} --> b[y]", 0.5, 0);
+    }
+
+    @Test
+    void diamondAtOnlyTheRightEdgeMovesOnlyTheRightEdge() {
+        assertViewBox("flowchart LR\n    a[x] --> b{y}", 0, 0.5);
+    }
+
+    @Test
+    void diamondInTheMiddleLeavesTheViewBoxAlone() {
+        assertViewBox("flowchart LR\n    a[x] --> b{y} --> c[z]", 0, 0);
+    }
+
+    private static double[] viewBox(String svg) {
         int i = svg.indexOf("viewBox=\"") + 9;
-        return svg.substring(i, svg.indexOf('"', i)).split(" ");
+        String[] p = svg.substring(i, svg.indexOf('"', i)).split(" ");
+        return new double[] {Double.parseDouble(p[0]), Double.parseDouble(p[1]), Double.parseDouble(p[2]),
+            Double.parseDouble(p[3])};
     }
 }

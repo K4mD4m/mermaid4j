@@ -7,6 +7,8 @@ import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * The drawing area of a flowchart in diagram units: the laid-out content, grown to include the title,
@@ -28,13 +30,14 @@ public record ViewBox(double x, double y, double width, double height) {
 
     private static final double EDGE_EPSILON = 1e-6;
 
-    private static boolean isDiamond(Flowchart chart, String id) {
+    private static Set<String> diamondIds(Flowchart chart) {
+        Set<String> ids = new HashSet<>();
         for (FlowNode node : chart.nodes()) {
-            if (node.id().equals(id)) {
-                return node.shape() == NodeShape.DIAMOND;
+            if (node.shape() == NodeShape.DIAMOND) {
+                ids.add(node.id());
             }
         }
-        return false;
+        return ids;
     }
 
     /**
@@ -48,8 +51,9 @@ public record ViewBox(double x, double y, double width, double height) {
         double x = layout.x();
         double y = layout.y();
         double right = x + layout.width();
+        Set<String> diamonds = diamondIds(chart);
         for (NodeBox n : layout.nodes()) {
-            if (isDiamond(chart, n.id())) {
+            if (diamonds.contains(n.id())) {
                 // The outline is shifted right, so a diamond at an edge moves that edge of the drawing.
                 if (Math.abs(n.cx() - n.width() / 2 - layout.x()) < EDGE_EPSILON) {
                     x += ShapeOutline.DIAMOND_SHIFT;

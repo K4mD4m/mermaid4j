@@ -40,6 +40,8 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
         this(parts, Ink.NORMAL);
     }
 
+    /** Mermaid's question shape is drawn this far to the right of its node centre. */
+    static final double DIAMOND_SHIFT = 0.5;
     private static final double ROUND_RADIUS = 12;
     private static final double NOTCH = 12;
     private static final double KAPPA = 0.5522847498307936;
@@ -221,9 +223,6 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
     public static double mediaShift(double labelHeight, boolean labelTop) {
         return (labelHeight + MediaBox.LABEL_GAP) / 2 * (labelTop ? 1 : -1);
     }
-
-    /** Mermaid's question shape is drawn this far to the right of its node centre. */
-    public static final double DIAMOND_SHIFT = 0.5;
 
     private static Path polygon(NodeShape shape, double width, double height) {
         double l = -width / 2;
