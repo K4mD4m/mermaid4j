@@ -102,6 +102,32 @@ public final class TextMeasurer {
     }
 
     /**
+     * Returns where each code point of a line starts when advances and kerning are not rounded, as the
+     * browser lays out SVG {@code <text>} (HTML labels round each advance, see {@link #glyphStarts}).
+     *
+     * @param text the text, without line breaks
+     * @param fontSizePx the font size in pixels
+     * @return one start per code point, then the end of the text
+     */
+    public static double[] fractionalGlyphStarts(String text, double fontSizePx) {
+        double[] starts = new double[text.codePointCount(0, text.length()) + 1];
+        double sum = 0;
+        int previous = -1;
+        int n = 0;
+        for (int i = 0; i < text.length(); ) {
+            int cp = text.codePointAt(i);
+            i += Character.charCount(cp);
+            sum += kerning(previous, cp) * fontSizePx / 1000;
+            starts[n++] = sum;
+            sum += cp == LabelText.EMPTY_ICON || cp == LabelText.MISSING_ICON
+                    ? 1.25 * fontSizePx : advance(cp) * fontSizePx / 1000;
+            previous = cp;
+        }
+        starts[n] = sum;
+        return starts;
+    }
+
+    /**
      * Returns the line height used for wrapped labels.
      *
      * @param fontSizePx the font size in pixels

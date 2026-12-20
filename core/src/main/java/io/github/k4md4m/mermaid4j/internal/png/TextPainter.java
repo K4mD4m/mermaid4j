@@ -33,6 +33,9 @@ final class TextPainter {
     /** Horizontal shear of the fake italic: the top of a glyph moves right by this fraction of its height. */
     private static final double ITALIC_SHEAR = -0.2;
 
+    /** Measured against the reference PNGs of titled diagrams, in pixels. */
+    private static final double SVG_INK_SHIFT = 0.25;
+
     private TextPainter() {
     }
 
@@ -173,7 +176,8 @@ final class TextPainter {
     }
 
     /**
-     * Draws one line of text centred on a point, as written (the diagram title is not decoded).
+     * Draws one line of SVG text centred on a point, as written (the diagram title is not decoded), with
+     * unrounded advances and kerning.
      *
      * @param g the graphics to paint on, in diagram coordinates; its state is the same after the call
      * @param text the text
@@ -185,7 +189,7 @@ final class TextPainter {
         Fonts fonts = Fonts.of(g, fontPx);
         State saved = State.save(g);
         try {
-            paintRow(g, List.of(new MarkdownRows.Word(text, false, false)), cx, baseline, fonts, INK);
+            paintRow(g, List.of(new MarkdownRows.Word(text, false, false)), cx, baseline, fonts, INK, true);
         } finally {
             saved.restore(g);
         }
@@ -214,13 +218,21 @@ final class TextPainter {
 
     private static void paintRow(Graphics2D g, List<MarkdownRows.Word> row, double cx, double baseline,
             Fonts fonts, Color ink) {
+        paintRow(g, row, cx, baseline, fonts, ink, false);
+    }
+
+    /** {@code fractional}: SVG text, whose advances and kerning the browser does not round. */
+    private static void paintRow(Graphics2D g, List<MarkdownRows.Word> row, double cx, double baseline,
+            Fonts fonts, Color ink, boolean fractional) {
         StringBuilder sb = new StringBuilder();
         for (MarkdownRows.Word w : row) {
             sb.append(w.text());
         }
         double fontPx = fonts.regular().getSize2D();
-        double[] starts = TextMeasurer.glyphStarts(sb.toString(), fontPx);
-        double left = cx - starts[starts.length - 1] / 2;
+        double[] starts = fractional ? TextMeasurer.fractionalGlyphStarts(sb.toString(), fontPx)
+                : TextMeasurer.glyphStarts(sb.toString(), fontPx);
+        // SVG text: Chrome's glyph ink sits about a quarter pixel left of the outline at the exact origin.
+        double left = cx - starts[starts.length - 1] / 2 - (fractional ? SVG_INK_SHIFT : 0);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_OFF);
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
