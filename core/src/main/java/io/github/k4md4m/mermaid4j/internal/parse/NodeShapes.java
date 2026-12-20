@@ -156,6 +156,11 @@ final class NodeShapes {
         return null;
     }
 
+    private static String unquote(String s) {
+        boolean quoted = s.length() >= 2 && s.startsWith("\"") && s.endsWith("\"");
+        return quoted ? s.substring(1, s.length() - 1) : s;
+    }
+
     private static Match fields(String body, int end) {
         String shape = null;
         String label = null;
@@ -179,8 +184,10 @@ final class NodeShapes {
                 if (key.equals("shape")) {
                     shape = value;
                 } else if (key.equals("label")) {
-                    label = value;
-                    type = parsed.type();
+                    // Mermaid keeps the backticks of a metadata label as literal text.
+                    label = unquote(pair.substring(colon + 1).strip());
+                    // Mermaid's sanitizeNodeLabelType maps the absent metadata labelType to markdown.
+                    type = LabelType.MARKDOWN;
                 } else if (KEPT_KEYS.contains(key) && !value.isEmpty()) {
                     kept.put(key, value);
                 }
