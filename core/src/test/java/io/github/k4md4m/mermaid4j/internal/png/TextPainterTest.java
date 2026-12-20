@@ -278,4 +278,22 @@ class TextPainterTest {
         assertEquals(aa, g.getRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING));
         g.dispose();
     }
+
+    @Test
+    void titleGlyphsUseFractionalAdvances() {
+        String text = "Diagram title";
+        double[] fractional = TextMeasurer.fractionalGlyphStarts(text, 18);
+        double rounded = TextMeasurer.width(text, 18);
+        double width = fractional[fractional.length - 1];
+        assertTrue(Math.abs(width - rounded) > 0.25, "advances are not whole pixels: " + width + " vs " + rounded);
+        BufferedImage image = canvas();
+        Graphics2D g = image.createGraphics();
+        TextPainter.paintLine(g, text, 18, 80, 100);
+        g.dispose();
+        int[] b = bounds(image);
+        assertTrue(b != null, "title is drawn");
+        double left = 80 - width / 2;
+        assertTrue(Math.abs(b[2] - left) <= 2, "ink starts near " + left + " but at " + b[2]);
+        assertTrue(Math.abs(b[3] + 1 - (80 + width / 2)) <= 2, "ink ends near " + (80 + width / 2) + " but at " + b[3]);
+    }
 }
