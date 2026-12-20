@@ -57,8 +57,8 @@ class ShapeOutlineTest {
     }
 
     @Test
-    void diamondPointsListTheFourCorners() {
-        assertEquals("0,-20 50,0 0,20 -50,0", path(NodeShape.DIAMOND).points());
+    void diamondIsShiftedHalfPixelRight() {
+        assertEquals("0.5,-20 50.5,0 0.5,20 -49.5,0", path(NodeShape.DIAMOND).points());
     }
 
     @Test

@@ -2,7 +2,10 @@
 package io.github.k4md4m.mermaid4j.internal.render;
 
 import io.github.k4md4m.mermaid4j.internal.layout.Layout;
+import io.github.k4md4m.mermaid4j.internal.layout.NodeBox;
+import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
+import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
 
 /**
@@ -23,6 +26,17 @@ public record ViewBox(double x, double y, double width, double height) {
     private static final double TITLE_FONT_SIZE = 18;
     private static final double TITLE_ASCENT = 17;
 
+    private static final double EDGE_EPSILON = 1e-6;
+
+    private static boolean isDiamond(Flowchart chart, String id) {
+        for (FlowNode node : chart.nodes()) {
+            if (node.id().equals(id)) {
+                return node.shape() == NodeShape.DIAMOND;
+            }
+        }
+        return false;
+    }
+
     /**
      * Computes the view box of a laid-out flowchart.
      *
@@ -34,6 +48,17 @@ public record ViewBox(double x, double y, double width, double height) {
         double x = layout.x();
         double y = layout.y();
         double right = x + layout.width();
+        for (NodeBox n : layout.nodes()) {
+            if (isDiamond(chart, n.id())) {
+                // The outline is shifted right, so a diamond at an edge moves that edge of the drawing.
+                if (Math.abs(n.cx() - n.width() / 2 - layout.x()) < EDGE_EPSILON) {
+                    x += ShapeOutline.DIAMOND_SHIFT;
+                }
+                if (Math.abs(n.cx() + n.width() / 2 - (layout.x() + layout.width())) < EDGE_EPSILON) {
+                    right += ShapeOutline.DIAMOND_SHIFT;
+                }
+            }
+        }
         double bottom = y + layout.height();
         if (chart.title().isPresent()) {
             double tw = TextMeasurer.width(chart.title().get(), TITLE_FONT_SIZE);
