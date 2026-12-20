@@ -82,10 +82,15 @@ final class ShapePainter {
         List<Shape> strokes = outline.ink() == ShapeOutline.Ink.EDGES
                 ? outline.strokes().stream().map(ShapePainter::toShape).toList()
                 : shapes;
+        BasicStroke pen = stroke(strokeWidth, style, outline);
         if (shadow != Shadow.NONE) {
+            // The reference shadow is cast by the whole painted node, so the stroke widens it too.
             Area union = new Area();
             for (Shape s : shapes) {
                 union.add(new Area(s));
+            }
+            for (Shape s : strokes) {
+                union.add(new Area(pen.createStrokedShape(s)));
             }
             g.setColor(SHADOW);
             g.fill(AffineTransform.getTranslateInstance(shadow.offset, shadow.offset)
@@ -96,7 +101,7 @@ final class ShapePainter {
             g.fill(s);
         }
         g.setColor(stroke);
-        g.setStroke(stroke(strokeWidth, style, outline));
+        g.setStroke(pen);
         for (int pass = 0; pass < (twice ? 2 : 1); pass++) {
             for (Shape s : strokes) {
                 g.draw(s);
