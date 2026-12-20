@@ -307,4 +307,19 @@ class FlowchartSvgTest {
     void edgesWithoutCrossingHaveNoHop() {
         assertFalse(svg("flowchart TB\n  A --> B\n  A --> C").contains(" A6,6 "));
     }
+
+    @Test
+    void lonelyDiamondWidensTheViewBoxOnTheRightOnly() {
+        String plain = svg("flowchart LR\n    a[x]");
+        String diamond = svg("flowchart LR\n    a{x}");
+        assertTrue(diamond.contains("viewBox=\""), diamond);
+        String[] p = viewBox(plain);
+        String[] d = viewBox(diamond);
+        assertEquals(Double.parseDouble(p[0]) + 0.5, Double.parseDouble(d[0]), 1e-9);
+    }
+
+    private static String[] viewBox(String svg) {
+        int i = svg.indexOf("viewBox=\"") + 9;
+        return svg.substring(i, svg.indexOf('"', i)).split(" ");
+    }
 }

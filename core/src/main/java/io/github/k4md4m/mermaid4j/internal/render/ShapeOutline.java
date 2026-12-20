@@ -222,6 +222,9 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
         return (labelHeight + MediaBox.LABEL_GAP) / 2 * (labelTop ? 1 : -1);
     }
 
+    /** Mermaid's question shape is drawn this far to the right of its node centre. */
+    public static final double DIAMOND_SHIFT = 0.5;
+
     private static Path polygon(NodeShape shape, double width, double height) {
         double l = -width / 2;
         double r = width / 2;
@@ -229,7 +232,7 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
         double b = height / 2;
         double k = shape == NodeShape.HEXAGON ? height / 3.5 : height / 2;
         double[] p = switch (shape) {
-            case DIAMOND -> new double[] {0, t, r, 0, 0, b, l, 0};
+            case DIAMOND -> new double[] {DIAMOND_SHIFT, t, r + DIAMOND_SHIFT, 0, DIAMOND_SHIFT, b, l + DIAMOND_SHIFT, 0};
             case PARALLELOGRAM -> new double[] {l + k, t, r, t, r - k, b, l, b};
             case PARALLELOGRAM_ALT -> new double[] {l, t, r - k, t, r, b, l + k, b};
             case TRAPEZOID -> new double[] {l + k, t, r - k, t, r, b, l, b};
