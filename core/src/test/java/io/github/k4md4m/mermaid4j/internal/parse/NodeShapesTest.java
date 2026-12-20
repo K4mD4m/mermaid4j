@@ -20,8 +20,19 @@ class NodeShapesTest {
         List<FlowNode> nodes = FlowchartParser.parse(
                 "flowchart LR\n  A@{ shape: tri, label: \"Extract, now\" } --> B@{shape: odd,label: x}").nodes();
         assertEquals(new FlowNode("A", NodeShape.TRIANGLE, "Extract, now", List.of(), List.of(),
-                Optional.empty(), Optional.empty(), Map.of(), LabelType.STRING), nodes.get(0));
-        assertEquals(new FlowNode("B", NodeShape.ASYMMETRIC, "x"), nodes.get(1));
+                Optional.empty(), Optional.empty(), Map.of(), LabelType.MARKDOWN), nodes.get(0));
+        assertEquals(new FlowNode("B", NodeShape.ASYMMETRIC, "x", List.of(), List.of(),
+                Optional.empty(), Optional.empty(), Map.of(), LabelType.MARKDOWN), nodes.get(1));
+    }
+
+    @Test
+    void metadataLabelKeepsBackticksAndIsMarkdown() {
+        FlowNode node = FlowchartParser.parse("flowchart LR\n  A@{ label: \"`**b**`\" }").nodes().get(0);
+        assertEquals("`**b**`", node.label());
+        assertEquals(LabelType.MARKDOWN, node.labelType());
+        FlowNode br = FlowchartParser.parse("flowchart LR\n  A@{ label: \"a<br>b\" }").nodes().get(0);
+        assertEquals("a<br>b", br.label());
+        assertEquals(LabelType.MARKDOWN, br.labelType());
     }
 
     @Test
@@ -87,7 +98,7 @@ class NodeShapesTest {
     void keepsShapeWhenMetadataHasOnlyLabel() {
         FlowNode node = FlowchartParser.parse("flowchart TD\n  A{x}\n  A@{ label: \"Q\" }").nodes().get(0);
         assertEquals(new FlowNode("A", NodeShape.DIAMOND, "Q", List.of(), List.of(), Optional.empty(),
-                Optional.empty(), Map.of(), LabelType.STRING), node);
+                Optional.empty(), Map.of(), LabelType.MARKDOWN), node);
     }
 
     @Test
