@@ -77,6 +77,26 @@ class FlowchartSvgTest {
     }
 
     @Test
+    void wrappedNodeLabelUsesBreakSpaces() throws Exception {
+        Document doc = parse(svg("flowchart LR\n  A[\"A label that is long enough to wrap at the node wrapping width\"]"));
+        String style = nodeDivStyle(doc);
+        assertTrue(style.contains("display: table; white-space: break-spaces;"), style);
+        assertTrue(style.endsWith("width: 120px;"), style);
+    }
+
+    @Test
+    void circleNodeLabelUsesTableCell() throws Exception {
+        Document doc = parse(svg("flowchart LR\n  A@{ shape: circle, label: \"Start\" }"));
+        assertEquals("display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 120px; text-align: center;",
+                nodeDivStyle(doc));
+    }
+
+    private static String nodeDivStyle(Document doc) {
+        Element span = withClass(doc, "span", "nodeLabel").get(0);
+        return ((Element) span.getParentNode()).getAttribute("style");
+    }
+
+    @Test
     void writesNodeWithShapeAndLabel() throws Exception {
         Document doc = parse(svg("flowchart LR\n  A[Hello]"));
         Element node = withClass(doc, "g", "node").get(0);
