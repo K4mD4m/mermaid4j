@@ -115,6 +115,27 @@ class ShapePainterTest {
     }
 
     @Test
+    void bottomEdgeCoverageMatchesTopEdge() {
+        // 20 by 20 box, stroke 2, normal shadow (4): the stroke fills rows 19..21 of the box and the shadow,
+        // cast by the stroked silhouette, reaches 4 rows below the stroke, like it does on the right side.
+        BufferedImage img = new BufferedImage(60, 60, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, 60, 60);
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+        g.translate(30, 30);
+        ShapePainter.paint(g, new ShapeOutline(List.of(new ShapeOutline.Rect(-10, -10, 20, 20, 0))), PngStyle.NONE,
+                Color.WHITE, Color.BLACK, 2, ShapePainter.Shadow.NORMAL, false);
+        g.dispose();
+        assertEquals(0xFF000000, img.getRGB(30, 20 - 1), "top stroke row");
+        assertEquals(0xFF000000, img.getRGB(30, 40), "bottom stroke row");
+        assertTrue((img.getRGB(30, 44) & 0xFF) < 0xFF, "shadow below the bottom stroke");
+        assertTrue((img.getRGB(44, 30) & 0xFF) < 0xFF, "shadow right of the right stroke");
+        assertEquals(0xFFFFFFFF, img.getRGB(30, 45), "no shadow past the offset");
+    }
+
+    @Test
     void shadowIsMovedByItsKindOffset() {
         int normal = shadowPixel(ShapePainter.Shadow.NORMAL);
         int small = shadowPixel(ShapePainter.Shadow.SMALL);
