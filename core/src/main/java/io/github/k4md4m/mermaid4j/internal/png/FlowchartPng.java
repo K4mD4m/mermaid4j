@@ -131,13 +131,16 @@ public final class FlowchartPng {
     private static void drawClusters(Graphics2D g, Flowchart chart, Layout layout) {
         Map<String, Integer> indices = ClusterPalette.indices(chart);
         Map<String, FlowSubgraph> subgraphs = subgraphs(chart);
+        // The reference stylesheet shadows the boxes of the neo look only.
+        ShapePainter.Shadow shadow = "classic".equals(chart.config().look())
+                ? ShapePainter.Shadow.NONE : ShapePainter.Shadow.NORMAL;
         // The model lists a nested subgraph before its parent.
         for (int i = layout.clusters().size() - 1; i >= 0; i--) {
             ClusterBox c = layout.clusters().get(i);
             ClusterPalette.Pair colors = ClusterPalette.pair(indices.getOrDefault(c.id(), 0));
             ShapeOutline box = new ShapeOutline(List.of(new ShapeOutline.Rect(c.x(), c.y(), c.width(), c.height(), 0)));
             PngStyle style = style(chart, subgraphs.get(c.id()));
-            ShapePainter.paint(g, box, style, colors.fill(), colors.stroke(), CLUSTER_STROKE, ShapePainter.Shadow.NONE, false);
+            ShapePainter.paint(g, box, style, colors.fill(), colors.stroke(), CLUSTER_STROKE, shadow, false);
         }
     }
 

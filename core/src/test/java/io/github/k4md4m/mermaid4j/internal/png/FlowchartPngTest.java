@@ -122,6 +122,21 @@ class FlowchartPngTest {
     }
 
     @Test
+    void neoClusterBoxCastsShadow() throws IOException {
+        Rendered r = render("flowchart TD\n  subgraph S\n    A\n  end");
+        ClusterBox c = r.layout().clusters().get(0);
+        int shadow = r.rgb(c.x() + c.width() + 3, c.y() + c.height() / 2);
+        assertTrue(channel(shadow, 16) < 0xFF && channel(shadow, 16) >= 0xE8, "grey right of the box " + Integer.toHexString(shadow));
+    }
+
+    @Test
+    void classicClusterBoxHasNoShadow() throws IOException {
+        Rendered r = render("---\nconfig:\n  look: classic\n---\nflowchart TD\n  subgraph S\n    A\n  end");
+        ClusterBox c = r.layout().clusters().get(0);
+        assertEquals(WHITE, r.rgb(c.x() + c.width() + 3, c.y() + c.height() / 2));
+    }
+
+    @Test
     void drawsStraightEdge() throws IOException {
         Rendered r = render("flowchart TD\n  A --- B");
         var route = r.layout().edges().get(0);
