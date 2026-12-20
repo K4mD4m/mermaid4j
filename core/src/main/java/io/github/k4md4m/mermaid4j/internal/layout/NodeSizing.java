@@ -241,10 +241,11 @@ final class NodeSizing {
     /** Shapes that ignore their label: {width, height, 0, 0}, or {@code null} for the others. */
     private static double[] fixedSize(NodeShape shape) {
         return switch (shape) {
-            case SMALL_CIRCLE, FRAMED_CIRCLE, FILLED_CIRCLE -> new double[] {14, 14, 0, 0};
+            case SMALL_CIRCLE -> new double[] {14, 14, 0, 0};
+            case FRAMED_CIRCLE, FILLED_CIRCLE -> new double[] {CirclePathBox.width(14), 14, 0, 0};
             case FORK -> new double[] {70, 10, 0, 0};
             case BOLT -> new double[] {35, 70, 0, 0};
-            case CROSSED_CIRCLE -> new double[] {60, 60, 0, 0};
+            case CROSSED_CIRCLE -> new double[] {CirclePathBox.width(60), 60, 0, 0};
             case HOURGLASS -> new double[] {30, 30, 0, 0};
             default -> null;
         };
