@@ -238,8 +238,9 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
             case INV_TRAPEZOID -> new double[] {l, t, r, t, r - k, b, l + k, b};
             case HEXAGON -> new double[] {l, 0, l + k, t, r - k, t, r, 0, r - k, b, l + k, b};
             case NOTCHED_RECT -> new double[] {l + NOTCH, t, r, t, r, b, l, b, l, t + NOTCH, l + NOTCH, t};
-            default -> new double[] {l, t, r, t, r, b, l, b, l, t, l + SUBROUTINE_BAR, t, l + SUBROUTINE_BAR, b,
-                r - SUBROUTINE_BAR, b, r - SUBROUTINE_BAR, t, r, t};
+            // Mermaid's order: inner rectangle, then outer, both in the same direction so nonzero fill covers all
+            default -> new double[] {l + SUBROUTINE_BAR, t, r - SUBROUTINE_BAR, t, r - SUBROUTINE_BAR, b,
+                l + SUBROUTINE_BAR, b, l + SUBROUTINE_BAR, t, l, t, r, t, r, b, l, b, l, t};
         };
         List<Segment> segments = new ArrayList<>();
         for (int i = 0; i < p.length; i += 2) {
