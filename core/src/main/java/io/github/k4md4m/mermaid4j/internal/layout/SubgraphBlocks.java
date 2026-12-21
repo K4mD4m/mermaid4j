@@ -131,4 +131,73 @@ final class SubgraphBlocks {
         }
         return new Block(f[2], f[3], rects);
     }
+
+    /**
+     * A laid out crossed subgraph.
+     *
+     * @param block the frame and the rects of the members
+     * @param ports position of the border port dummy of each crossing edge, by index in
+     *     {@link Flowchart#edges()}, relative to the top-left corner of the frame; it lies on the frame border
+     *     on the side the edge crosses
+     */
+    record CrossedBlock(Block block, Map<Integer, Point> ports) {
+    }
+
+    /**
+     * Lays out the interior of one subgraph whose crossing edges end on direct members. Edges to nested
+     * subgraphs or between outside nodes are not considered.
+     *
+     * @param chart the flowchart
+     * @param sub the subgraph
+     * @param sizes {width, height, ...} of every node, by id
+     * @return the frame, the member rects and the port dummies
+     */
+    static CrossedBlock crossedInterior(Flowchart chart, FlowSubgraph sub, Map<String, double[]> sizes) {
+        String direction = sub.direction().map(Enum::name).orElse(chart.direction().name());
+        boolean vertical = direction.equals("TB") || direction.equals("BT");
+        boolean reversed = direction.equals("RL") || direction.equals("BT");
+        List<SubgraphBlockLayout.Item> items = new ArrayList<>();
+        for (String member : sub.members()) {
+            double[] size = sizes.get(member);
+            if (size != null) {
+                items.add(new SubgraphBlockLayout.Item(member, size[0], size[1]));
+            }
+        }
+        Set<String> inside = new HashSet<>(sub.members());
+        List<SubgraphBlockLayout.Link> links = new ArrayList<>();
+        List<SubgraphBlockLayout.Crossing> crossings = new ArrayList<>();
+        List<Integer> edgeIndex = new ArrayList<>();
+        List<FlowEdge> edges = chart.edges();
+        for (int i = 0; i < edges.size(); i++) {
+            FlowEdge edge = edges.get(i);
+            boolean from = inside.contains(edge.from());
+            boolean to = inside.contains(edge.to());
+            if (from && to) {
+                double[] label = NaiveLayout.rankLabelSize(edge, chart.config().htmlLabels());
+                links.add(new SubgraphBlockLayout.Link(edge.from(), edge.to(), label[vertical ? 1 : 0]));
+            } else if (from || to) {
+                crossings.add(new SubgraphBlockLayout.Crossing(from ? edge.from() : edge.to(), to));
+                edgeIndex.add(i);
+            }
+        }
+        SubgraphBlockLayout.CrossedBlock placed = SubgraphBlockLayout.layoutCrossed(items, links, crossings, direction);
+        SubgraphBlockLayout.Block block = placed.block();
+        double[] f = ClusterFrame.of(List.of(new double[] {0, 0, block.width(), block.height()}),
+                chart.config().htmlLabels());
+        Map<String, double[]> rects = new LinkedHashMap<>();
+        rects.put(sub.id(), new double[] {0, 0, f[2], f[3]});
+        for (SubgraphBlockLayout.Item item : items) {
+            Point c = block.centers().get(item.id());
+            rects.put(item.id(), new double[] {c.x() - item.width() / 2 - f[0], c.y() - item.height() / 2 - f[1],
+                    item.width(), item.height()});
+        }
+        Map<Integer, Point> ports = new LinkedHashMap<>();
+        for (int k = 0; k < crossings.size(); k++) {
+            double cross = placed.ports().get(k) - (vertical ? f[0] : f[1]);
+            boolean start = crossings.get(k).entering() != reversed;
+            double border = start ? 0 : (vertical ? f[3] : f[2]);
+            ports.put(edgeIndex.get(k), vertical ? new Point(cross, border) : new Point(border, cross));
+        }
+        return new CrossedBlock(new Block(f[2], f[3], rects), ports);
+    }
 }
