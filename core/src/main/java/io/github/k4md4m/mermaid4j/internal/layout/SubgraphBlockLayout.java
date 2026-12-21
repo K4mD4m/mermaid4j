@@ -19,6 +19,8 @@ final class SubgraphBlockLayout {
     private static final double LAYER_GAP = 24;
     private static final double BENT_LAYER_GAP = 60;
     private static final double SAME_LAYER_GAP = 50;
+    /** Room kept on both sides of a border port dummy, and its distance to the members of a layer. */
+    private static final double PORT_MARGIN = 12;
 
     private SubgraphBlockLayout() {
     }
@@ -117,6 +119,224 @@ final class SubgraphBlockLayout {
             centers.put(item.id(), horizontal ? new Point(m, c) : new Point(c, m));
         }
         return horizontal ? new Block(centers, main, cross) : new Block(centers, cross, main);
+    }
+
+    /**
+     * An edge that joins a member to a node outside the block.
+     *
+     * @param member the member the edge ends on
+     * @param entering whether the edge comes in (towards the first layer) rather than leaves
+     */
+    record Crossing(String member, boolean entering) {
+    }
+
+    /**
+     * A block with border port dummies.
+     *
+     * @param block the placed members; its size also covers the margin around every port dummy
+     * @param ports cross-axis position of the border port dummy of each crossing, in the order given
+     */
+    record CrossedBlock(Block block, List<Double> ports) {
+    }
+
+    /**
+     * Places the members of a block whose border is crossed by edges.
+     *
+     * <p>A crossing edge has a port dummy in a layer of zero thickness before the first real layer (entering)
+     * or after the last (leaving), and a 1 px long-edge dummy in every layer it passes. Dummies stand 12 right
+     * of the members of their layer, in the order of the crossings. A member with several neighbours on one
+     * side is centred between the outermost of them; the other members keep their place.
+     *
+     * @param items the members in declaration order
+     * @param links the edges between members
+     * @param crossings the crossing edges in declaration order; unknown members are ignored
+     * @param direction {@code TB}, {@code BT}, {@code LR} or {@code RL}
+     * @return the placed block and the port positions
+     */
+    static CrossedBlock layoutCrossed(List<Item> items, List<Link> links, List<Crossing> crossings,
+            String direction) {
+        boolean horizontal = direction.equals("LR") || direction.equals("RL");
+        boolean reversed = direction.equals("RL") || direction.equals("BT");
+        Map<String, Integer> rank = ranks(items, links);
+        int layers = 0;
+        for (int r : rank.values()) {
+            layers = Math.max(layers, r + 1);
+        }
+        List<Crossing> known = new ArrayList<>();
+        for (Crossing c : crossings) {
+            if (rank.containsKey(c.member())) {
+                known.add(c);
+            }
+        }
+        Map<String, Double> size = new HashMap<>();
+        double[] layerSize = new double[layers];
+        for (Item item : items) {
+            size.put(item.id(), horizontal ? item.height() : item.width());
+            int layer = rank.get(item.id());
+            layerSize[layer] = Math.max(layerSize[layer], horizontal ? item.width() : item.height());
+        }
+        // dummies[k] holds the dummy ids of crossing k, in layer order
+        List<List<String>> dummies = new ArrayList<>();
+        List<Link> all = new ArrayList<>(links);
+        Map<String, Integer> allRank = new HashMap<>(rank);
+        for (int k = 0; k < known.size(); k++) {
+            dummies.add(chain(k, known.get(k), rank, layers, all, allRank, size));
+        }
+        Map<String, Double> center = pack(items, dummies, known, rank, size, layers);
+        centre(items, links, dummies, known, rank, center, size, layers);
+        List<Double> ports = new ArrayList<>();
+        double min = Double.POSITIVE_INFINITY;
+        double max = Double.NEGATIVE_INFINITY;
+        for (Item item : items) {
+            min = Math.min(min, center.get(item.id()) - size.get(item.id()) / 2);
+            max = Math.max(max, center.get(item.id()) + size.get(item.id()) / 2);
+        }
+        for (int k = 0; k < known.size(); k++) {
+            double d = dummies.get(k).isEmpty() ? center.get(known.get(k).member()) : center.get(dummies.get(k).get(0));
+            ports.add(d);
+            if (!dummies.get(k).isEmpty()) {
+                min = Math.min(min, d - PORT_MARGIN);
+                max = Math.max(max, d + PORT_MARGIN);
+            }
+        }
+        double[] layerCenter = new double[layers];
+        double main = placeLayers(layerSize, layerCenter, all, allRank, center);
+        Map<String, Point> centers = new LinkedHashMap<>();
+        for (Item item : items) {
+            double m = layerCenter[rank.get(item.id())];
+            double c = center.get(item.id()) - min;
+            centers.put(item.id(), horizontal ? new Point(reversed ? main - m : m, c) : new Point(c, reversed ? main - m : m));
+        }
+        List<Double> shifted = new ArrayList<>();
+        for (double p : ports) {
+            shifted.add(p - min);
+        }
+        double cross = max - min;
+        return new CrossedBlock(horizontal ? new Block(centers, main, cross) : new Block(centers, cross, main), shifted);
+    }
+
+    /** Creates the long-edge dummies of one crossing and links them into the chain. */
+    private static List<String> chain(int k, Crossing crossing, Map<String, Integer> rank, int layers,
+            List<Link> all, Map<String, Integer> allRank, Map<String, Double> size) {
+        int at = rank.get(crossing.member());
+        int from = crossing.entering() ? 0 : at + 1;
+        int to = crossing.entering() ? at - 1 : layers - 1;
+        List<String> ids = new ArrayList<>();
+        String previous = crossing.entering() ? null : crossing.member();
+        for (int layer = from; layer <= to; layer++) {
+            String id = "\u0000port" + k + "_" + layer;
+            ids.add(id);
+            size.put(id, 1.0);
+            allRank.put(id, layer);
+            if (previous != null) {
+                all.add(new Link(previous, id));
+            }
+            previous = id;
+        }
+        if (crossing.entering() && previous != null) {
+            all.add(new Link(previous, crossing.member()));
+        }
+        return ids;
+    }
+
+    /** Packs every layer from the left: members 50 apart, dummies 12 right of the members; one line per edge. */
+    private static Map<String, Double> pack(List<Item> items, List<List<String>> dummies, List<Crossing> known,
+            Map<String, Integer> rank, Map<String, Double> size, int layers) {
+        Map<String, Double> center = new HashMap<>();
+        double[] right = new double[layers];
+        boolean[] used = new boolean[layers];
+        for (Item item : items) {
+            int layer = rank.get(item.id());
+            double w = size.get(item.id());
+            double left = used[layer] ? right[layer] + SAME_LAYER_GAP : 0;
+            used[layer] = true;
+            center.put(item.id(), left + w / 2);
+            right[layer] = left + w;
+        }
+        double line = Double.NEGATIVE_INFINITY;
+        for (int k = 0; k < known.size(); k++) {
+            List<String> ids = dummies.get(k);
+            if (ids.isEmpty()) {
+                continue;
+            }
+            double d = line == Double.NEGATIVE_INFINITY ? Double.NEGATIVE_INFINITY : line + PORT_MARGIN + 1;
+            for (String id : ids) {
+                d = Math.max(d, right[layerOf(id)] + PORT_MARGIN);
+            }
+            line = d;
+            for (String id : ids) {
+                center.put(id, d);
+            }
+        }
+        return center;
+    }
+
+    private static int layerOf(String dummy) {
+        return Integer.parseInt(dummy.substring(dummy.indexOf('_') + 1));
+    }
+
+    /**
+     * Centres every member with several neighbours on one side between the outermost of them: first by its
+     * predecessors from the first layer down, then by its successors from the last layer up. Overlaps in a layer
+     * are resolved by moving members right.
+     */
+    private static void centre(List<Item> items, List<Link> links, List<List<String>> dummies,
+            List<Crossing> known, Map<String, Integer> rank, Map<String, Double> center,
+            Map<String, Double> size, int layers) {
+        Map<String, List<String>> before = new HashMap<>();
+        Map<String, List<String>> after = new HashMap<>();
+        for (Item item : items) {
+            before.put(item.id(), new ArrayList<>());
+            after.put(item.id(), new ArrayList<>());
+        }
+        for (Link link : links) {
+            if (before.containsKey(link.to()) && after.containsKey(link.from())
+                    && rank.get(link.from()) + 1 == rank.get(link.to())) {
+                before.get(link.to()).add(link.from());
+                after.get(link.from()).add(link.to());
+            }
+        }
+        for (int k = 0; k < known.size(); k++) {
+            List<String> ids = dummies.get(k);
+            if (ids.isEmpty()) {
+                continue;
+            }
+            String member = known.get(k).member();
+            if (known.get(k).entering()) {
+                before.get(member).add(ids.get(ids.size() - 1));
+            } else {
+                after.get(member).add(ids.get(0));
+            }
+        }
+        for (int layer = 0; layer < layers; layer++) {
+            align(items, before, rank, center, size, layer);
+        }
+        for (int layer = layers - 1; layer >= 0; layer--) {
+            align(items, after, rank, center, size, layer);
+        }
+    }
+
+    private static void align(List<Item> items, Map<String, List<String>> neighbours, Map<String, Integer> rank,
+            Map<String, Double> center, Map<String, Double> size, int layer) {
+        double edge = Double.NEGATIVE_INFINITY;
+        for (Item item : items) {
+            if (rank.get(item.id()) != layer) {
+                continue;
+            }
+            List<String> near = neighbours.get(item.id());
+            double c = center.get(item.id());
+            if (near.size() > 1) {
+                double lo = Double.POSITIVE_INFINITY;
+                double hi = Double.NEGATIVE_INFINITY;
+                for (String id : near) {
+                    lo = Math.min(lo, center.get(id));
+                    hi = Math.max(hi, center.get(id));
+                }
+                c = (lo + hi) / 2;
+            }
+            center.put(item.id(), Math.max(c, edge + SAME_LAYER_GAP + size.get(item.id()) / 2));
+            edge = center.get(item.id()) + size.get(item.id()) / 2;
+        }
     }
 
     private static double placeLayers(double[] size, double[] center, List<Link> links,

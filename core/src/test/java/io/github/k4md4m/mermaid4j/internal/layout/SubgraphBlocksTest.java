@@ -80,4 +80,74 @@ class SubgraphBlocksTest {
                 """);
         assertTrue(result.isEmpty());
     }
+
+    private static SubgraphBlocks.CrossedBlock crossed(String source, String id) {
+        Flowchart chart = FlowchartParser.parse(source);
+        Map<String, double[]> sizes = new HashMap<>();
+        for (var node : chart.nodes()) {
+            sizes.put(node.id(), new double[] {152, 45});
+        }
+        var sub = chart.subgraphs().stream().filter(s -> s.id().equals(id)).findFirst().orElseThrow();
+        return SubgraphBlocks.crossedInterior(chart, sub, sizes);
+    }
+
+    private static void assertCentre(SubgraphBlocks.Block block, String id, double x, double y) {
+        double[] r = block.rects().get(id);
+        assertEquals(x, r[0] + r[2] / 2, 0.5, id + " x");
+        assertEquals(y, r[1] + r[3] / 2, 0.5, id + " y");
+    }
+
+    @Test
+    void crossedInteriorOfDocs100() {
+        var result = crossed("""
+                flowchart TB
+                    c1-->a2
+                    subgraph ide1 [one]
+                    a1-->a2
+                    end
+                """, "ide1");
+        assertEquals(244, result.block().width(), 0.5);
+        assertEquals(222, result.block().height(), 0.5);
+        assertCentre(result.block(), "a1", 100, 70.5);
+        assertCentre(result.block(), "a2", 144, 175.5);
+        assertEquals(188, result.ports().get(0).x(), 0.5);
+        assertEquals(0, result.ports().get(0).y(), 0.5);
+    }
+
+    @Test
+    void crossedInteriorOfDocs099Three() {
+        var result = crossed("""
+                flowchart TB
+                    c1-->a2
+                    subgraph one
+                    a1-->a2
+                    end
+                    subgraph two
+                    b1-->b2
+                    end
+                    subgraph three
+                    c1-->c2
+                    end
+                """, "three");
+        assertEquals(244, result.block().width(), 0.5);
+        assertEquals(222, result.block().height(), 0.5);
+        assertCentre(result.block(), "c1", 144, 70.5);
+        assertCentre(result.block(), "c2", 100, 175.5);
+        assertEquals(188, result.ports().get(0).x(), 0.5);
+        assertEquals(222, result.ports().get(0).y(), 0.5);
+    }
+
+    @Test
+    void crossedInteriorEnteringFirstLayerIsStraight() {
+        var result = crossed("""
+                flowchart TB
+                    x-->a1
+                    subgraph g
+                    a1-->a2
+                    end
+                """, "g");
+        assertCentre(result.block(), "a1", 100, 70.5);
+        assertEquals(100, result.ports().get(0).x(), 0.5);
+        assertEquals(200, result.block().width(), 0.5);
+    }
 }
