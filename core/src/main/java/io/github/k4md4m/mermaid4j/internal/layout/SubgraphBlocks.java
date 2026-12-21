@@ -19,6 +19,9 @@ import java.util.Set;
  */
 final class SubgraphBlocks {
 
+    /** Margin ELK leaves between the frames of a crossed subgraph and the crossed subgraph nested in it. */
+    private static final double CROSSED_BORDER_LEVEL = 10;
+
     private SubgraphBlocks() {
     }
 
@@ -144,8 +147,8 @@ final class SubgraphBlocks {
     }
 
     /**
-     * Lays out the interior of one subgraph whose crossing edges end on direct members. Edges to nested
-     * subgraphs or between outside nodes are not considered.
+     * Lays out the interior of one subgraph whose crossing edges end on direct members. A nested crossed
+     * subgraph is laid out first and gets 10 px of margin on every side its crossing edges use.
      *
      * @param chart the flowchart
      * @param sub the subgraph
@@ -156,28 +159,61 @@ final class SubgraphBlocks {
         String direction = sub.direction().map(Enum::name).orElse(chart.direction().name());
         boolean vertical = direction.equals("TB") || direction.equals("BT");
         boolean reversed = direction.equals("RL") || direction.equals("BT");
+        Map<String, FlowSubgraph> subs = new HashMap<>();
+        for (FlowSubgraph s : chart.subgraphs()) {
+            subs.put(s.id(), s);
+        }
+        Map<String, Boolean> crossedSubs = SubgraphBoundaries.crossed(chart);
         List<SubgraphBlockLayout.Item> items = new ArrayList<>();
+        Map<String, CrossedBlock> children = new HashMap<>();
+        Map<String, String> owner = new HashMap<>();
         for (String member : sub.members()) {
             double[] size = sizes.get(member);
             if (size != null) {
                 items.add(new SubgraphBlockLayout.Item(member, size[0], size[1]));
+                owner.put(member, member);
+            } else if (subs.containsKey(member) && crossedSubs.getOrDefault(member, false)) {
+                CrossedBlock child = crossedInterior(chart, subs.get(member), sizes);
+                children.put(member, child);
+                for (String id : child.block().rects().keySet()) {
+                    owner.put(id, member);
+                }
+                items.add(new SubgraphBlockLayout.Item(member, child.block().width(), child.block().height()));
             }
         }
-        Set<String> inside = new HashSet<>(sub.members());
         List<SubgraphBlockLayout.Link> links = new ArrayList<>();
         List<SubgraphBlockLayout.Crossing> crossings = new ArrayList<>();
         List<Integer> edgeIndex = new ArrayList<>();
         List<FlowEdge> edges = chart.edges();
         for (int i = 0; i < edges.size(); i++) {
             FlowEdge edge = edges.get(i);
-            boolean from = inside.contains(edge.from());
-            boolean to = inside.contains(edge.to());
-            if (from && to) {
-                double[] label = NaiveLayout.rankLabelSize(edge, chart.config().htmlLabels());
-                links.add(new SubgraphBlockLayout.Link(edge.from(), edge.to(), label[vertical ? 1 : 0]));
-            } else if (from || to) {
-                crossings.add(new SubgraphBlockLayout.Crossing(from ? edge.from() : edge.to(), to));
+            String from = owner.get(edge.from());
+            String to = owner.get(edge.to());
+            if (from != null && to != null) {
+                if (!from.equals(to)) {
+                    double[] label = NaiveLayout.rankLabelSize(edge, chart.config().htmlLabels());
+                    links.add(new SubgraphBlockLayout.Link(from, to, label[vertical ? 1 : 0]));
+                }
+            } else if (from != null || to != null) {
+                crossings.add(new SubgraphBlockLayout.Crossing(from != null ? from : to, to != null));
                 edgeIndex.add(i);
+            }
+        }
+        // ELK adds 10 px per crossed border level between the frames, on the side the crossing edge uses
+        Map<String, double[]> pad = new HashMap<>();
+        for (SubgraphBlockLayout.Crossing c : crossings) {
+            if (children.containsKey(c.member())) {
+                double[] p = pad.computeIfAbsent(c.member(), k -> new double[2]);
+                p[c.entering() != reversed ? 0 : 1] = CROSSED_BORDER_LEVEL;
+            }
+        }
+        for (int i = 0; i < items.size(); i++) {
+            SubgraphBlockLayout.Item item = items.get(i);
+            double[] p = pad.get(item.id());
+            if (p != null) {
+                double extra = p[0] + p[1];
+                items.set(i, new SubgraphBlockLayout.Item(item.id(), item.width() + (vertical ? 0 : extra),
+                        item.height() + (vertical ? extra : 0)));
             }
         }
         SubgraphBlockLayout.CrossedBlock placed = SubgraphBlockLayout.layoutCrossed(items, links, crossings, direction);
@@ -188,8 +224,19 @@ final class SubgraphBlocks {
         rects.put(sub.id(), new double[] {0, 0, f[2], f[3]});
         for (SubgraphBlockLayout.Item item : items) {
             Point c = block.centers().get(item.id());
-            rects.put(item.id(), new double[] {c.x() - item.width() / 2 - f[0], c.y() - item.height() / 2 - f[1],
-                    item.width(), item.height()});
+            double x = c.x() - item.width() / 2 - f[0];
+            double y = c.y() - item.height() / 2 - f[1];
+            CrossedBlock child = children.get(item.id());
+            if (child == null) {
+                rects.put(item.id(), new double[] {x, y, item.width(), item.height()});
+                continue;
+            }
+            double low = pad.getOrDefault(item.id(), new double[2])[0];
+            for (Map.Entry<String, double[]> e : child.block().rects().entrySet()) {
+                double[] r = e.getValue();
+                rects.put(e.getKey(), new double[] {x + r[0] + (vertical ? 0 : low), y + r[1] + (vertical ? low : 0),
+                        r[2], r[3]});
+            }
         }
         Map<Integer, Point> ports = new LinkedHashMap<>();
         for (int k = 0; k < crossings.size(); k++) {
