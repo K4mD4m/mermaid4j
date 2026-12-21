@@ -53,6 +53,8 @@ public final class FlowchartPng {
     private static final double CLUSTER_STROKE = 1;
     private static final double LABEL_FONT_SIZE = 14;
     private static final double TITLE_FONT_SIZE = 18;
+    /** Chrome draws SVG text about a quarter pixel below the integer baseline of the title. */
+    private static final double TITLE_BASELINE_SHIFT = 0.25;
     private static final double NODE_WRAP_WIDTH = 120;
     private static final double EDGE_WRAP_WIDTH = 200;
     private static final double COLLAPSED_SEPARATOR_GAP = 8;
@@ -185,7 +187,7 @@ public final class FlowchartPng {
 
     private static void drawTitle(Graphics2D g, Flowchart chart, Layout layout) {
         chart.title().ifPresent(title -> TextPainter.paintLine(g, title, TITLE_FONT_SIZE,
-                layout.x() + layout.width() / 2, layout.y() - ViewBox.TITLE_OFFSET));
+                layout.x() + layout.width() / 2, layout.y() - ViewBox.TITLE_OFFSET + TITLE_BASELINE_SHIFT));
     }
 
     /** Edge lines and markers, then the label backgrounds and the label text on top of them. */
