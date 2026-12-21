@@ -150,4 +150,38 @@ class SubgraphBlocksTest {
         assertEquals(100, result.ports().get(0).x(), 0.5);
         assertEquals(200, result.block().width(), 0.5);
     }
+
+    @Test
+    void nestedCrossedEntering() {
+        var result = crossed("""
+                flowchart TB
+                    X --> i1
+                    subgraph O
+                    subgraph I
+                    i1
+                    end
+                    end
+                """, "O");
+        assertEquals(199, result.block().height(), 0.5);
+        assertEquals(58, result.block().rects().get("I")[1], 0.5);
+        assertEquals(117, result.block().rects().get("I")[3], 0.5);
+        assertEquals(106, result.block().rects().get("i1")[1], 0.5);
+    }
+
+    @Test
+    void nestedCrossedLeaving() {
+        var result = crossed("""
+                flowchart TB
+                    i1 --> X
+                    subgraph O
+                    subgraph I
+                    i1
+                    end
+                    end
+                """, "O");
+        assertEquals(199, result.block().height(), 0.5);
+        assertEquals(48, result.block().rects().get("I")[1], 0.5);
+        assertEquals(117, result.block().rects().get("I")[3], 0.5);
+        assertEquals(96, result.block().rects().get("i1")[1], 0.5);
+    }
 }
