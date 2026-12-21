@@ -614,6 +614,10 @@ public final class NaiveLayout {
             if (ported && !edge.label().isEmpty() && !insideBlock(edge, blocks)) {
                 mid = labelNearTarget(from, to, vertical, mid, label);
             }
+            if (!vertical && !edge.label().isEmpty()) {
+                // Mermaid's ELK layout of horizontal flows places the label box 0.5 px above the edge line.
+                mid = new Point(mid.x(), mid.y() - 0.5);
+            }
             routes.add(new EdgeRoute(i, points, mid, label[0], label[1]));
         }
         return routes;
