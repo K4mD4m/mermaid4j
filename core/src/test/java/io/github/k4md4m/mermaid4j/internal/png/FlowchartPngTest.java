@@ -260,6 +260,23 @@ class FlowchartPngTest {
         assertTrue(ink, "the title is drawn on its baseline");
     }
 
+    @Test
+    void titleBaselineMatchesSvgText() throws IOException {
+        // Same document as corpus docs-001, whose reference PNG has the title ink centre 18.80 px from the top.
+        Rendered r = render("---\ntitle: Node\n---\nflowchart LR\n    id");
+        double sum = 0;
+        double moment = 0;
+        for (int y = 0; y < 30; y++) {
+            for (int x = 0; x < r.image().getWidth(); x++) {
+                int rgb = r.image().getRGB(x, y);
+                double ink = 255 - ((rgb >> 16 & 0xFF) + (rgb >> 8 & 0xFF) + (rgb & 0xFF)) / 3.0;
+                sum += ink;
+                moment += ink * (y + 0.5);
+            }
+        }
+        assertEquals(18.80, moment / sum, 0.05);
+    }
+
     /** Bounding box {minX, maxX, minY, maxY} of the ink in a rectangle of diagram coordinates, or null. */
     private static double[] inkIn(Rendered r, double x0, double y0, double x1, double y1) {
         double[] b = {Double.MAX_VALUE, -1, Double.MAX_VALUE, -1};
