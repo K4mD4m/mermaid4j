@@ -5,8 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.k4md4m.mermaid4j.internal.model.ClassDef;
 import java.awt.Color;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class PngStyleTest {
@@ -21,6 +23,34 @@ class PngStyleTest {
         assertEquals(new Color(0, 0, 255), PngStyle.parseColor("rgb(0%,0%,100%)"));
         assertEquals(new Color(0xFFA500), PngStyle.parseColor("Orange"));
         assertEquals(0, PngStyle.parseColor("none").getAlpha());
+    }
+
+    @Test
+    void parsesEveryCssColourName() {
+        assertEquals(new Color(0xADD8E6), PngStyle.parseColor("lightblue"));
+        assertEquals(new Color(0x663399), PngStyle.parseColor("RebeccaPurple"));
+        assertEquals(new Color(0x9ACD32), PngStyle.parseColor("yellowgreen"));
+        assertEquals(0, PngStyle.parseColor("transparent").getAlpha());
+        assertNull(PngStyle.parseColor("lightblurple"));
+    }
+
+    @Test
+    void readsHexAlpha() {
+        assertEquals(new Color(255, 0, 0, 136), PngStyle.parseColor("#f008"));
+        assertEquals(new Color(255, 0, 0, 128), PngStyle.parseColor("#ff000080"));
+        assertNull(PngStyle.parseColor("#ff000"));
+        assertNull(PngStyle.parseColor("#ff00008"));
+    }
+
+    @Test
+    void onlyNodesStartWithTheDefaultAndNodeClasses() {
+        Map<String, ClassDef> defs = Map.of(
+                "default", new ClassDef("default", List.of("fill:red", "stroke:red"), List.of()),
+                "node", new ClassDef("node", List.of("stroke:blue"), List.of()));
+        PngStyle node = PngStyle.resolveNode(defs, List.of(), List.of());
+        assertEquals(Color.RED, node.fill().orElseThrow());
+        assertEquals(Color.BLUE, node.stroke().orElseThrow());
+        assertEquals(PngStyle.NONE, PngStyle.resolve(defs, List.of(), List.of()));
     }
 
     @Test

@@ -4,7 +4,7 @@ package io.github.k4md4m.mermaid4j.internal.model;
 import java.util.Objects;
 
 /**
- * The configuration read from the {@code config:} block of the front matter.
+ * The configuration read from the front matter {@code config:} block and the init directives.
  *
  * @param look the look, such as {@code neo} or {@code classic}
  * @param layout the layout algorithm name, such as {@code elk} or {@code dagre}
@@ -21,7 +21,7 @@ public record FlowchartConfig(String look, String layout, String theme, boolean 
     }
 
     /**
-     * Returns the defaults used when the front matter sets nothing.
+     * Returns the defaults used when the source sets nothing.
      *
      * @return look {@code neo}, layout {@code elk}, theme {@code redux-color}, HTML labels on
      */
