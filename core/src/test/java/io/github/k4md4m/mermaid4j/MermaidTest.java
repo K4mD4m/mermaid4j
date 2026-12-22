@@ -14,6 +14,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 class MermaidTest {
 
@@ -37,6 +38,17 @@ class MermaidTest {
     void rejectsInvalidDiagram() {
         assertThrows(MermaidSyntaxException.class, () -> Mermaid.render("this is not a diagram"));
         assertThrows(IllegalArgumentException.class, () -> Mermaid.render(""));
+    }
+
+    @Test
+    @Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void rendersSubgraphsThatContainEachOther() {
+        String nested = "flowchart TB\nn0\nsubgraph S0\nsubgraph 2\nsubgraph S0\nend\nend\nend\n";
+        String mutual = "flowchart TB\nsubgraph c\nd-->x\nsubgraph S1\nc-->x\nend\nend\ne-->d\n";
+        for (String source : new String[] {nested, mutual}) {
+            assertTrue(Mermaid.render(source).startsWith("<svg"));
+            assertTrue(Mermaid.render("---\nconfig:\n  layout: dagre\n---\n" + source).startsWith("<svg"));
+        }
     }
 
     private static BufferedImage decode(byte[] png) throws IOException {

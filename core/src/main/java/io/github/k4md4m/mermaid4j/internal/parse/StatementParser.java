@@ -91,12 +91,50 @@ final class StatementParser {
         return subgraphs;
     }
 
-    /** Checks that every subgraph was closed. */
+    /** Checks that every subgraph was closed and removes memberships that close a containment cycle. */
     void finish() {
         if (!open.isEmpty()) {
             throw new ParseException("Line " + open.peek().line + ": subgraph '" + open.peek().title
                     + "' has no matching 'end'");
         }
+        breakContainmentCycles();
+    }
+
+    /**
+     * Ids can be reopened, so subgraphs may end up containing each other. As Mermaid does, the subgraphs
+     * are visited from last to first and a membership that would close a cycle is skipped.
+     */
+    private void breakContainmentCycles() {
+        Set<String> ids = new HashSet<>();
+        for (FlowSubgraph sg : subgraphs) {
+            ids.add(sg.id());
+        }
+        Map<String, String> parents = new HashMap<>();
+        for (int k = subgraphs.size() - 1; k >= 0; k--) {
+            FlowSubgraph sg = subgraphs.get(k);
+            List<String> members = new ArrayList<>(sg.members().size());
+            for (String member : sg.members()) {
+                if (!ids.contains(member)) {
+                    members.add(member);
+                } else if (!isSelfOrAncestor(member, sg.id(), parents)) {
+                    parents.put(member, sg.id());
+                    members.add(member);
+                }
+            }
+            if (members.size() != sg.members().size()) {
+                subgraphs.set(k, new FlowSubgraph(sg.id(), sg.title(), members, sg.direction(), sg.metadata(),
+                        sg.titleType(), sg.classes()));
+            }
+        }
+    }
+
+    private static boolean isSelfOrAncestor(String candidate, String id, Map<String, String> parents) {
+        for (String current = id; current != null; current = parents.get(current)) {
+            if (current.equals(candidate)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     List<FlowEdge> edges() {
