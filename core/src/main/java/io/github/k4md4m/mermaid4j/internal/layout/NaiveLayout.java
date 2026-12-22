@@ -59,7 +59,9 @@ public final class NaiveLayout {
                             source.config().htmlLabels()));
         }
         Map<String, SubgraphBlocks.Block> blocks = SubgraphBlocks.build(full, sizeById);
-        Flowchart chart = reduce(full, blocks, sizeById);
+        CrossedFrames frames = CrossedFrames.of(full, sizeById);
+        blocks.putAll(frames.blocks());
+        Flowchart chart = reduce(full, blocks, sizeById, frames.edges());
         Set<String> fixed = new HashSet<>(collapsedIds);
         fixed.addAll(blocks.keySet());
         List<FlowNode> nodes = chart.nodes();
@@ -76,7 +78,7 @@ public final class NaiveLayout {
         for (int r = 0; r < gaps.length; r++) {
             open[r] = gaps[r] == SPACING;
         }
-        Placement placement = placeAll(chart, index, rank, sizes, fixed, blocks, gaps);
+        Placement placement = placeAll(chart, index, rank, sizes, fixed, blocks, gaps, frames.offsets());
         Channels channels = channels(full, index, rank, open, ports(full, placement.byId()), placement.byId());
         boolean widened = false;
         for (int r = 0; r < gaps.length; r++) {
@@ -87,7 +89,7 @@ public final class NaiveLayout {
         }
         if (widened) {
             // cross-axis positions and slots do not depend on the gaps; only the rank ends move
-            placement = placeAll(chart, index, rank, sizes, fixed, blocks, gaps);
+            placement = placeAll(chart, index, rank, sizes, fixed, blocks, gaps, frames.offsets());
             channels = channels(full, index, rank, open, ports(full, placement.byId()), placement.byId());
         }
         Map<String, double[]> byId = placement.byId();
@@ -117,10 +119,10 @@ public final class NaiveLayout {
 
     /** Places the nodes with the given gaps, then the subgraphs and blocks, and moves the content to the origin. */
     private static Placement placeAll(Flowchart chart, Map<String, Integer> index, int[] rank, double[][] sizes,
-            Set<String> fixed, Map<String, SubgraphBlocks.Block> blocks, double[] gaps) {
+            Set<String> fixed, Map<String, SubgraphBlocks.Block> blocks, double[] gaps, List<double[]> offsets) {
         List<FlowNode> nodes = chart.nodes();
         double[][] centers = place(chart, index, rank, sizes, gaps);
-        centerLoneNodes(chart, index, rank, centers);
+        centerLoneNodes(chart, index, rank, centers, offsets);
         Map<String, double[]> rects = new HashMap<>();
         List<double[]> clusterRects = clusters(chart, index, centers, sizes, rects);
         double[][] over = overflows(chart, sizes, fixed);
@@ -151,7 +153,7 @@ public final class NaiveLayout {
      * the id of the subgraph, so edges that end at the subgraph still find it.
      */
     private static Flowchart reduce(Flowchart chart, Map<String, SubgraphBlocks.Block> blocks,
-            Map<String, double[]> sizeById) {
+            Map<String, double[]> sizeById, List<FlowEdge> edges) {
         if (blocks.isEmpty()) {
             return chart;
         }
@@ -178,7 +180,7 @@ public final class NaiveLayout {
             }
         }
         nodes.addAll(blockNodes);
-        return new Flowchart(chart.direction(), chart.title(), chart.config(), nodes, chart.edges(), kept,
+        return new Flowchart(chart.direction(), chart.title(), chart.config(), nodes, edges, kept,
                 chart.classDefs());
     }
 
@@ -438,10 +440,11 @@ public final class NaiveLayout {
 
     /**
      * Moves a node that is alone in its rank to the mean cross-axis position of its neighbours, as ELK does,
-     * instead of leaving it in the middle of the widest rank.
+     * instead of leaving it in the middle of the widest rank. An edge that ends inside a block counts from its
+     * port, given by {@code offsets}, not from the block center.
      */
     private static void centerLoneNodes(Flowchart chart, Map<String, Integer> index, int[] rank,
-            double[][] centers) {
+            double[][] centers, List<double[]> offsets) {
         int cross = chart.direction() == Direction.TB || chart.direction() == Direction.BT ? 0 : 1;
         int[] count = new int[centers.length + 1];
         for (int r : rank) {
@@ -453,13 +456,15 @@ public final class NaiveLayout {
             }
             double sum = 0;
             int neighbours = 0;
-            for (FlowEdge e : chart.edges()) {
+            for (int k = 0; k < chart.edges().size(); k++) {
+                FlowEdge e = chart.edges().get(k);
                 Integer from = index.get(e.from());
                 Integer to = index.get(e.to());
                 if (from == null || to == null || from.equals(to) || (from != i && to != i)) {
                     continue;
                 }
-                sum += centers[from == i ? to : from][cross];
+                int own = from == i ? 0 : 1;
+                sum += centers[from == i ? to : from][cross] + offsets.get(k)[1 - own] - offsets.get(k)[own];
                 neighbours++;
             }
             if (neighbours > 0) {
