@@ -7,7 +7,6 @@ import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.FlowSubgraph;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
-import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.text.ClassicTextMetrics;
 import io.github.k4md4m.mermaid4j.internal.text.LabelText;
 import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
@@ -56,12 +55,10 @@ final class DagreOutput {
         double[] size = classic
                 ? ClassicNodeSizing.measure(node.shape(), node.label(), node.metadata())
                 : NodeSizing.measure(node.shape(), node.label(), node.metadata(), htmlLabels);
-        double height = data.height;
-        // Only the classic cylinder is sized as its whole outline; the other sizes are already layout boxes.
-        if (classic && node.shape() == NodeShape.CYLINDER) {
-            height -= 2 * NodeSizing.overflow(node.shape(), data.width, data.height)[1];
-        }
-        return new NodeBox(node.id(), data.x, data.y, data.width, height, size[2], size[3]);
+        // The graph holds whole outlines; a node box leaves out what the shape draws past it, such as cylinder caps.
+        double[] over = NodeSizing.overflow(node.shape(), data.width, data.height);
+        return new NodeBox(node.id(), data.x, data.y, data.width - 2 * over[0], data.height - 2 * over[1], size[2],
+                size[3]);
     }
 
     private static List<EdgeRoute> routes(Flowchart chart, DagreGraph<NodeData, EdgeData> graph) {

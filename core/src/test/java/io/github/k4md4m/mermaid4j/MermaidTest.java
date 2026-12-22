@@ -74,6 +74,23 @@ class MermaidTest {
     }
 
     @Test
+    void reportsLayoutLimitFromBothRenderMethods() {
+        StringBuilder definition = new StringBuilder("---\nconfig:\n  layout: dagre\n---\nflowchart TB\n");
+        for (int i = 0; i < 100; i++) {
+            definition.append('n').append(i).append("-->n").append(i + 1).append('\n');
+        }
+        for (int i = 0; i < 300; i++) {
+            definition.append("n0-->n100\n");
+        }
+
+        MermaidLimitException e = assertThrows(MermaidLimitException.class,
+                () -> Mermaid.render(definition.toString()));
+
+        assertEquals("layout dummy nodes", e.limit());
+        assertThrows(MermaidLimitException.class, () -> Mermaid.renderPng(definition.toString()));
+    }
+
+    @Test
     void pixelLimitThrows() {
         RenderOptions options = RenderOptions.defaults().withMaxPngPixels(100);
         MermaidLimitException e = assertThrows(MermaidLimitException.class,

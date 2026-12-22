@@ -16,8 +16,10 @@ import java.util.Objects;
  * Entry point for rendering Mermaid diagrams to SVG or PNG.
  *
  * <p>Only flowcharts are supported: a definition starts with {@code flowchart} or {@code graph}
- * followed by a direction. Nodes are placed on a simple grid, so the picture follows Mermaid's
- * structure but not yet its exact positions.
+ * followed by a direction. A chart that asks for {@code layout: dagre} is laid out like Mermaid's
+ * dagre layout, except when it has a self loop, an edge that ends at a subgraph, or a subgraph that
+ * no edge crosses or that sets its own direction. Those charts, and most others, are placed on a
+ * simple grid, so the picture follows Mermaid's structure but not yet its exact positions.
  *
  * <p>The methods are stateless and perform no I/O, so they are safe to call from several threads at
  * the same time.
@@ -43,19 +45,20 @@ public final class Mermaid {
 
     /**
      * Renders a Mermaid diagram definition to an SVG document. The limits of {@code options} are
-     * checked while parsing, before layout.
+     * checked while parsing, before layout. The dagre layout has two fixed limits of its own: on the
+     * dummy nodes that long edges and subgraphs need ({@code "layout dummy nodes"}) and on the work
+     * of ranking the nodes ({@code "layout ranking work"}).
      *
      * @param definition the diagram source in Mermaid syntax
      * @param options the render options, including the input limits
      * @return the rendered SVG document, never {@code null}
      * @throws NullPointerException if an argument is {@code null}
-     * @throws MermaidLimitException if the definition exceeds an input limit
+     * @throws MermaidLimitException if the definition exceeds an input limit or a layout limit
      * @throws MermaidSyntaxException if the definition is malformed
      */
     public static String render(String definition, RenderOptions options) {
         Flowchart chart = parse(definition, options);
-        Layout layout = NaiveLayout.layout(chart);
-        return FlowchartSvg.render(chart, layout);
+        return FlowchartSvg.render(chart, layout(chart));
     }
 
     /**
@@ -82,15 +85,23 @@ public final class Mermaid {
      * @param options the render options, including the limits
      * @return the PNG file contents, never {@code null}
      * @throws NullPointerException if an argument is {@code null}
-     * @throws MermaidLimitException if the definition or the image exceeds a limit; the limit name
+     * @throws MermaidLimitException if the definition, the layout or the image exceeds a limit; the limit name
      *     of the image size is {@code "png pixels"}
      * @throws MermaidSyntaxException if the definition is malformed
      */
     public static byte[] renderPng(String definition, RenderOptions options) {
         Flowchart chart = parse(definition, options);
-        Layout layout = NaiveLayout.layout(chart);
+        Layout layout = layout(chart);
         try {
             return FlowchartPng.render(chart, layout, options.maxPngPixels());
+        } catch (LimitException e) {
+            throw new MermaidLimitException(e.limit(), e.max(), e.found(), e);
+        }
+    }
+
+    private static Layout layout(Flowchart chart) {
+        try {
+            return NaiveLayout.layout(chart);
         } catch (LimitException e) {
             throw new MermaidLimitException(e.limit(), e.max(), e.found(), e);
         }
