@@ -214,12 +214,13 @@ class CrossedFramesTest {
 
                         subgraph one
                         a1
+                        a2
                         end
                         subgraph two
                         b1-->b2
                         end
                         a1-->b1
-                        b2-->|go|a1
+                        b2-->|go|a2
                     """));
             boolean vertical = direction.equals("TB") || direction.equals("BT");
             int sign = direction.equals("BT") || direction.equals("RL") ? -1 : 1;
@@ -252,7 +253,7 @@ class CrossedFramesTest {
                     lineMidpoint(layout, second[0] - 10, vertical, sign), 0.1, direction);
 
             double last = 0;
-            for (NodeBox node : layout.nodes().subList(1, 3)) {
+            for (NodeBox node : layout.nodes().subList(2, 4)) {
                 last = Math.max(last, vertical ? node.cx() + node.width() / 2 : node.cy() + node.height() / 2);
             }
             assertEquals(last + 24, vertical ? two.x() + two.width() : two.y() + two.height(), 0.01, direction);
@@ -278,6 +279,29 @@ class CrossedFramesTest {
             }
         }
         return sum / 2;
+    }
+
+    @Test
+    void feedbackEdgeSharingPortLineTakesFallback() {
+        for (String direction : List.of("TB", "LR")) {
+            String source = "flowchart " + direction + """
+
+                        subgraph A
+                        a1
+                        end
+                        subgraph B
+                        b1
+                        end
+                        a1-->|req|b1
+                        b1-->|resp|a1
+                    """;
+            assertTrue(frames(source).blocks().isEmpty(), direction);
+            List<EdgeRoute> edges = NaiveLayout.layout(FlowchartParser.parse(source)).edges();
+            Point req = edges.get(0).points().get(0);
+            Point resp = edges.get(1).points().get(0);
+            double apart = direction.equals("TB") ? req.x() - resp.x() : req.y() - resp.y();
+            assertTrue(Math.abs(apart) > 1, direction + " " + req + " " + resp);
+        }
     }
 
     @Test
