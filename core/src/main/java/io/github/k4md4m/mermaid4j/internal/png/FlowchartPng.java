@@ -270,7 +270,7 @@ public final class FlowchartPng {
             AffineTransform centred = g.getTransform();
             g.translate(0, mediaShift(node, box));
             PngStyle style = node == null ? PngStyle.NONE
-                    : PngStyle.resolve(chart.classDefs(), node.classes(), node.styles());
+                    : PngStyle.resolveNode(chart.classDefs(), node.classes(), node.styles());
             // The reference draws the text shape as a bare rect without frame, fill or shadow.
             FlowSubgraph collapsed = node == null ? subgraphs.get(box.id()) : null;
             if (collapsed != null && collapsed.collapsed()) {
