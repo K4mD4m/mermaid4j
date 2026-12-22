@@ -136,6 +136,35 @@ final class SubgraphBlocks {
     }
 
     /**
+     * Members that the line of a leaving crossing edge has on its right: those that the same member reaches by
+     * an edge declared after the crossing edge and before another leaving edge of that member. The lines of the
+     * member then stand on both sides, in declaration order.
+     */
+    private static List<String> precedes(List<FlowEdge> edges, boolean[] feedback, Map<String, String> owner,
+            int crossing) {
+        String source = leavingSource(edges.get(crossing), feedback[crossing], owner);
+        List<String> result = new ArrayList<>();
+        List<String> pending = new ArrayList<>();
+        for (int i = crossing + 1; source != null && i < edges.size(); i++) {
+            FlowEdge edge = edges.get(i);
+            if (source.equals(leavingSource(edge, feedback[i], owner))) {
+                result.addAll(pending);
+                pending.clear();
+            } else if (source.equals(owner.get(edge.from())) && owner.containsKey(edge.to())) {
+                pending.add(owner.get(edge.to()));
+            }
+        }
+        return result;
+    }
+
+    /** The member a crossing edge leaves the subgraph from, or null if the edge does not leave it. */
+    private static String leavingSource(FlowEdge edge, boolean reversed, Map<String, String> owner) {
+        String from = owner.get(reversed ? edge.to() : edge.from());
+        String to = owner.get(reversed ? edge.from() : edge.to());
+        return to == null ? from : null;
+    }
+
+    /**
      * A laid out crossed subgraph.
      *
      * @param block the frame and the rects of the members
@@ -199,7 +228,7 @@ final class SubgraphBlocks {
             } else if (from != null || to != null) {
                 // a feedback edge is laid out reversed, so it crosses the border on the other side
                 crossings.add(new SubgraphBlockLayout.Crossing(from != null ? from : to,
-                        (to != null) != feedback[i]));
+                        (to != null) != feedback[i], precedes(edges, feedback, owner, i)));
                 edgeIndex.add(i);
             }
         }

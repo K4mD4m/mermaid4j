@@ -2,6 +2,8 @@
 package io.github.k4md4m.mermaid4j.internal.layout;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -126,8 +128,19 @@ final class SubgraphBlockLayout {
      *
      * @param member the member the edge ends on
      * @param entering whether the edge comes in (towards the first layer) rather than leaves
+     * @param precedes members the line of the edge has on its right because of the edge declaration order
      */
-    record Crossing(String member, boolean entering) {
+    record Crossing(String member, boolean entering, List<String> precedes) {
+
+        /**
+         * Creates a crossing whose declaration order puts no member on its right.
+         *
+         * @param member the member the edge ends on
+         * @param entering whether the edge comes in
+         */
+        Crossing(String member, boolean entering) {
+            this(member, entering, List.of());
+        }
     }
 
     /**
@@ -145,8 +158,11 @@ final class SubgraphBlockLayout {
      * <p>A crossing edge has a port dummy in a layer of zero thickness before the first real layer (entering)
      * or after the last (leaving), and a 1 px long-edge dummy in every layer it passes. Dummies stand in the
      * order of the crossings, 12 right of the members of their layer; the line of a leaving edge passes left
-     * of a member (13 px from it) that has a leaving edge declared later. A member with several neighbours on
-     * one side is centred between the outermost of them; the other members keep their place.
+     * of a member (13 px from it) that has a leaving edge declared later or that the crossing precedes. Members
+     * that an entering line leads to stand after the other members of their layer. A member with several
+     * neighbours on one side is centred on the middle one, or between the two middle ones; the other members
+     * keep their place. When a member with an entering line is one of two successors of its predecessor, the
+     * line runs straight into it and the predecessor is straight with its other successor.
      *
      * @param items the members in declaration order
      * @param links the edges between members
@@ -176,6 +192,10 @@ final class SubgraphBlockLayout {
             int layer = rank.get(item.id());
             layerSize[layer] = Math.max(layerSize[layer], horizontal ? item.width() : item.height());
         }
+        List<Item> ordered = new ArrayList<>(items);
+        // entering lines run after the members they pass, so their targets come last to avoid crossings
+        ordered.sort(Comparator.comparing(item -> rank.get(item.id()) > 0
+                && known.stream().anyMatch(c -> c.entering() && c.member().equals(item.id()))));
         // dummies[k] holds the dummy ids of crossing k, in layer order
         List<List<String>> dummies = new ArrayList<>();
         List<Link> all = new ArrayList<>(links);
@@ -183,8 +203,8 @@ final class SubgraphBlockLayout {
         for (int k = 0; k < known.size(); k++) {
             dummies.add(chain(k, known.get(k), rank, layers, all, allRank, size));
         }
-        Map<String, Double> center = pack(items, dummies, known, rank, size, layers);
-        centre(items, links, dummies, known, rank, center, size, layers);
+        Map<String, Double> center = pack(ordered, dummies, known, rank, size, layers);
+        centre(ordered, links, dummies, known, rank, center, size, layers);
         List<Double> ports = new ArrayList<>();
         double min = Double.POSITIVE_INFINITY;
         double max = Double.NEGATIVE_INFINITY;
@@ -276,7 +296,8 @@ final class SubgraphBlockLayout {
                 if (rank.get(item.id()) != layerOf(id)) {
                     continue;
                 }
-                if (!after.isEmpty() || exitsLater(item.id(), k, known)) {
+                if (!after.isEmpty() || exitsLater(item.id(), k, known)
+                        || known.get(k).precedes().contains(item.id())) {
                     after.add(item);
                 } else {
                     d = Math.max(d, center.get(item.id()) + size.get(item.id()) / 2 + PORT_MARGIN);
@@ -321,7 +342,7 @@ final class SubgraphBlockLayout {
     }
 
     /**
-     * Centres every member with several neighbours on one side between the outermost of them: first by its
+     * Centres every member with several neighbours on one side on the middle of them: first by its
      * predecessors from the first layer down, then by its successors from the last layer up. Overlaps in a layer
      * are resolved by moving members right.
      */
@@ -353,12 +374,55 @@ final class SubgraphBlockLayout {
                 after.get(member).add(ids.get(0));
             }
         }
+        Map<Integer, String> straight = straightEntries(dummies, known, before, after);
         for (int layer = 0; layer < layers; layer++) {
             align(items, before, rank, center, size, layer);
         }
         for (int layer = layers - 1; layer >= 0; layer--) {
             align(items, after, rank, center, size, layer);
         }
+        for (Map.Entry<Integer, String> entry : straight.entrySet()) {
+            int k = entry.getKey();
+            String member = known.get(k).member();
+            String source = entry.getValue();
+            // the source has two ports on this side, the upper one straight to its other successor
+            String other = after.get(source).get(0);
+            center.put(source, center.get(other) + portOffset(size.get(source)));
+            double line = center.get(member) + portOffset(size.get(member));
+            for (String id : dummies.get(k)) {
+                center.put(id, line);
+            }
+        }
+    }
+
+    /**
+     * Finds the entering lines that run straight into their member: the member has one other predecessor, which
+     * has one other successor. The edge between the two members then no longer takes part in alignment.
+     */
+    private static Map<Integer, String> straightEntries(List<List<String>> dummies, List<Crossing> known,
+            Map<String, List<String>> before, Map<String, List<String>> after) {
+        Map<Integer, String> straight = new LinkedHashMap<>();
+        for (int k = 0; k < known.size(); k++) {
+            String member = known.get(k).member();
+            List<String> near = before.get(member);
+            if (!known.get(k).entering() || dummies.get(k).isEmpty() || near.size() != 2) {
+                continue;
+            }
+            for (String source : List.copyOf(near)) {
+                if (after.containsKey(source) && after.get(source).size() == 2) {
+                    near.remove(source);
+                    after.get(source).remove(member);
+                    straight.put(k, source);
+                    break;
+                }
+            }
+        }
+        return straight;
+    }
+
+    /** Distance from the middle of a side to either of the two ports on it, which keep 10 px to the corners. */
+    private static double portOffset(double side) {
+        return (side - 20) / 6;
     }
 
     private static void align(List<Item> items, Map<String, List<String>> neighbours, Map<String, Integer> rank,
@@ -371,13 +435,12 @@ final class SubgraphBlockLayout {
             List<String> near = neighbours.get(item.id());
             double c = center.get(item.id());
             if (near.size() > 1) {
-                double lo = Double.POSITIVE_INFINITY;
-                double hi = Double.NEGATIVE_INFINITY;
+                List<Double> at = new ArrayList<>();
                 for (String id : near) {
-                    lo = Math.min(lo, center.get(id));
-                    hi = Math.max(hi, center.get(id));
+                    at.add(center.get(id));
                 }
-                c = (lo + hi) / 2;
+                Collections.sort(at);
+                c = (at.get((at.size() - 1) / 2) + at.get(at.size() / 2)) / 2;
             }
             center.put(item.id(), Math.max(c, edge + SAME_LAYER_GAP + size.get(item.id()) / 2));
             edge = center.get(item.id()) + size.get(item.id()) / 2;
