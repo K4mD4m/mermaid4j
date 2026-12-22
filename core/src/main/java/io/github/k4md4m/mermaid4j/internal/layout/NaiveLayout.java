@@ -109,7 +109,7 @@ public final class NaiveLayout {
             double titleWidth = TextMeasurer.width(LabelText.parse(sub.title()).plainText(), FONT_SIZE);
             clusterBoxes.add(new ClusterBox(sub.id(), r[0], r[1], r[2], r[3], titleWidth, LINE_HEIGHT));
         }
-        List<EdgeRoute> routes = routes(full, byId, blocks, channels);
+        List<EdgeRoute> routes = routes(full, byId, blocks, frames, channels);
         return withBounds(boxes, boxOver, routes, clusterBoxes);
     }
 
@@ -579,7 +579,7 @@ public final class NaiveLayout {
     }
 
     private static List<EdgeRoute> routes(Flowchart chart, Map<String, double[]> boxes,
-            Map<String, SubgraphBlocks.Block> blocks, Channels channels) {
+            Map<String, SubgraphBlocks.Block> blocks, CrossedFrames frames, Channels channels) {
         Map<String, Double> ports = ports(chart, boxes);
         Set<String> diamonds = new HashSet<>();
         for (FlowNode node : chart.nodes()) {
@@ -598,6 +598,7 @@ public final class NaiveLayout {
             }
             List<Point> points;
             boolean ported = false;
+            boolean framed = false;
             if (edge.from().equals(edge.to())) {
                 points = loop(from);
             } else {
@@ -607,6 +608,13 @@ public final class NaiveLayout {
                 points = ported
                         ? ported(from, to, fp, tp, vertical, diamonds.contains(edge.from()), diamonds.contains(edge.to()), channels.tracks().get(i))
                         : straight(from, to);
+                List<Point> crossing = ported
+                        ? frames.route(i, chart, points.get(0), points.get(points.size() - 1), boxes)
+                        : null;
+                if (crossing != null) {
+                    points = crossing;
+                    framed = true;
+                }
             }
             Point a = points.get(0);
             Point b = points.get(points.size() - 1);
@@ -618,6 +626,9 @@ public final class NaiveLayout {
             double[] label = rankLabelSize(edge, chart.config().htmlLabels());
             if (ported && !edge.label().isEmpty() && !insideBlock(edge, blocks)) {
                 mid = labelNearTarget(from, to, vertical, mid, label);
+            }
+            if (framed && !edge.label().isEmpty()) {
+                mid = onRoute(points, vertical, mid);
             }
             if (!vertical && !edge.label().isEmpty()) {
                 // Mermaid's ELK layout of horizontal flows places the label box 0.5 px above the edge line.
@@ -636,6 +647,21 @@ public final class NaiveLayout {
             }
         }
         return false;
+    }
+
+    /** Moves a label position along the cross axis onto the part of the route that passes its main coordinate. */
+    private static Point onRoute(List<Point> points, boolean vertical, Point mid) {
+        double at = vertical ? mid.y() : mid.x();
+        for (int i = 1; i < points.size(); i++) {
+            Point p = points.get(i - 1);
+            Point q = points.get(i);
+            double from = vertical ? p.y() : p.x();
+            double to = vertical ? q.y() : q.x();
+            if (from != to && at >= Math.min(from, to) && at <= Math.max(from, to)) {
+                return onAxes(vertical ? p.x() : p.y(), at, vertical);
+            }
+        }
+        return mid;
     }
 
     /**
