@@ -960,7 +960,7 @@ public final class NaiveLayout {
         return over;
     }
 
-    private static Layout withBounds(List<NodeBox> nodes, double[][] over, List<EdgeRoute> routes,
+    static Layout withBounds(List<NodeBox> nodes, double[][] over, List<EdgeRoute> routes,
             List<ClusterBox> clusters) {
         double[] box = {Double.MAX_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE};
         for (int i = 0; i < nodes.size(); i++) {
