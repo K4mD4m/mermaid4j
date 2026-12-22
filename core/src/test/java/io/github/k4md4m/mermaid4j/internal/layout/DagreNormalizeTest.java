@@ -25,7 +25,7 @@ class DagreNormalizeTest {
 
     @Test
     void putsTheLabelRankInTheMiddleOfTheEdge() {
-        Map<Edge, Integer> labelRanks = rankFlowchart();
+        Map<Edge, Integer> labelRanks = rankFlowchart(graph);
 
         Map<String, Integer> ranks =
                 Map.of("UI", 1, "Cache", 4, "API", 4, "Auth", 7, "Orders", 7, "DB", 11);
@@ -40,7 +40,7 @@ class DagreNormalizeTest {
 
     @Test
     void splitsEdgesIntoOneDummyPerRank() {
-        List<DagreNormalize.Chain> chains = DagreNormalize.run(graph, rankFlowchart());
+        List<DagreNormalize.Chain> chains = DagreNormalize.run(graph, rankFlowchart(graph));
 
         DagreNormalize.parentDummyChains(graph, chains);
 
@@ -59,7 +59,7 @@ class DagreNormalizeTest {
 
     @Test
     void givesTheLabelDummyTheSizeOfTheLabel() {
-        List<DagreNormalize.Chain> chains = DagreNormalize.run(graph, rankFlowchart());
+        List<DagreNormalize.Chain> chains = DagreNormalize.run(graph, rankFlowchart(graph));
 
         List<NodeData> labels = graph.nodeIds().stream()
                 .map(graph::nodeAttributes)
@@ -79,7 +79,7 @@ class DagreNormalizeTest {
 
     @Test
     void addsBorderNodesInEveryRankOfASubgraph() {
-        List<DagreNormalize.Chain> chains = DagreNormalize.run(graph, rankFlowchart());
+        List<DagreNormalize.Chain> chains = DagreNormalize.run(graph, rankFlowchart(graph));
         DagreNormalize.parentDummyChains(graph, chains);
 
         Map<String, DagreNormalize.Borders> borders = DagreNormalize.addBorderSegments(graph);
@@ -95,7 +95,7 @@ class DagreNormalizeTest {
 
     @Test
     void undoRestoresEdgesWithAPointPerDummy() {
-        Map<Edge, Integer> labelRanks = rankFlowchart();
+        Map<Edge, Integer> labelRanks = rankFlowchart(graph);
         Map<Edge, EdgeData> original = new LinkedHashMap<>();
         graph.edges().forEach(edge -> original.put(edge, graph.edgeAttributes(edge)));
         List<DagreNormalize.Chain> chains = DagreNormalize.run(graph, labelRanks);
@@ -125,7 +125,7 @@ class DagreNormalizeTest {
 
     @Test
     void undoKeepsTheLabelSizeOfAHorizontalLayout() {
-        List<DagreNormalize.Chain> chains = DagreNormalize.run(graph, rankFlowchart());
+        List<DagreNormalize.Chain> chains = DagreNormalize.run(graph, rankFlowchart(graph));
         DagreCoordinates.adjust(graph, Direction.LR);
 
         DagreNormalize.undo(graph, chains);
@@ -205,7 +205,7 @@ class DagreNormalizeTest {
     }
 
     /** Ranks the flowchart as the layout does and returns the ranks of its labels. */
-    private Map<Edge, Integer> rankFlowchart() {
+    static Map<Edge, Integer> rankFlowchart(DagreGraph<NodeData, EdgeData> graph) {
         DagreAcyclic.makeSpaceForEdgeLabels(graph, 50);
         DagreAcyclic.run(graph);
         DagreNesting.Nesting nesting = DagreNesting.run(graph);
