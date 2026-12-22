@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-package io.github.k4md4m.mermaid4j.internal.png;
+package io.github.k4md4m.mermaid4j.internal.render;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
