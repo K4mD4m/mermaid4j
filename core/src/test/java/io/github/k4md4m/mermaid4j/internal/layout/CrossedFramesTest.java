@@ -82,6 +82,69 @@ class CrossedFramesTest {
     }
 
     @Test
+    void placesLabelOfCrossingEdgeOnItsRoute() {
+        for (String direction : List.of("TB", "BT", "LR", "RL")) {
+            Layout layout = NaiveLayout.layout(FlowchartParser.parse("flowchart " + direction + """
+
+                        c1-->|go|a2
+                        subgraph one
+                        a1-->a2
+                        end
+                        subgraph three
+                        c1-->c2
+                        end
+                    """));
+            EdgeRoute route = layout.edges().get(0);
+            boolean vertical = direction.equals("TB") || direction.equals("BT");
+            // an LR or RL label sits 0.5 px above its line
+            Point label = new Point(route.label().x(), route.label().y() + (vertical ? 0 : 0.5));
+            boolean onRoute = false;
+            for (int i = 1; i < route.points().size(); i++) {
+                Point p = route.points().get(i - 1);
+                Point q = route.points().get(i);
+                onRoute |= label.x() >= Math.min(p.x(), q.x()) - 0.1 && label.x() <= Math.max(p.x(), q.x()) + 0.1
+                        && label.y() >= Math.min(p.y(), q.y()) - 0.1 && label.y() <= Math.max(p.y(), q.y()) + 0.1;
+            }
+            assertTrue(onRoute, direction + " " + label + " " + route.points());
+        }
+    }
+
+    @Test
+    void routesThroughFrameBordersInEveryDirection() {
+        for (String direction : List.of("TB", "BT", "LR", "RL")) {
+            Layout layout = NaiveLayout.layout(FlowchartParser.parse("flowchart " + direction + """
+
+                        c1-->a2
+                        subgraph one
+                        a1-->a2
+                        end
+                        subgraph three
+                        c1-->c2
+                        end
+                    """));
+            boolean vertical = direction.equals("TB") || direction.equals("BT");
+            int sign = direction.equals("BT") || direction.equals("RL") ? -1 : 1;
+            List<Point> points = layout.edges().get(0).points();
+            for (int i = 1; i < points.size(); i++) {
+                Point p = points.get(i - 1);
+                Point q = points.get(i);
+                assertTrue(Math.abs(p.x() - q.x()) < 0.01 || Math.abs(p.y() - q.y()) < 0.01,
+                        direction + " " + points);
+                assertTrue(sign * (vertical ? q.y() - p.y() : q.x() - p.x()) >= -0.01, direction + " " + points);
+            }
+            // 10 px beyond the frame it leaves and 10 px before the frame it enters
+            for (ClusterBox frame : layout.clusters()) {
+                double start = vertical ? frame.y() : frame.x();
+                double end = start + (vertical ? frame.height() : frame.width());
+                boolean leaving = frame.id().equals("three");
+                double expected = (sign > 0) == leaving ? end + 10 : start - 10;
+                assertTrue(points.stream().anyMatch(p -> Math.abs((vertical ? p.y() : p.x()) - expected) < 0.01),
+                        direction + " " + frame.id() + " " + points);
+            }
+        }
+    }
+
+    @Test
     void liftsEdgesBetweenBlocksAndDropsEdgesWithinOne() {
         CrossedFrames result = frames("""
                 flowchart LR

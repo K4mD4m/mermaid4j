@@ -140,9 +140,8 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
         if (out == null && in == null && around == null) {
             return null;
         }
-        boolean vertical = chart.direction() == Direction.TB || chart.direction() == Direction.BT;
-        int main = vertical ? 1 : 0;
-        int sign = chart.direction() == Direction.BT || chart.direction() == Direction.RL ? -1 : 1;
+        boolean vertical = isVertical(chart);
+        int sign = sign(chart);
         // u grows in the direction of the chart, v is the cross-axis coordinate
         double ua = sign * (vertical ? a.y() : a.x());
         double ub = sign * (vertical ? b.y() : b.x());
@@ -157,34 +156,9 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
             if (Math.abs(va - vb) <= 0.5) {
                 return null;
             }
-            bend(path, va, vb, leaveAt(chart, around, e.from(), boxes, main, sign, ub));
-        } else {
-            double line = va;
-            double gapStart = ua;
-            if (out != null) {
-                double[] frame = boxes.get(out.block());
-                line = frame[1 - main] + out.cross();
-                gapStart = span(frame, main, sign)[1];
-                double exit = gapStart + PORT_BORDER;
-                bend(path, va, line, leaveAt(chart, out.block(), e.from(), boxes, main, sign, exit));
-                path.add(new double[] {line, exit});
-            }
-            double target = vb;
-            double gapEnd = ub;
-            if (in != null) {
-                double[] frame = boxes.get(in.block());
-                target = frame[1 - main] + in.cross();
-                gapEnd = span(frame, main, sign)[0];
-            }
-            if (gapEnd < gapStart) {
-                return null;
-            }
-            bend(path, line, target, (gapStart + gapEnd) / 2);
-            if (in != null) {
-                double entry = gapEnd - PORT_BORDER;
-                path.add(new double[] {target, entry});
-                bend(path, target, vb, enterAt(chart, in.block(), e.to(), boxes, main, sign, entry));
-            }
+            bend(path, va, vb, leaveAt(chart, around, e.from(), boxes, vertical ? 1 : 0, sign, ub));
+        } else if (!across(path, chart, e, out, in, new double[] {va, ua}, new double[] {vb, ub}, boxes)) {
+            return null;
         }
         path.add(new double[] {vb, ub});
         List<Point> points = new ArrayList<>();
@@ -192,6 +166,51 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
             points.add(vertical ? new Point(p[0], sign * p[1]) : new Point(sign * p[1], p[0]));
         }
         return points;
+    }
+
+    /**
+     * Adds the bends of an edge that crosses one or two frames, from {@code a} to {@code b}, both {v, u}.
+     * Returns false when the frames do not follow each other in the chart direction.
+     */
+    private boolean across(List<double[]> path, Flowchart chart, FlowEdge e, Line out, Line in, double[] a,
+            double[] b, Map<String, double[]> boxes) {
+        int main = isVertical(chart) ? 1 : 0;
+        int sign = sign(chart);
+        double line = a[0];
+        double gapStart = a[1];
+        if (out != null) {
+            double[] frame = boxes.get(out.block());
+            line = frame[1 - main] + out.cross();
+            gapStart = span(frame, main, sign)[1];
+            double exit = gapStart + PORT_BORDER;
+            bend(path, a[0], line, leaveAt(chart, out.block(), e.from(), boxes, main, sign, exit));
+            path.add(new double[] {line, exit});
+        }
+        double target = b[0];
+        double gapEnd = b[1];
+        if (in != null) {
+            double[] frame = boxes.get(in.block());
+            target = frame[1 - main] + in.cross();
+            gapEnd = span(frame, main, sign)[0];
+        }
+        if (gapEnd < gapStart) {
+            return false;
+        }
+        bend(path, line, target, (gapStart + gapEnd) / 2);
+        if (in != null) {
+            double entry = gapEnd - PORT_BORDER;
+            path.add(new double[] {target, entry});
+            bend(path, target, b[0], enterAt(chart, in.block(), e.to(), boxes, main, sign, entry));
+        }
+        return true;
+    }
+
+    private static boolean isVertical(Flowchart chart) {
+        return chart.direction() == Direction.TB || chart.direction() == Direction.BT;
+    }
+
+    private static int sign(Flowchart chart) {
+        return chart.direction() == Direction.BT || chart.direction() == Direction.RL ? -1 : 1;
     }
 
     private String blockAround(FlowEdge e) {
