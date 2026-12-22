@@ -149,4 +149,17 @@ class DagreInputTest {
         assertEquals(List.of("x"), graph.children("B"));
         assertEquals(List.of("A", "y"), graph.roots());
     }
+
+    @Test
+    void measuresEntityCodesDecodedInMarkdownEdgeLabels() {
+        String head = "---\nconfig:\n  look: classic\n  layout: dagre\n---\nflowchart LR\n  A -->|\"`";
+        var coded = input(head + "x #35;#35;#35; y`\"| B").orElseThrow();
+        var plain = input(head + "x ### y`\"| B").orElseThrow();
+
+        var codedEdge = coded.edgeAttributes(coded.edges().get(0));
+        var plainEdge = plain.edgeAttributes(plain.edges().get(0));
+
+        assertEquals(plainEdge.labelWidth, codedEdge.labelWidth, 0.001);
+        assertEquals(plainEdge.labelHeight, codedEdge.labelHeight, 0.001);
+    }
 }

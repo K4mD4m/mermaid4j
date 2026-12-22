@@ -309,4 +309,10 @@ class TextPainterTest {
             assertEquals(List.of(row("a b", false, false)), TextPainter.titleRow(source), source);
         }
     }
+
+    @Test
+    void markdownEdgeRowsDecodeEntityCodes() {
+        List<List<MarkdownRows.Word>> rows = TextPainter.edgeRows("x #35;#35;#35; y", true, 200, 14);
+        assertEquals(List.of("x", "###", "y"), rows.get(0).stream().map(w -> w.text().strip()).toList());
+    }
 }

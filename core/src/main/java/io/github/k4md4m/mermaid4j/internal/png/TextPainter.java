@@ -91,7 +91,9 @@ final class TextPainter {
      * @return the rows
      */
     static List<List<MarkdownRows.Word>> edgeRows(String source, boolean markdown, double wrap, double fontPx) {
-        return markdown ? MarkdownRows.split(source, true, wrap, fontPx) : plainRows(source, wrap, fontPx);
+        return markdown
+                ? MarkdownRows.split(LabelText.parse(source).displayText(), true, wrap, fontPx)
+                : plainRows(source, wrap, fontPx);
     }
 
     /**
