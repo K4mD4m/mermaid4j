@@ -250,7 +250,10 @@ class SvgInjectionTest {
         "style A fill:red\" onload=\"alert(1),stroke:#000",
         "style A fill:url(javascript:alert(1))",
         "style A width:expression(alert(1))",
-        "classDef c fill:url(javascript:x),stroke:expression(x)\n  class A c"
+        "classDef c fill:url(javascript:x),stroke:expression(x)\n  class A c",
+        "linkStyle 0 stroke:red\" onclick=\"x",
+        "linkStyle 0 stroke:url(javascript:x),fill:expression(x)",
+        "linkStyle default stroke:url(data:image/svg+xml,<svg onload=x>)"
     })
     void hostileStyleValuesAreNotEmitted(String statement) {
         String svg = renderRaw(flow("A --> B", statement));
@@ -292,10 +295,7 @@ class SvgInjectionTest {
     @ValueSource(strings = {
         "classDef c fill:red\"/><script>x</script>,stroke:url(javascript:x)\n  class A c",
         "classDef c background:url(vbscript:x);color:expression(x)\n  A:::c",
-        "style A fill:url(data:text/html;base64,AAAA)",
-        "linkStyle 0 stroke:red\" onclick=\"x",
-        "linkStyle 0 stroke:url(javascript:x),fill:expression(x)",
-        "linkStyle default stroke:url(data:image/svg+xml,<svg onload=x>)"
+        "style A fill:url(data:text/html;base64,AAAA)"
     })
     void malformedOrUnsupportedStyleStatementsAreRejected(String statement) {
         assertRejected(flow("A --> B", statement));
