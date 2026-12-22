@@ -155,6 +155,11 @@ final class DagreGraph<N, E> {
         return keyOrder(node(id).successors.keySet());
     }
 
+    /** Whether at least one edge leads from the first node to the second. */
+    boolean hasSuccessor(String v, String w) {
+        return node(v).successors.containsKey(w);
+    }
+
     List<String> sources() {
         return nodeIds().stream().filter(id -> node(id).in.isEmpty()).toList();
     }
@@ -172,11 +177,20 @@ final class DagreGraph<N, E> {
     }
 
     private static List<String> keyOrder(Collection<String> ids) {
-        // The sort is stable, so ids that are not array indices keep their insertion order.
-        return ids.stream().sorted(Comparator.comparingLong(DagreGraph::arrayIndex)).toList();
+        // Most graphs have no id that is an array index, and the layout asks for this order very often.
+        for (String id : ids) {
+            if (arrayIndex(id) != Long.MAX_VALUE) {
+                // The sort is stable, so ids that are not array indices keep their insertion order.
+                return ids.stream().sorted(Comparator.comparingLong(DagreGraph::arrayIndex)).toList();
+            }
+        }
+        return List.copyOf(ids);
     }
 
     private static long arrayIndex(String id) {
+        if (id.isEmpty() || id.charAt(0) < '0' || id.charAt(0) > '9') {
+            return Long.MAX_VALUE;
+        }
         boolean digits = INTEGER.matcher(id).matches() && Long.parseLong(id) <= MAX_INDEX;
         return digits ? Long.parseLong(id) : Long.MAX_VALUE;
     }

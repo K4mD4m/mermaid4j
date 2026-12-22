@@ -2,6 +2,7 @@
 package io.github.k4md4m.mermaid4j.internal.layout;
 
 import io.github.k4md4m.mermaid4j.internal.layout.DagreGraph.Edge;
+import io.github.k4md4m.mermaid4j.internal.parse.LimitException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -17,6 +18,12 @@ import java.util.function.ToIntFunction;
  * Graphs"), following {@code dagre/rank/} of dagre-d3-es 7.0.14, including the way it breaks ties.
  */
 final class DagreNetworkSimplex {
+
+    /**
+     * The most work spent on improving the ranking, counted as the number of exchanged tree edges
+     * times the number of nodes and edges, as each exchange visits them all.
+     */
+    static final int MAX_WORK = 5_000_000;
 
     /** An edge of the simplified graph: all parallel edges between two nodes. */
     private record Merged(int weight, int minlen) {}
@@ -45,6 +52,7 @@ final class DagreNetworkSimplex {
      *
      * @return the rank of each ranked node, in the node order of the graph
      * @throws IllegalArgumentException if the ranked nodes are not a connected acyclic graph
+     * @throws LimitException if the ranking needs more than {@link #MAX_WORK}
      */
     static <N, E> Map<String, Integer> rank(
             DagreGraph<N, E> graph, ToIntFunction<Edge> minlen, ToIntFunction<Edge> weight) {
@@ -82,8 +90,14 @@ final class DagreNetworkSimplex {
         feasibleTree(ids.get(0));
         numberTree();
         computeCutValues();
+        int size = ids.size() + graph.edges().size();
+        int work = 0;
         Edge leaving = leaveEdge();
         while (leaving != null) {
+            work += size;
+            if (work > MAX_WORK) {
+                throw new LimitException("layout ranking work", MAX_WORK, work);
+            }
             exchange(leaving, enterEdge(leaving));
             leaving = leaveEdge();
         }
@@ -218,7 +232,7 @@ final class DagreNetworkSimplex {
         cutValues.clear();
         for (String child : postorder.subList(0, postorder.size() - 1)) {
             String parent = parents.get(child);
-            boolean childIsTail = graph.successors(child).contains(parent);
+            boolean childIsTail = graph.hasSuccessor(child, parent);
             Edge treeEdge = childIsTail ? new Edge(child, parent, "") : new Edge(parent, child, "");
             int cutValue = graph.edgeAttributes(treeEdge).weight();
             for (Edge edge : incidentEdges(child)) {
@@ -251,7 +265,7 @@ final class DagreNetworkSimplex {
 
     /** Returns the edge with the least slack that reconnects the two parts of the tree. */
     private Edge enterEdge(Edge leaving) {
-        boolean forward = graph.successors(leaving.v()).contains(leaving.w());
+        boolean forward = graph.hasSuccessor(leaving.v(), leaving.w());
         String v = forward ? leaving.v() : leaving.w();
         String w = forward ? leaving.w() : leaving.v();
         // With the root on the tail side, the subtree below the edge is on the head side.
@@ -281,7 +295,7 @@ final class DagreNetworkSimplex {
         for (int i = postorder.size() - 2; i >= 0; i--) {
             String v = postorder.get(i);
             String parent = parents.get(v);
-            boolean tail = graph.successors(v).contains(parent);
+            boolean tail = graph.hasSuccessor(v, parent);
             int minlen = graph.edgeAttributes(
                             tail ? new Edge(v, parent, "") : new Edge(parent, v, ""))
                     .minlen();
