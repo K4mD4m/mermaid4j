@@ -143,17 +143,36 @@ final class NodeShapes {
 
     /** Parses {@code @{ shape: x, label: "y" }}; any subset of keys is accepted. */
     private static Match metadata(String text, int pos) {
-        int from = pos + 2;
-        boolean quoted = false;
+        int close = find(text, pos + 2, '}');
+        return close < 0 ? null : fields(text.substring(pos + 2, close), close + 1);
+    }
+
+    /**
+     * Returns the index of the first {@code stop} outside quotes, or -1. A quote opens only at
+     * the start of a key or value, so that of {@code it's} is literal, and only the same quote
+     * closes it.
+     */
+    private static int find(String text, int from, char stop) {
+        char quote = 0;
+        boolean atStart = true;
+        boolean inValue = false;
         for (int k = from; k < text.length(); k++) {
             char c = text.charAt(k);
-            if (c == '"') {
-                quoted = !quoted;
-            } else if (c == '}' && !quoted) {
-                return fields(text.substring(from, k), k + 1);
+            if (quote != 0) {
+                quote = c == quote ? 0 : quote;
+            } else if (c == stop) {
+                return k;
+            } else if (atStart && (c == '"' || c == '\'')) {
+                quote = c;
+                atStart = false;
+            } else if (c == ',' || c == ':' && !inValue) {
+                inValue = c == ':';
+                atStart = true;
+            } else if (!Character.isWhitespace(c)) {
+                atStart = false;
             }
         }
-        return null;
+        return -1;
     }
 
     private static String unquote(String s) {
@@ -167,32 +186,28 @@ final class NodeShapes {
         String label = null;
         LabelType type = LabelType.TEXT;
         Map<String, String> kept = new HashMap<>();
-        int start = 0;
-        boolean quoted = false;
-        for (int k = 0; k <= body.length(); k++) {
-            if (k < body.length() && body.charAt(k) == '"') {
-                quoted = !quoted;
-            } else if (k == body.length() || body.charAt(k) == ',' && !quoted) {
-                String pair = body.substring(start, k);
-                int colon = pair.indexOf(':');
-                start = k + 1;
-                if (colon < 0) {
-                    continue;
-                }
-                String key = unquote(pair.substring(0, colon).strip());
-                String raw = pair.substring(colon + 1).strip();
-                // Labels.of also drops the backticks inside double quotes.
-                String value = raw.startsWith("'") ? unquote(raw) : Labels.of(raw).text();
-                if (key.equals("shape")) {
-                    shape = value;
-                } else if (key.equals("label")) {
-                    // Mermaid keeps the backticks of a metadata label as literal text.
-                    label = unquote(raw);
-                    // Mermaid's sanitizeNodeLabelType maps the absent metadata labelType to markdown.
-                    type = LabelType.MARKDOWN;
-                } else if (KEPT_KEYS.contains(key) && !value.isEmpty()) {
-                    kept.put(key, value);
-                }
+        for (int start = 0; start <= body.length();) {
+            int comma = find(body, start, ',');
+            int stop = comma < 0 ? body.length() : comma;
+            String pair = body.substring(start, stop);
+            int colon = pair.indexOf(':');
+            start = stop + 1;
+            if (colon < 0) {
+                continue;
+            }
+            String key = unquote(pair.substring(0, colon).strip());
+            String raw = pair.substring(colon + 1).strip();
+            // Labels.of also drops the backticks inside double quotes.
+            String value = raw.startsWith("'") ? unquote(raw) : Labels.of(raw).text();
+            if (key.equals("shape")) {
+                shape = value;
+            } else if (key.equals("label")) {
+                // Mermaid keeps the backticks of a metadata label as literal text.
+                label = unquote(raw);
+                // Mermaid's sanitizeNodeLabelType maps the absent metadata labelType to markdown.
+                type = LabelType.MARKDOWN;
+            } else if (KEPT_KEYS.contains(key) && !value.isEmpty()) {
+                kept.put(key, value);
             }
         }
         return new Match(shape == null || shape.isEmpty() ? null : lookup(shape),
