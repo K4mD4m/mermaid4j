@@ -41,4 +41,12 @@ class LabelTextTest {
         assertEquals("" + LabelText.EMPTY_ICON, LabelText.parse("fab:fa-nosuchicon").displayText());
         assertEquals("" + LabelText.EMPTY_ICON, LabelText.parse("fa:fa-ban").displayText());
     }
+
+    @Test
+    void readsLineBreakTags() {
+        for (String source : new String[] {"a<br>b", "a<br/>b", "a<BR />b", "a\\nb"}) {
+            assertEquals("a\nb", LabelText.parse(source).plainText(), source);
+        }
+        assertEquals("<br>", LabelText.parse("#lt;br#gt;").plainText());
+    }
 }

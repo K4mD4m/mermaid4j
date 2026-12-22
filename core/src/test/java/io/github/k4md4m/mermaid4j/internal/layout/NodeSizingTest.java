@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.k4md4m.mermaid4j.internal.layout;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
@@ -209,5 +210,12 @@ class NodeSizingTest {
         assertEquals(NodeSizing.measure(NodeShape.FILLED_CIRCLE, "x")[0],
                 NodeSizing.measure(NodeShape.FRAMED_CIRCLE, "x")[0], 1e-9);
         assertEquals(14, NodeSizing.measure(NodeShape.SMALL_CIRCLE, "x")[0], 1e-9);
+    }
+
+    @Test
+    void lineBreakTagAndBackslashNSizeLikeARealLineBreak() {
+        double[] expected = NodeSizing.measure(NodeShape.RECT, "a\nb");
+        assertArrayEquals(expected, NodeSizing.measure(NodeShape.RECT, "a<br/>b"), 1e-9);
+        assertArrayEquals(expected, NodeSizing.measure(NodeShape.RECT, "a\\nb"), 1e-9);
     }
 }

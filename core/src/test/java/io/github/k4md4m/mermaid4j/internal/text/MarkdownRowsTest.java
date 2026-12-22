@@ -49,4 +49,11 @@ class MarkdownRowsTest {
             assertEquals(new MarkdownRows.Word(" ab", false, false), rows.get(0).get(15_999));
         }
     }
+
+    @Test
+    void splitsRowsAtBackslashN() {
+        List<List<MarkdownRows.Word>> rows = MarkdownRows.split("a\\nb", false, 1000, 16);
+        assertEquals(2, rows.size());
+        assertEquals(new MarkdownRows.Word("b", false, false), rows.get(1).get(0));
+    }
 }
