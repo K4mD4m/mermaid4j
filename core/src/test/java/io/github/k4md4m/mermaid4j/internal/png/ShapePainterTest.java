@@ -176,18 +176,43 @@ class ShapePainterTest {
         assertTrue((twice & 0xFF) < (once & 0xFF), "a second stroke composites over the first");
     }
 
+    @Test
+    void doubleStrokedHorizontalEdgeCoversOnlyQuarterRows() {
+        // The top stroke starts at 9.85: rounded to 9.75 it covers a quarter of row 9, twice.
+        BufferedImage image = paintBox(20.35, true);
+        assertEquals(1 - 0.75 * 0.75, coverage(image, 9), 0.01);
+        assertEquals(1 - 0.25 * 0.25, coverage(image, 10), 0.01, "9.75 to 10.75 fills three quarters of row 10, twice");
+    }
+
+    @Test
+    void singleStrokedEdgeKeepsExactCoverage() {
+        BufferedImage image = paintBox(20.35, false);
+        assertEquals(0.15, coverage(image, 9), 0.02);
+        assertEquals(0.85, coverage(image, 10), 0.02);
+    }
+
+    /** Returns how much black is on the top edge of a box painted by {@link #paintBox}. */
+    private static double coverage(BufferedImage image, int row) {
+        return 1 - (image.getRGB(20, row) & 0xFF) / 255.0;
+    }
+
     /** Paints a stroked box with a half-covered top edge and returns the pixel on that edge. */
     private static int edgePixel(boolean twice) {
+        return paintBox(20.25, twice).getRGB(20, 9);
+    }
+
+    /** Paints a 20 by 20 box with a black stroke of width 1, centred at x 20 and the given y. */
+    private static BufferedImage paintBox(double centerY, boolean twice) {
         BufferedImage image = new BufferedImage(40, 40, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = image.createGraphics();
         g.setColor(Color.WHITE);
         g.fillRect(0, 0, 40, 40);
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
-        g.translate(20, 20.25);
+        g.translate(20, centerY);
         ShapePainter.paint(g, new ShapeOutline(List.of(new ShapeOutline.Rect(-10, -10, 20, 20, 0))), PngStyle.NONE,
                 Color.WHITE, Color.BLACK, 1, ShapePainter.Shadow.NONE, twice);
         g.dispose();
-        return image.getRGB(20, 9);
+        return image;
     }
 }
