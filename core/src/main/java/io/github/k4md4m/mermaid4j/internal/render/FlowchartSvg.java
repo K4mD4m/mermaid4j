@@ -151,7 +151,7 @@ public final class FlowchartSvg {
                     "transform", "translate(" + num(c.x() + (c.width() - c.titleWidth()) / 2) + ", " + num(c.y()) + ")");
             if (chart.config().htmlLabels()) {
                 htmlLabel(w, c.titleWidth(), c.titleHeight(), "display: table-cell; white-space: nowrap; line-height: 1.5;",
-                        "nodeLabel", "", plain(sub.title()));
+                        "nodeLabel", "", plain(sub.title()), sub.titleType() == LabelType.MARKDOWN, false);
             } else {
                 textRows(w, plain(sub.title()), sub.titleType() == LabelType.MARKDOWN, false, Double.MAX_VALUE);
             }
@@ -280,7 +280,7 @@ public final class FlowchartSvg {
                 htmlLabel(w, route.labelWidth(), route.labelHeight(),
                         "display: table-cell; white-space: nowrap; line-height: 1.5; max-width: "
                                 + num(EDGE_WRAP_WIDTH) + "px; text-align: center;",
-                        "edgeLabel", "", plain(e.label()));
+                        "edgeLabel", "", plain(e.label()), e.labelType() == LabelType.MARKDOWN, true);
             } else {
                 textRows(w, plain(e.label()), e.labelType() == LabelType.MARKDOWN, true, EDGE_WRAP_WIDTH);
             }
@@ -335,7 +335,7 @@ public final class FlowchartSvg {
         htmlLabel(w, box.labelWidth(), box.labelHeight(),
                 "display: table-cell; white-space: nowrap; line-height: 1.5; max-width: " + num(NODE_WRAP_WIDTH)
                         + "px; text-align: center;",
-                "nodeLabel", "", plain(sub.title()));
+                "nodeLabel", "", plain(sub.title()), sub.titleType() == LabelType.MARKDOWN, false);
         w.end();
         w.empty("line", "class", "collapsed-separator", "x1", num(x + PADDING), "y1", num(separatorY),
                 "x2", num(x + box.width() - PADDING), "y2", num(separatorY), "stroke-dasharray", "3, 3");
@@ -410,7 +410,7 @@ public final class FlowchartSvg {
             if (htmlLabels) {
                 htmlLabel(w, box.labelWidth(), box.labelHeight(), nodeLabelStyle(node.shape(), media, node.label(), box.labelWidth()),
                         node.labelType() == LabelType.MARKDOWN ? "nodeLabel markdown-node-label" : "nodeLabel",
-                        style.label(), text);
+                        style.label(), text, node.labelType() == LabelType.MARKDOWN, true);
             } else {
                 textRows(w, text, node.labelType() == LabelType.MARKDOWN, false, NODE_WRAP_WIDTH);
             }
@@ -496,14 +496,79 @@ public final class FlowchartSvg {
         w.end().end();
     }
 
-    /** Writes {@code foreignObject > div > span > p > text}, the HTML label structure Mermaid uses. */
+    /**
+     * Writes {@code foreignObject > div > span > p}, the HTML label structure Mermaid uses. A line break in the
+     * text becomes a {@code br} element if {@code breaks} is set, and a space otherwise.
+     */
     private static void htmlLabel(SvgWriter w, double width, double height, String divStyle, String spanClass,
-            String spanStyle, String text) {
+            String spanStyle, String text, boolean markdown, boolean breaks) {
         w.start("foreignObject", "width", num(width), "height", num(height));
         w.start("div", "xmlns", XHTML, "style", divStyle);
         w.start("span", styled(spanStyle, "class", spanClass));
-        w.start("p").text(text).end();
-        w.end().end().end();
+        w.start("p");
+        if (markdown) {
+            markdownText(w, text, breaks);
+        } else {
+            String[] lines = text.split("\\R", -1);
+            for (int i = 0; i < lines.length; i++) {
+                if (i > 0) {
+                    lineBreak(w, breaks);
+                }
+                w.text(lines[i]);
+            }
+        }
+        w.end().end().end().end();
+    }
+
+    private static void lineBreak(SvgWriter w, boolean breaks) {
+        if (breaks) {
+            w.empty("br");
+        } else {
+            w.text(" ");
+        }
+    }
+
+    /** Writes Markdown text with bold runs in {@code strong} and italic runs in {@code em} elements. */
+    private static void markdownText(SvgWriter w, String text, boolean breaks) {
+        // A Markdown paragraph has no leading or trailing line breaks.
+        List<List<MarkdownRows.Word>> rows = MarkdownRows.split(text.strip(), true, Double.MAX_VALUE, FONT_SIZE);
+        for (int i = 0; i < rows.size(); i++) {
+            if (i > 0) {
+                lineBreak(w, breaks);
+            }
+            List<String> open = new ArrayList<>(2); // outermost first
+            for (MarkdownRows.Word word : rows.get(i)) {
+                closeUnwanted(w, open, word);
+                boolean spaced = word.text().startsWith(" ");
+                if (spaced) {
+                    w.text(" ");
+                }
+                if (word.bold() && !open.contains("strong")) {
+                    w.start("strong");
+                    open.add("strong");
+                }
+                if (word.italic() && !open.contains("em")) {
+                    w.start("em");
+                    open.add("em");
+                }
+                w.text(spaced ? word.text().substring(1) : word.text());
+            }
+            for (int k = 0; k < open.size(); k++) {
+                w.end();
+            }
+        }
+    }
+
+    /** Closes elements until every element still open applies to the word. */
+    private static void closeUnwanted(SvgWriter w, List<String> open, MarkdownRows.Word word) {
+        int keep = 0;
+        while (keep < open.size() && (open.get(keep).equals("strong") ? word.bold() : word.italic())) {
+            keep++;
+        }
+        while (open.size() > keep) {
+            w.end();
+            open.remove(open.size() - 1);
+        }
     }
 
     private static void markers(SvgWriter w) {

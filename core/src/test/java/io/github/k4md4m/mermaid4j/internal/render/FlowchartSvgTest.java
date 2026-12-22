@@ -77,6 +77,25 @@ class FlowchartSvgTest {
     }
 
     @Test
+    void writesMarkdownAsElements() {
+        String svg = svg("flowchart LR\n  subgraph S[\"`**t** _u_\n  v`\"]\n    A[\"`**b *bi* c** _i_`\"]\n  end\n"
+                + "  A -->|\"`_x **y**_`\"| B");
+        assertTrue(svg.contains("<p><strong>b <em>bi</em> c</strong> <em>i</em></p>"), svg);
+        assertTrue(svg.contains("<p><em>x <strong>y</strong></em></p>"), svg);
+        assertTrue(svg.contains("<p><strong>t</strong> <em>u</em> v</p>"), svg);
+    }
+
+    @Test
+    void writesLineBreaksInHtmlLabels() {
+        String svg = svg("flowchart LR\n  A[\"one\ntwo\"] -->|\"three\nfour\"| B[\"`five\n  **six**`\"]\n"
+                + "  B --> C[\"A label that is long enough to wrap at the node wrapping width\"]");
+        assertTrue(svg.contains("<p>one<br/>two</p>"), svg);
+        assertTrue(svg.contains("<p>three<br/>four</p>"), svg);
+        assertTrue(svg.contains("<p>five<br/><strong>six</strong></p>"), svg);
+        assertTrue(svg.contains("<p>A label that is long enough to wrap at the node wrapping width</p>"), svg);
+    }
+
+    @Test
     void wrappedNodeLabelUsesBreakSpaces() throws Exception {
         Document doc = parse(svg("flowchart LR\n  A[\"A label that is long enough to wrap at the node wrapping width\"]"));
         String style = nodeDivStyle(doc);
