@@ -73,6 +73,16 @@ class PngStyleTest {
     }
 
     @Test
+    void dashPatternBelowHalfAPixelIsSolid() {
+        for (String tiny : List.of("0.001", "0.0001 0.0001", "0 0.001")) {
+            assertTrue(PngStyle.parse(List.of("stroke-dasharray:" + tiny)).dashes().orElseThrow().isEmpty(), tiny);
+        }
+        assertEquals(List.of(0.5f, 0.5f),
+                PngStyle.parse(List.of("stroke-dasharray:0.5")).dashes().orElseThrow());
+        assertEquals(List.of(5f, 5f), PngStyle.parse(List.of("stroke-dasharray:5")).dashes().orElseThrow());
+    }
+
+    @Test
     void laterDeclarationWinsUnlessEarlierIsImportant() {
         assertEquals(Color.BLUE, PngStyle.parse(List.of("fill:red", "fill:blue")).fill().orElseThrow());
         assertEquals(Color.RED, PngStyle.parse(List.of("fill:red !important", "fill:blue")).fill().orElseThrow());
