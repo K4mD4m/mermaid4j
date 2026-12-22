@@ -28,6 +28,12 @@ class ClassicTextMetricsTest {
     }
 
     @Test
+    void givesEveryIconMarkerTheWidthOfTheIconBox() {
+        assertEquals(20, ClassicTextMetrics.width(String.valueOf(LabelText.EMPTY_ICON), 16));
+        assertEquals(20, ClassicTextMetrics.width(String.valueOf(LabelText.MISSING_ICON), 16));
+    }
+
+    @Test
     void measuresEmptyTextAsZero() {
         assertEquals(0, ClassicTextMetrics.width("", 16));
     }

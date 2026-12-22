@@ -108,6 +108,7 @@ final class DagreInput {
         EdgeData data = new EdgeData();
         data.labelWidth = size[0];
         data.labelHeight = size[1];
+        data.minlen = edge.length();
         return data;
     }
 
