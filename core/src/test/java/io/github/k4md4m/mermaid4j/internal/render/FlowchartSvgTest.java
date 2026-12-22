@@ -381,6 +381,50 @@ class FlowchartSvgTest {
         assertEquals("bold", words.get(1).getAttribute("font-weight"));
     }
 
+    private static Element node(Document doc, String id) {
+        return withClass(doc, "g", "node").stream()
+                .filter(g -> g.getAttribute("id").startsWith("my-svg-flowchart-" + id + "-"))
+                .findFirst().orElseThrow();
+    }
+
+    private static String styleOf(Element node, String tag) {
+        return ((Element) node.getElementsByTagName(tag).item(0)).getAttribute("style");
+    }
+
+    @Test
+    void writesStyleStatementOnShapeAndLabel() throws Exception {
+        Document doc = parse(svg("flowchart LR\n  A --> B\n  style A fill:#f9f,stroke:#333,color:#fff"));
+        assertEquals("fill:#f9f !important;stroke:#333 !important", styleOf(node(doc, "A"), "rect"));
+        assertEquals("color:#fff !important", styleOf(node(doc, "A"), "span"));
+        assertFalse(((Element) node(doc, "B").getElementsByTagName("rect").item(0)).hasAttribute("style"));
+        assertFalse(((Element) node(doc, "B").getElementsByTagName("span").item(0)).hasAttribute("style"));
+    }
+
+    @Test
+    void writesClassDefAndLetsInlineStyleWin() throws Exception {
+        Document doc = parse(svg("flowchart LR\n  A{a}:::c --> B:::c\n  classDef c fill:#f96,color:red\n"
+                + "  style B fill:#000,color:blue"));
+        assertEquals("fill:#f96 !important", styleOf(node(doc, "A"), "polygon"));
+        assertEquals("color:red !important", styleOf(node(doc, "A"), "span"));
+        assertEquals("fill:#000 !important", styleOf(node(doc, "B"), "rect"));
+        assertEquals("color:blue !important", styleOf(node(doc, "B"), "span"));
+    }
+
+    @Test
+    void writesStylesOnPathShapesAndKeepsBracesUnfilled() throws Exception {
+        Document doc = parse(svg("flowchart LR\n  A([a]) --> B@{ shape: braces }\n"
+                + "  style A fill:red\n  style B fill:red,stroke:blue"));
+        assertEquals("fill:red !important", styleOf(node(doc, "A"), "path"));
+        NodeList paths = node(doc, "B").getElementsByTagName("path");
+        assertEquals("fill:none;stroke:blue !important", ((Element) paths.item(1)).getAttribute("style"));
+    }
+
+    @Test
+    void writesTextColorAsFillOnSvgTextLabel() throws Exception {
+        Document doc = parse(svg("---\nconfig:\n  htmlLabels: false\n---\nflowchart LR\n  A\n  style A color:red"));
+        assertEquals("fill:red !important", withClass(doc, "g", "label").get(0).getAttribute("style"));
+    }
+
     private static double[] viewBox(String svg) {
         int i = svg.indexOf("viewBox=\"") + 9;
         String[] p = svg.substring(i, svg.indexOf('"', i)).split(" ");

@@ -2,6 +2,7 @@
 package io.github.k4md4m.mermaid4j.internal.render;
 
 import static io.github.k4md4m.mermaid4j.internal.render.SvgWriter.num;
+import static io.github.k4md4m.mermaid4j.internal.render.SvgWriter.styled;
 
 import io.github.k4md4m.mermaid4j.internal.layout.ClusterBox;
 import io.github.k4md4m.mermaid4j.internal.layout.EdgeRoute;
@@ -120,7 +121,7 @@ public final class FlowchartSvg {
                     "transform", "translate(" + num(c.x() + (c.width() - c.titleWidth()) / 2) + ", " + num(c.y()) + ")");
             if (chart.config().htmlLabels()) {
                 htmlLabel(w, c.titleWidth(), c.titleHeight(), "display: table-cell; white-space: nowrap; line-height: 1.5;",
-                        "nodeLabel", plain(sub.title()));
+                        "nodeLabel", "", plain(sub.title()));
             } else {
                 textRows(w, plain(sub.title()), sub.titleType() == LabelType.MARKDOWN, false, Double.MAX_VALUE);
             }
@@ -232,7 +233,7 @@ public final class FlowchartSvg {
                 htmlLabel(w, route.labelWidth(), route.labelHeight(),
                         "display: table-cell; white-space: nowrap; line-height: 1.5; max-width: "
                                 + num(EDGE_WRAP_WIDTH) + "px; text-align: center;",
-                        "edgeLabel", plain(e.label()));
+                        "edgeLabel", "", plain(e.label()));
             } else {
                 textRows(w, plain(e.label()), e.labelType() == LabelType.MARKDOWN, true, EDGE_WRAP_WIDTH);
             }
@@ -251,7 +252,8 @@ public final class FlowchartSvg {
             }
             for (int i = 0; i < chart.nodes().size(); i++) {
                 if (chart.nodes().get(i).id().equals(box.id())) {
-                    node(w, chart.nodes().get(i), box, i, chart.config().htmlLabels());
+                    FlowNode node = chart.nodes().get(i);
+                    node(w, node, box, i, chart.config().htmlLabels(), InlineStyle.of(chart.classDefs(), node));
                     break;
                 }
             }
@@ -283,7 +285,7 @@ public final class FlowchartSvg {
         htmlLabel(w, box.labelWidth(), box.labelHeight(),
                 "display: table-cell; white-space: nowrap; line-height: 1.5; max-width: " + num(NODE_WRAP_WIDTH)
                         + "px; text-align: center;",
-                "nodeLabel", plain(sub.title()));
+                "nodeLabel", "", plain(sub.title()));
         w.end();
         w.empty("line", "class", "collapsed-separator", "x1", num(x + PADDING), "y1", num(separatorY),
                 "x2", num(x + box.width() - PADDING), "y2", num(separatorY), "stroke-dasharray", "3, 3");
@@ -317,7 +319,8 @@ public final class FlowchartSvg {
                 > TextMeasurer.lines(text, Double.MAX_VALUE, FONT_SIZE).size();
     }
 
-    private static void node(SvgWriter w, FlowNode node, NodeBox box, int index, boolean htmlLabels) {
+    private static void node(SvgWriter w, FlowNode node, NodeBox box, int index, boolean htmlLabels,
+            InlineStyle style) {
         Optional<String[]> link = node.link().flatMap(FlowchartSvg::safeLink);
         link.ifPresent(l -> {
             if (l[1].isEmpty()) {
@@ -346,17 +349,18 @@ public final class FlowchartSvg {
         boolean media = MediaBox.isMedia(node.shape());
         boolean top = "t".equals(node.metadata().get("pos"));
         if (media) {
-            NodeShapeSvg.writeMedia(w, node, box, top);
+            NodeShapeSvg.writeMedia(w, node, box, top, style);
         } else {
-            NodeShapeSvg.write(w, node.shape(), box.width(), box.height());
+            NodeShapeSvg.write(w, node.shape(), box.width(), box.height(), style);
         }
         if (NodeShapeSvg.hasLabel(node.shape())) {
             String labelOffset = media ? mediaLabelOffset(box, top) : shapeLabelOffset(node, box, htmlLabels);
-            w.start("g", "class", "label", "transform", labelOffset);
+            w.start("g", styled(htmlLabels ? style.label() : style.svgLabel(), "class", "label", "transform", labelOffset));
             String text = NodeShapeSvg.labelText(node.shape(), plain(node.label()));
             if (htmlLabels) {
                 htmlLabel(w, box.labelWidth(), box.labelHeight(), nodeLabelStyle(node.shape(), media, node.label(), box.labelWidth()),
-                        node.labelType() == LabelType.MARKDOWN ? "nodeLabel markdown-node-label" : "nodeLabel", text);
+                        node.labelType() == LabelType.MARKDOWN ? "nodeLabel markdown-node-label" : "nodeLabel",
+                        style.label(), text);
             } else {
                 textRows(w, text, node.labelType() == LabelType.MARKDOWN, false, NODE_WRAP_WIDTH);
             }
@@ -444,10 +448,10 @@ public final class FlowchartSvg {
 
     /** Writes {@code foreignObject > div > span > p > text}, the HTML label structure Mermaid uses. */
     private static void htmlLabel(SvgWriter w, double width, double height, String divStyle, String spanClass,
-            String text) {
+            String spanStyle, String text) {
         w.start("foreignObject", "width", num(width), "height", num(height));
         w.start("div", "xmlns", XHTML, "style", divStyle);
-        w.start("span", "class", spanClass);
+        w.start("span", styled(spanStyle, "class", spanClass));
         w.start("p").text(text).end();
         w.end().end().end();
     }

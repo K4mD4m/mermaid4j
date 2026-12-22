@@ -25,6 +25,17 @@ final class SvgWriter {
         return this;
     }
 
+    /** Returns the attributes with a {@code style} attribute added, unless the style is empty. */
+    static String[] styled(String style, String... attrs) {
+        if (style.isEmpty()) {
+            return attrs;
+        }
+        String[] all = java.util.Arrays.copyOf(attrs, attrs.length + 2);
+        all[attrs.length] = "style";
+        all[attrs.length + 1] = style;
+        return all;
+    }
+
     /** Closes the most recently opened element. */
     SvgWriter end() {
         out.append("</").append(open.pop()).append('>');
