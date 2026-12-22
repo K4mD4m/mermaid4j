@@ -211,6 +211,16 @@ class FlowchartPngTest {
     }
 
     @Test
+    void classDefDefaultFillsNodesUnlessTheirOwnClassSetsOne() throws IOException {
+        Rendered r = render("flowchart TD\n  A\n  B:::blue\n  classDef default fill:#f9f\n"
+                + "  classDef blue fill:#0000ff");
+        NodeBox a = r.layout().nodes().get(0);
+        NodeBox b = r.layout().nodes().get(1);
+        assertEquals(0xFF99FF, r.rgb(a.cx() + a.width() / 2 - 4, a.cy()));
+        assertEquals(0x0000FF, r.rgb(b.cx() + b.width() / 2 - 4, b.cy()));
+    }
+
+    @Test
     void chartWithoutThemeKeepsWhiteNodeFill() throws IOException {
         Rendered r = render("---\nconfig:\n  look: classic\n---\nflowchart TD\n  A");
         NodeBox n = r.layout().nodes().get(0);
