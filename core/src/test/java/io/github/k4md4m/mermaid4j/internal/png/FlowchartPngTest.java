@@ -652,4 +652,16 @@ class FlowchartPngTest {
         int plain = titleInkWidth("**Two**");
         assertTrue(markdown < plain - 8, "markdown " + markdown + " plain " + plain);
     }
+
+    @Test
+    void drawsLinkStyleStrokeOnTheEdge() throws IOException {
+        Rendered r = render("flowchart LR\n  A-->B\n  linkStyle 0 stroke:#00f,stroke-width:4px");
+        boolean blue = false;
+        for (int x = 0; x < r.image().getWidth(); x++) {
+            for (int y = 0; y < r.image().getHeight(); y++) {
+                blue |= (r.image().getRGB(x, y) & 0xFFFFFF) == 0x0000FF;
+            }
+        }
+        assertTrue(blue);
+    }
 }

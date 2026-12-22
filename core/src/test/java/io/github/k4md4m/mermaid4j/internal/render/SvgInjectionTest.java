@@ -349,4 +349,13 @@ class SvgInjectionTest {
     void apostropheInSubgraphIdIsRejectedWhenReferenced() {
         assertRejected(flow("subgraph s'1[\"t\"]", "  A", "end", "s'1 --> B"));
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"stroke:\"red\"", "stroke:<b>", "stroke:url(http://x/a)", "color:\"><script>\""})
+    void dropsHostileLinkStyleValues(String declaration) {
+        String svg = renderRaw("flowchart LR\n  A-->|x|B\n  linkStyle 0 " + declaration);
+        assertFalse(svg.contains("url(http"), svg);
+        assertFalse(svg.contains("<b>"), svg);
+        assertFalse(svg.contains("&quot;red"), svg);
+    }
 }
