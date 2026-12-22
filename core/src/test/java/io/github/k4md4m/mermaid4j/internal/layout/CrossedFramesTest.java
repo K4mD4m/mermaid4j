@@ -9,6 +9,7 @@ import io.github.k4md4m.mermaid4j.internal.parse.FlowchartParser;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class CrossedFramesTest {
@@ -20,6 +21,31 @@ class CrossedFramesTest {
             sizes.put(node.id(), new double[] {60, 30});
         }
         return CrossedFrames.of(chart, sizes);
+    }
+
+    @Test
+    void framesForARootAFeedbackEdgeThatStartsAtASubgraph() {
+        Flowchart chart = FlowchartParser.parse("""
+                flowchart TB
+                    c1-->a2
+                    subgraph one
+                    a1-->a2
+                    end
+                    subgraph two
+                    b1-->b2
+                    end
+                    subgraph three
+                    c1-->c2
+                    end
+                    one --> two
+                    three --> two
+                    two --> c2
+                """);
+        Map<String, double[]> sizes = new HashMap<>();
+        chart.nodes().forEach(n -> sizes.put(n.id(), new double[] {152, 45, 0, 0}));
+
+        assertTrue(CrossedFrames.of(chart, sizes).blocks().isEmpty());
+        assertEquals(Set.of("one", "three"), CrossedFrames.forRoot(chart, sizes).blocks().keySet());
     }
 
     @Test
