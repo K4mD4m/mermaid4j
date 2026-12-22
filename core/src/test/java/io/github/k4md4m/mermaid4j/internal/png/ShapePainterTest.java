@@ -126,7 +126,7 @@ class ShapePainterTest {
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
         g.translate(30, 30);
         ShapePainter.paint(g, new ShapeOutline(List.of(new ShapeOutline.Rect(-10, -10, 20, 20, 0))), PngStyle.NONE,
-                Color.WHITE, Color.BLACK, 2, ShapePainter.Shadow.NORMAL, false);
+                Color.WHITE, Color.BLACK, 2, ShapePainter.Shadow.NORMAL, false, new DashBudget());
         g.dispose();
         assertEquals(0xFF000000, img.getRGB(30, 20 - 1), "top stroke row");
         assertEquals(0xFF000000, img.getRGB(30, 40), "bottom stroke row");
@@ -152,7 +152,7 @@ class ShapePainterTest {
         g.fillRect(0, 0, 60, 60);
         g.translate(30, 30);
         ShapePainter.paint(g, new ShapeOutline(List.of(new ShapeOutline.Rect(-10, -10, 20, 20, 0))), PngStyle.NONE,
-                Color.WHITE, Color.WHITE, 0, shadow, false);
+                Color.WHITE, Color.WHITE, 0, shadow, false, new DashBudget());
         g.dispose();
         return img.getRGB(43, 43);
     }
@@ -164,7 +164,7 @@ class ShapePainterTest {
         g.fillRect(0, 0, 80, 50);
         g.translate(40, 25);
         ShapePainter.paint(g, ShapeOutline.drawn(shape, w, h), PngStyle.NONE, Color.WHITE,
-                Color.decode("#28253D"), 2, ShapePainter.Shadow.NONE, false);
+                Color.decode("#28253D"), 2, ShapePainter.Shadow.NONE, false, new DashBudget());
         g.dispose();
         return img;
     }
@@ -211,7 +211,7 @@ class ShapePainterTest {
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
         g.translate(20, centerY);
         ShapePainter.paint(g, new ShapeOutline(List.of(new ShapeOutline.Rect(-10, -10, 20, 20, 0))), PngStyle.NONE,
-                Color.WHITE, Color.BLACK, 1, ShapePainter.Shadow.NONE, twice);
+                Color.WHITE, Color.BLACK, 1, ShapePainter.Shadow.NONE, twice, new DashBudget());
         g.dispose();
         return image;
     }
