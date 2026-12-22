@@ -98,6 +98,14 @@ class NodeShapesTest {
     }
 
     @Test
+    void closesMetadataQuotesOnTheSameQuoteOnly() {
+        assertMatch("A@{ label: 'x, y' }", null, "x, y");
+        assertMatch("A@{ label: 'x}y' }", null, "x}y");
+        assertMatch("A@{ label: '5\" pipe' }", null, "5\" pipe");
+        assertMatch("A@{ label: it's, shape: circle }", NodeShape.CIRCLE, "it's");
+    }
+
+    @Test
     void keepsEdgeAndSubgraphMetadata() {
         var diagram = FlowchartParser.parse("flowchart TD\n  subgraph s\n  C\n  end\n  A e1@--> B\n"
                 + "  e1@{ animate: true }\n  s@{ view: collapsed }");
