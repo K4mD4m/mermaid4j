@@ -157,7 +157,8 @@ final class NodeShapes {
     }
 
     private static String unquote(String s) {
-        boolean quoted = s.length() >= 2 && s.startsWith("\"") && s.endsWith("\"");
+        boolean quoted = s.length() >= 2 && (s.startsWith("\"") && s.endsWith("\"")
+                || s.startsWith("'") && s.endsWith("'"));
         return quoted ? s.substring(1, s.length() - 1) : s;
     }
 
@@ -178,14 +179,15 @@ final class NodeShapes {
                 if (colon < 0) {
                     continue;
                 }
-                String key = pair.substring(0, colon).strip();
-                Labels parsed = Labels.of(pair.substring(colon + 1).strip());
-                String value = parsed.text();
+                String key = unquote(pair.substring(0, colon).strip());
+                String raw = pair.substring(colon + 1).strip();
+                // Labels.of also drops the backticks inside double quotes.
+                String value = raw.startsWith("'") ? unquote(raw) : Labels.of(raw).text();
                 if (key.equals("shape")) {
                     shape = value;
                 } else if (key.equals("label")) {
                     // Mermaid keeps the backticks of a metadata label as literal text.
-                    label = unquote(pair.substring(colon + 1).strip());
+                    label = unquote(raw);
                     // Mermaid's sanitizeNodeLabelType maps the absent metadata labelType to markdown.
                     type = LabelType.MARKDOWN;
                 } else if (KEPT_KEYS.contains(key) && !value.isEmpty()) {
@@ -240,13 +242,32 @@ final class NodeShapes {
     }
 
     /**
-     * Matches a shape starting at {@code pos}; returns null when none applies. Of several
-     * candidates the one that closes first wins.
+     * Matches a bracketed shape at {@code pos}, {@code @{ ... }} metadata after optional spaces
+     * and tabs, or the first followed by the second; returns null when none applies.
      */
     static Match match(String text, int pos) {
-        if (text.startsWith("@{", pos)) {
-            return metadata(text, pos);
+        Match shape = bracketed(text, pos);
+        int at = shape == null ? pos : shape.end();
+        while (at < text.length() && (text.charAt(at) == ' ' || text.charAt(at) == '\t')) {
+            at++;
         }
+        Match meta = text.startsWith("@{", at) ? metadata(text, at) : null;
+        if (meta == null) {
+            return shape;
+        }
+        return shape == null ? meta : merge(shape, meta);
+    }
+
+    /** A key in the metadata wins over the brackets; the rest comes from the brackets. */
+    private static Match merge(Match shape, Match meta) {
+        boolean relabelled = meta.label() != null;
+        return new Match(meta.shape() != null ? meta.shape() : shape.shape(),
+                relabelled ? meta.label() : shape.label(), meta.end(), meta.metadata(),
+                relabelled ? meta.labelType() : shape.labelType());
+    }
+
+    /** Of several candidates the one that closes first wins. */
+    private static Match bracketed(String text, int pos) {
         Match best = null;
         for (Syntax syn : SHAPES) {
             if (!text.startsWith(syn.open(), pos)) {
