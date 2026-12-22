@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-package io.github.k4md4m.mermaid4j.internal.png;
+package io.github.k4md4m.mermaid4j.internal.render;
 
 import io.github.k4md4m.mermaid4j.internal.model.FlowSubgraph;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
@@ -10,13 +10,18 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The colours Mermaid's neo look gives to subgraph boxes. Every subgraph takes the next colour pair in
+ * The colours Mermaid's colour themes give to subgraph boxes. Every subgraph takes the next colour pair in
  * declaration order, a parent before its children, and the pairs repeat after twelve.
  */
-final class ClusterPalette {
+public final class ClusterPalette {
 
-    /** A fill and stroke colour pair. */
-    record Pair(Color fill, Color stroke) {
+    /**
+     * A fill and stroke colour pair.
+     *
+     * @param fill the fill colour
+     * @param stroke the stroke colour
+     */
+    public record Pair(Color fill, Color stroke) {
     }
 
     // The stroke and fill of the data-color-id rules color-0 .. color-11 in the reference stylesheet.
@@ -35,9 +40,28 @@ final class ClusterPalette {
      * @param index the position of the subgraph in declaration order, from 0
      * @return the colour pair; the palette repeats after {@code 12} entries
      */
-    static Pair pair(int index) {
+    public static Pair pair(int index) {
         String[] p = PAIRS[Math.floorMod(index, PAIRS.length)];
         return new Pair(Color.decode(p[1]), Color.decode(p[0]));
+    }
+
+    /** Returns the CSS rules that colour the boxes marked with each {@code data-color-id}. */
+    static String styleRules(String svgId) {
+        StringBuilder css = new StringBuilder();
+        for (int i = 0; i < PAIRS.length; i++) {
+            String slot = "#" + svgId + " [data-color-id=\"color-" + i + "\"]";
+            String stroke = PAIRS[i][0];
+            String colors = "{stroke:" + stroke + ";fill:" + PAIRS[i][1] + ";}";
+            css.append(slot).append(".cluster rect,").append(slot).append(".node .collapsed-group").append(colors)
+                    .append(slot).append(".node .collapsed-indicator{fill:").append(stroke).append(";}")
+                    .append(slot).append(".node .collapsed-separator{stroke:").append(stroke).append(";}");
+        }
+        return css.toString();
+    }
+
+    /** Returns the value of the {@code data-color-id} attribute of a numbered subgraph. */
+    static String colorId(int index) {
+        return "color-" + Math.floorMod(index, PAIRS.length);
     }
 
     /**
@@ -47,7 +71,7 @@ final class ClusterPalette {
      * @param chart the flowchart
      * @return the position of every subgraph id, from 0
      */
-    static Map<String, Integer> indices(Flowchart chart) {
+    public static Map<String, Integer> indices(Flowchart chart) {
         Set<String> nested = new HashSet<>();
         for (FlowSubgraph sub : chart.subgraphs()) {
             nested.addAll(sub.members());

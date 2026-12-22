@@ -255,7 +255,7 @@ class FlowchartSvgTest {
         assertEquals(1, withClass(doc, "line", "collapsed-separator").size());
         assertEquals(0, withClass(doc, "g", "cluster").size());
         assertEquals(2, withClass(doc, "path", "flowchart-link").size());
-        assertFalse(doc.getDocumentElement().getTextContent().contains("A"));
+        assertFalse(withClass(doc, "g", "root").get(0).getTextContent().contains("A"));
         Element group = null;
         NodeList gs = doc.getElementsByTagName("g");
         for (int i = 0; i < gs.getLength(); i++) {
@@ -430,5 +430,37 @@ class FlowchartSvgTest {
         String[] p = svg.substring(i, svg.indexOf('"', i)).split(" ");
         return new double[] {Double.parseDouble(p[0]), Double.parseDouble(p[1]), Double.parseDouble(p[2]),
             Double.parseDouble(p[3])};
+    }
+
+    @Test
+    void usesReduxColorStylesheetWithoutTheme() {
+        String svg = svg("flowchart LR\n  subgraph one\n    A\n  end\n  subgraph two\n    B\n  end");
+        assertTrue(svg.contains("font-size:14px"), svg);
+        assertTrue(svg.contains("#28253D"), svg);
+        assertTrue(svg.contains("data-color-id=\"color-0\""), svg);
+        assertTrue(svg.contains("id=\"my-svg-two\" data-look=\"neo\" data-color-id=\"color-1\""), svg);
+    }
+
+    @Test
+    void usesDefaultThemeStylesheetAndConfiguredLook() {
+        String svg = svg("---\nconfig:\n  theme: default\n  look: classic\n---\n"
+                + "flowchart LR\n  subgraph one\n    A-->B\n  end");
+        assertTrue(svg.contains("font-size:16px"), svg);
+        assertTrue(svg.contains("#9370DB"), svg);
+        assertFalse(svg.contains("data-color-id"), svg);
+        assertFalse(svg.contains("data-look=\"neo\""), svg);
+        assertTrue(svg.contains("data-look=\"classic\""), svg);
+    }
+
+    @Test
+    void marksCollapsedSubgraphWithItsColor() throws Exception {
+        Document doc = parse(svg("flowchart LR\n  subgraph one\n    A\n  end\n  one@{ view: collapsed }"));
+        assertEquals("color-0", withClass(doc, "g", "node").get(0).getAttribute("data-color-id"));
+    }
+
+    @Test
+    void escapesLookFromConfiguration() throws Exception {
+        Document doc = parse(svg("---\nconfig:\n  look: 'a\"><script>'\n---\nflowchart LR\n  A"));
+        assertEquals(0, doc.getElementsByTagName("script").getLength());
     }
 }
