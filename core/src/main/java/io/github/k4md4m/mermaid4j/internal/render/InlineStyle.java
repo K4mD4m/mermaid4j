@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: Apache-2.0
+package io.github.k4md4m.mermaid4j.internal.render;
+
+import io.github.k4md4m.mermaid4j.internal.model.ClassDef;
+import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * The user styles of a node as they are written into {@code style} attributes. Only {@code fill},
+ * {@code stroke}, {@code stroke-width}, {@code stroke-dasharray} and {@code color} are kept, and only with a
+ * hex colour, a colour name, or numbers with an optional {@code px}. Everything else is dropped, so that no
+ * text from the input can add further CSS.
+ *
+ * @param declarations the accepted values by property name, in the order the properties first appear
+ */
+record InlineStyle(Map<String, String> declarations) {
+
+    private static final String IMPORTANT = "!important";
+    private static final String COLOR = "color";
+    private static final String FILL = "fill";
+    private static final int MAX_NAME_LENGTH = 30;
+    private static final int MAX_NUMBER_LENGTH = 12;
+    private static final int MAX_DASH_VALUES = 16;
+
+    InlineStyle {
+        declarations = Collections.unmodifiableMap(new LinkedHashMap<>(declarations));
+    }
+
+    /**
+     * Resolves the style of a node as Mermaid does: the classes {@code default} and {@code node}, the classes
+     * of the node, then its own {@code style} declarations. A later value of a property replaces an earlier one.
+     */
+    static InlineStyle of(Map<String, ClassDef> classDefs, FlowNode node) {
+        List<String> classes = new ArrayList<>(List.of("default", "node"));
+        classes.addAll(node.classes());
+        Map<String, String> result = new LinkedHashMap<>();
+        for (String name : classes) {
+            ClassDef def = classDefs.get(name);
+            if (def != null) {
+                def.styles().forEach(d -> add(result, d));
+            }
+        }
+        node.styles().forEach(d -> add(result, d));
+        return new InlineStyle(result);
+    }
+
+    /** The declarations for the shape element, empty if there are none. */
+    String shape() {
+        return join(false);
+    }
+
+    /** The declarations for a shape that must stay unfilled. */
+    String outline() {
+        return join(true);
+    }
+
+    /** The declaration for an HTML label, empty if no text colour is set. */
+    String label() {
+        return text(COLOR);
+    }
+
+    /** The declaration for an SVG text label, which takes its colour from {@code fill}. */
+    String svgLabel() {
+        return text(FILL);
+    }
+
+    private String text(String property) {
+        String value = declarations.get(COLOR);
+        return value == null ? "" : property + ":" + value + " " + IMPORTANT;
+    }
+
+    private String join(boolean unfilled) {
+        StringBuilder b = new StringBuilder();
+        declarations.forEach((key, value) -> {
+            if (!key.equals(COLOR) && !(unfilled && key.equals(FILL))) {
+                b.append(b.length() == 0 ? "" : ";").append(key).append(':').append(value).append(' ').append(IMPORTANT);
+            }
+        });
+        return b.toString();
+    }
+
+    private static void add(Map<String, String> result, String declaration) {
+        int colon = declaration.indexOf(':');
+        if (colon < 0) {
+            return;
+        }
+        String key = declaration.substring(0, colon).strip().toLowerCase(Locale.ROOT);
+        String value = declaration.substring(colon + 1).strip();
+        if (value.endsWith(IMPORTANT)) {
+            value = value.substring(0, value.length() - IMPORTANT.length()).strip();
+        }
+        boolean valid = switch (key) {
+            case FILL, "stroke", COLOR -> isColor(value);
+            case "stroke-width" -> isNumber(value);
+            case "stroke-dasharray" -> value.equals("none") || isDashList(value);
+            default -> false;
+        };
+        if (valid) {
+            result.put(key, value);
+        }
+    }
+
+    /** A hex colour of 3, 4, 6 or 8 digits, or a word of ASCII letters. */
+    private static boolean isColor(String value) {
+        if (value.startsWith("#")) {
+            int digits = value.length() - 1;
+            return (digits == 3 || digits == 4 || digits == 6 || digits == 8)
+                    && value.chars().skip(1).allMatch(c -> "0123456789abcdefABCDEF".indexOf(c) >= 0);
+        }
+        return !value.isEmpty() && value.length() <= MAX_NAME_LENGTH
+                && value.chars().allMatch(c -> c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z');
+    }
+
+    /** Digits with at most one dot and an optional {@code px}. */
+    private static boolean isNumber(String value) {
+        String s = value.endsWith("px") ? value.substring(0, value.length() - 2) : value;
+        boolean digit = false;
+        boolean dot = false;
+        if (s.length() > MAX_NUMBER_LENGTH) {
+            return false;
+        }
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c >= '0' && c <= '9') {
+                digit = true;
+            } else if (c == '.' && !dot) {
+                dot = true;
+            } else {
+                return false;
+            }
+        }
+        return digit;
+    }
+
+    /** Numbers separated by single spaces or commas. */
+    private static boolean isDashList(String value) {
+        String[] parts = value.split("[ ,]", MAX_DASH_VALUES + 1);
+        if (parts.length > MAX_DASH_VALUES) {
+            return false;
+        }
+        for (String part : parts) {
+            if (!isNumber(part)) {
+                return false;
+            }
+        }
+        return true;
+    }
+}

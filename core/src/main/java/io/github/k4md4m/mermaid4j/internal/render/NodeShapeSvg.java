@@ -2,6 +2,7 @@
 package io.github.k4md4m.mermaid4j.internal.render;
 
 import static io.github.k4md4m.mermaid4j.internal.render.SvgWriter.num;
+import static io.github.k4md4m.mermaid4j.internal.render.SvgWriter.styled;
 
 import io.github.k4md4m.mermaid4j.internal.layout.MediaBox;
 import io.github.k4md4m.mermaid4j.internal.layout.NodeBox;
@@ -30,22 +31,27 @@ final class NodeShapeSvg {
      * @param shape the node shape
      * @param width the box width
      * @param height the box height
+     * @param user the user styles of the node, written on each drawn element
      */
-    static void write(SvgWriter w, NodeShape shape, double width, double height) {
+    static void write(SvgWriter w, NodeShape shape, double width, double height, InlineStyle user) {
+        String style = user.shape();
         List<ShapeOutline.Part> parts = ShapeOutline.drawn(shape, width, height).parts();
         switch (shape) {
-            case RECT, DATA_STORE, TEXT, ROUND -> rect(w, (ShapeOutline.Rect) parts.get(0));
+            case RECT, DATA_STORE, TEXT, ROUND -> rect(w, (ShapeOutline.Rect) parts.get(0), style);
             case DIAMOND, PARALLELOGRAM, PARALLELOGRAM_ALT, TRAPEZOID, INV_TRAPEZOID, HEXAGON, NOTCHED_RECT,
-                    SUBROUTINE -> w.empty("polygon", "class", "label-container", "points", path(parts, 0).points());
-            case CYLINDER, LINED_CYLINDER, H_CYLINDER -> w.empty("path", "class", OUTER_PATH, "d", path(parts, 0).data());
-            case CIRCLE -> w.empty("circle", "class", CONTAINER, "r", num(circle(parts, 0)));
-            case SMALL_CIRCLE -> w.empty("circle", "class", "state-start", "r", num(circle(parts, 0)));
-            case DOUBLE_CIRCLE -> doubleCircle(w, circle(parts, 0), circle(parts, 1));
+                    SUBROUTINE -> w.empty("polygon",
+                    styled(style, "class", "label-container", "points", path(parts, 0).points()));
+            case CYLINDER, LINED_CYLINDER, H_CYLINDER -> w.empty("path",
+                    styled(style, "class", OUTER_PATH, "d", path(parts, 0).data()));
+            case CIRCLE -> w.empty("circle", styled(style, "class", CONTAINER, "r", num(circle(parts, 0))));
+            case SMALL_CIRCLE -> w.empty("circle",
+                    styled(style, "class", "state-start", "r", num(circle(parts, 0))));
+            case DOUBLE_CIRCLE -> doubleCircle(w, circle(parts, 0), circle(parts, 1), style);
             case DOCUMENT, LINED_DOCUMENT, TAGGED_DOCUMENT, STACKED_DOCUMENT, FRAMED_CIRCLE, FILLED_CIRCLE,
                     CROSSED_CIRCLE, FORK, HOURGLASS -> {
                 w.start("g", "class", OUTER_PATH);
                 for (int i = 0; i < parts.size(); i++) {
-                    w.empty("path", "d", path(parts, i).data());
+                    w.empty("path", styled(style, "d", path(parts, i).data()));
                 }
                 w.end();
             }
@@ -53,10 +59,12 @@ final class NodeShapeSvg {
                 // Like Mermaid, an invisible box around the strokes gives the group its full size.
                 w.start("g", "class", OUTER_PATH);
                 w.empty("path", "d", ShapeOutline.box(width, height).data(), "style", "fill:none;stroke-opacity:0");
-                w.empty("path", "d", path(parts, 0).data(), "style", "fill:none");
+                String outline = user.outline();
+                w.empty("path", "d", path(parts, 0).data(),
+                        "style", outline.isEmpty() ? "fill:none" : "fill:none;" + outline);
                 w.end();
             }
-            default -> group(w, path(parts, 0));
+            default -> group(w, path(parts, 0), style);
         }
     }
 
@@ -68,12 +76,13 @@ final class NodeShapeSvg {
      * @param node the icon or image node
      * @param box the placed node
      * @param labelTop whether the label is above the picture
+     * @param user the user styles of the node
      */
-    static void writeMedia(SvgWriter w, FlowNode node, NodeBox box, boolean labelTop) {
+    static void writeMedia(SvgWriter w, FlowNode node, NodeBox box, boolean labelTop, InlineStyle user) {
         double[] size = MediaBox.size(node.shape(), node.metadata());
         double shift = ShapeOutline.mediaShift(box.labelHeight(), labelTop);
         w.start("g", "class", OUTER_PATH, "transform", "translate(0," + num(shift) + ")");
-        w.empty("path", "d", ShapeOutline.box(size[0], size[1]).data());
+        w.empty("path", styled(user.shape(), "d", ShapeOutline.box(size[0], size[1]).data()));
         w.end();
         String img = node.metadata().getOrDefault("img", "");
         if (node.shape() == NodeShape.IMAGE_SQUARE && (img.startsWith("https://") || img.startsWith("http://"))
@@ -107,26 +116,26 @@ final class NodeShapeSvg {
         return shape == NodeShape.HOURGLASS ? "" : text;
     }
 
-    private static void rect(SvgWriter w, ShapeOutline.Rect r) {
+    private static void rect(SvgWriter w, ShapeOutline.Rect r, String style) {
         if (r.radius() > 0) {
-            w.empty("rect", "class", CONTAINER, "rx", num(r.radius()), "ry", num(r.radius()), "x", num(r.x()),
-                    "y", num(r.y()), "width", num(r.width()), "height", num(r.height()));
+            w.empty("rect", styled(style, "class", CONTAINER, "rx", num(r.radius()), "ry", num(r.radius()),
+                    "x", num(r.x()), "y", num(r.y()), "width", num(r.width()), "height", num(r.height())));
         } else {
-            w.empty("rect", "class", CONTAINER, "x", num(r.x()), "y", num(r.y()), "width", num(r.width()),
-                    "height", num(r.height()));
+            w.empty("rect", styled(style, "class", CONTAINER, "x", num(r.x()), "y", num(r.y()),
+                    "width", num(r.width()), "height", num(r.height())));
         }
     }
 
-    private static void group(SvgWriter w, ShapeOutline.Path path) {
+    private static void group(SvgWriter w, ShapeOutline.Path path, String style) {
         w.start("g", "class", OUTER_PATH);
-        w.empty("path", "d", path.data());
+        w.empty("path", styled(style, "d", path.data()));
         w.end();
     }
 
-    private static void doubleCircle(SvgWriter w, double outer, double inner) {
+    private static void doubleCircle(SvgWriter w, double outer, double inner, String style) {
         w.start("g", "class", CONTAINER);
-        w.empty("circle", "class", "outer-circle", "r", num(outer));
-        w.empty("circle", "class", "inner-circle", "r", num(inner));
+        w.empty("circle", styled(style, "class", "outer-circle", "r", num(outer)));
+        w.empty("circle", styled(style, "class", "inner-circle", "r", num(inner)));
         w.end();
     }
 
