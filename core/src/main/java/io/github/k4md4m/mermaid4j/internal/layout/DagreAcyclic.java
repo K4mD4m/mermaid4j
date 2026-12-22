@@ -37,12 +37,18 @@ final class DagreAcyclic {
 
     /** Reverses the edges that close a cycle; each keeps its attributes under a new name. */
     static <N> void run(DagreGraph<N, EdgeData> graph) {
+        // A new name may be one that the caller gave to an edge running the other way.
+        Set<Edge> taken = new HashSet<>(graph.edges());
         for (Edge edge : backEdges(graph)) {
             EdgeData data = graph.edgeAttributes(edge);
             graph.removeEdge(edge);
             data.reversed = true;
             data.forwardName = edge.name();
-            graph.setEdge(edge.w(), edge.v(), graph.newId("rev"), data);
+            String name = graph.newId("rev");
+            while (taken.contains(new Edge(edge.w(), edge.v(), name))) {
+                name = graph.newId("rev");
+            }
+            graph.setEdge(edge.w(), edge.v(), name, data);
         }
     }
 
