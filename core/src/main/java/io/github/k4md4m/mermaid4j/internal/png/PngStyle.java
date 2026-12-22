@@ -46,6 +46,17 @@ record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble str
         dashes = dashes.map(List::copyOf);
     }
 
+    /** This style with {@code fallback} as the text colour if it sets none. */
+    PngStyle withColor(Color fallback) {
+        return new PngStyle(fill, stroke, strokeWidth, dashes, color.or(() -> Optional.of(fallback)));
+    }
+
+    /** This style with the given line colour and width where it sets none. */
+    PngStyle withStroke(Color fallback, double fallbackWidth) {
+        return new PngStyle(fill, stroke.or(() -> Optional.of(fallback)),
+                OptionalDouble.of(strokeWidth.orElse(fallbackWidth)), dashes, color);
+    }
+
     /**
      * Converts a dash list for {@code BasicStroke}.
      *

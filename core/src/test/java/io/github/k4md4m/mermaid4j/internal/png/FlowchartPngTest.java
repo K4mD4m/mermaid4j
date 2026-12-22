@@ -160,6 +160,63 @@ class FlowchartPngTest {
         assertEquals(WHITE, r.rgb(c.x() + c.width() + 3, c.y() + c.height() / 2));
     }
 
+    private static final String DEFAULT_CLASSIC = "---\nconfig:\n  theme: default\n  look: classic\n---\n";
+
+    /** A wide stroke keeps the theme colour and covers whole pixels. */
+    private static final String WIDE = "  classDef wide stroke-width:6px\n";
+
+    @Test
+    void defaultThemePaintsNodeAndSubgraphColours() throws IOException {
+        Rendered r = render(DEFAULT_CLASSIC + "flowchart TD\n  subgraph S\n    A\n  end\n  subgraph T\n    B\n  end\n"
+                + WIDE + "  class A,B,S,T wide");
+        for (ClusterBox c : r.layout().clusters()) {
+            assertEquals(0xFFFFDE, r.rgb(c.x() + 10, c.y() + c.height() / 2), "subgraph fill");
+            assertEquals(0xAAAA33, r.rgb(c.x(), c.y() + c.height() / 2), "subgraph stroke");
+        }
+        for (NodeBox n : r.layout().nodes()) {
+            double right = n.cx() + n.width() / 2;
+            assertEquals(0xECECFF, r.rgb(right - 6, n.cy()), "node fill");
+            assertEquals(0x9370DB, r.rgb(n.cx() - n.width() / 2, n.cy()), "node stroke");
+            assertEquals(0xFFFFDE, r.rgb(right + 5, n.cy()), "no shadow");
+        }
+    }
+
+    @Test
+    void defaultThemePaintsEdgeColourAndTranslucentLabelBackground() throws IOException {
+        Rendered r = render(DEFAULT_CLASSIC + "flowchart TD\n  subgraph S\n    A e1@-->|a long label| B\n  end\n"
+                + WIDE + "  class e1 wide");
+        var route = r.layout().edges().get(0);
+        var from = route.points().get(0);
+        assertEquals(0x333333, r.rgb(from.x(), from.y() + 6));
+        int background = r.rgb(route.label().x() - route.labelWidth() / 2 + 1,
+                route.label().y() - route.labelHeight() / 2 + 1);
+        assertEquals(235, channel(background, 16), 1);
+        assertEquals(235, channel(background, 8), 1);
+        assertEquals(232, channel(background, 0), 1);
+    }
+
+    @Test
+    void defaultThemeEdgeIsOnePixelWide() throws IOException {
+        Rendered r = render(DEFAULT_CLASSIC + "flowchart TD\n  A --- B");
+        var from = r.layout().edges().get(0).points().get(0);
+        assertEquals(WHITE, r.rgb(from.x() + 1.6, from.y() + 6));
+        assertEquals(WHITE, r.rgb(from.x() - 1.6, from.y() + 6));
+    }
+
+    @Test
+    void styleFillWinsOverDefaultTheme() throws IOException {
+        Rendered r = render(DEFAULT_CLASSIC + "flowchart TD\n  A\n  style A fill:#ff0000");
+        NodeBox n = r.layout().nodes().get(0);
+        assertEquals(0xFF0000, r.rgb(n.cx() + n.width() / 2 - 4, n.cy()));
+    }
+
+    @Test
+    void chartWithoutThemeKeepsWhiteNodeFill() throws IOException {
+        Rendered r = render("---\nconfig:\n  look: classic\n---\nflowchart TD\n  A");
+        NodeBox n = r.layout().nodes().get(0);
+        assertEquals(WHITE, r.rgb(n.cx() + n.width() / 2 - 4, n.cy()));
+    }
+
     @Test
     void drawsStraightEdge() throws IOException {
         Rendered r = render("flowchart TD\n  A --- B");

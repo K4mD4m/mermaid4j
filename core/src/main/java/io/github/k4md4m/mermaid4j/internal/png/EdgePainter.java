@@ -31,7 +31,7 @@ final class EdgePainter {
     /** The reference background of an SVG label: the same grey at half opacity. */
     private static final Color HALF_LABEL_BACKGROUND = new Color(0xcc, 0xcc, 0xcc, 128);
     private static final double WIDTH = 2;
-    private static final double THICK_WIDTH = 3.5;
+    static final double THICK_WIDTH = 3.5;
     private static final double CORNER_RADIUS = 5;
     // SVG's default miter limit; java.awt's own is 10.
     private static final float MITER_LIMIT = 4;
@@ -107,7 +107,7 @@ final class EdgePainter {
     }
 
     /**
-     * Fills the label background of an edge.
+     * Fills the label background of an edge in the colour of the neo look.
      *
      * @param g the graphics to paint on, in diagram coordinates
      * @param route the route of the edge
@@ -115,7 +115,18 @@ final class EdgePainter {
      */
     static void paintLabelBackground(Graphics2D g, EdgeRoute route, boolean htmlLabels) {
         // SVG labels (htmlLabels off) draw the background as a rect at half opacity; HTML labels are opaque.
-        g.setColor(htmlLabels ? LABEL_BACKGROUND : HALF_LABEL_BACKGROUND);
+        paintLabelBackground(g, route, htmlLabels ? LABEL_BACKGROUND : HALF_LABEL_BACKGROUND);
+    }
+
+    /**
+     * Fills the label background of an edge.
+     *
+     * @param g the graphics to paint on, in diagram coordinates
+     * @param route the route of the edge
+     * @param color the background colour
+     */
+    static void paintLabelBackground(Graphics2D g, EdgeRoute route, Color color) {
+        g.setColor(color);
         g.fill(new Rectangle2D.Double(route.label().x() - route.labelWidth() / 2,
                 route.label().y() - route.labelHeight() / 2, route.labelWidth(), route.labelHeight()));
     }
