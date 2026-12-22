@@ -39,6 +39,48 @@ class CrossedFramesTest {
         assertTrue(result.offsets().get(0)[1] != 0);
     }
 
+    private static void assertRoute(String source, int edge, double... xy) {
+        List<Point> points = NaiveLayout.layout(FlowchartParser.parse(source)).edges().get(edge).points();
+        assertEquals(xy.length / 2, points.size(), points.toString());
+        for (int i = 0; i < points.size(); i++) {
+            assertEquals(xy[2 * i], points.get(i).x(), 1, points.toString());
+            assertEquals(xy[2 * i + 1], points.get(i).y(), 1, points.toString());
+        }
+    }
+
+    @Test
+    void routesEdgesIntoCrossedFrameOnPortLine() {
+        String source = """
+                flowchart TB
+                    c1-->a2
+                    subgraph ide1 [one]
+                    a1-->a2
+                    end
+                """;
+        assertRoute(source, 0, 200, 57, 200, 97, 200, 230, 177.7, 230, 177.7, 260);
+        assertRoute(source, 1, 112, 200, 112, 230, 134.3, 230, 134.3, 260);
+    }
+
+    @Test
+    void routesEdgesBetweenCrossedFramesOnPortLines() {
+        String source = """
+                flowchart TB
+                    c1-->a2
+                    subgraph one
+                    a1-->a2
+                    end
+                    subgraph two
+                    b1-->b2
+                    end
+                    subgraph three
+                    c1-->c2
+                    end
+                """;
+        assertRoute(source, 0, 177.7, 105, 177.7, 135, 200, 135, 200, 244, 200, 284, 200, 417, 177.7, 417,
+                177.7, 447);
+        assertRoute(source, 3, 134.3, 105, 134.3, 135, 112, 135, 112, 165);
+    }
+
     @Test
     void liftsEdgesBetweenBlocksAndDropsEdgesWithinOne() {
         CrossedFrames result = frames("""

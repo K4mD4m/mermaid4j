@@ -109,7 +109,7 @@ public final class NaiveLayout {
             double titleWidth = TextMeasurer.width(LabelText.parse(sub.title()).plainText(), FONT_SIZE);
             clusterBoxes.add(new ClusterBox(sub.id(), r[0], r[1], r[2], r[3], titleWidth, LINE_HEIGHT));
         }
-        List<EdgeRoute> routes = routes(full, byId, blocks, channels);
+        List<EdgeRoute> routes = routes(full, byId, blocks, frames, channels);
         return withBounds(boxes, boxOver, routes, clusterBoxes);
     }
 
@@ -579,7 +579,7 @@ public final class NaiveLayout {
     }
 
     private static List<EdgeRoute> routes(Flowchart chart, Map<String, double[]> boxes,
-            Map<String, SubgraphBlocks.Block> blocks, Channels channels) {
+            Map<String, SubgraphBlocks.Block> blocks, CrossedFrames frames, Channels channels) {
         Map<String, Double> ports = ports(chart, boxes);
         Set<String> diamonds = new HashSet<>();
         for (FlowNode node : chart.nodes()) {
@@ -607,6 +607,10 @@ public final class NaiveLayout {
                 points = ported
                         ? ported(from, to, fp, tp, vertical, diamonds.contains(edge.from()), diamonds.contains(edge.to()), channels.tracks().get(i))
                         : straight(from, to);
+                List<Point> framed = ported
+                        ? frames.route(i, chart, points.get(0), points.get(points.size() - 1), boxes)
+                        : null;
+                points = framed == null ? points : framed;
             }
             Point a = points.get(0);
             Point b = points.get(points.size() - 1);
