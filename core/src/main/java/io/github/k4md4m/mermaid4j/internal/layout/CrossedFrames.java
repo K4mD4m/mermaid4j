@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Turns crossed subgraphs into blocks of the outer layout, as ELK does: the interior is laid
@@ -24,7 +25,7 @@ import java.util.Map;
  * routed back in its own direction.
  *
  * <p>Nothing is framed, and the whole chart is left to the outer layout, when there is any other subgraph
- * feedback edge, or a crossed subgraph is a member of another subgraph, contains a self-contained one, declares
+ * feedback edge, a feedback edge would share its port line with another edge between the same frames, or a crossed subgraph is a member of another subgraph, contains a self-contained one, declares
  * a direction of its own that differs from the chart, or has a title too wide for its frame.
  *
  * @param blocks the padded blocks by subgraph id
@@ -113,7 +114,35 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
                     e.metadata(), e.labelType(), e.classes()));
             offsets.add(offset);
         }
+        if (sharesLine(feedback, lines)) {
+            return unchanged(chart);
+        }
         return new CrossedFrames(blocks, edges, offsets, lines);
+    }
+
+    /**
+     * Whether a feedback edge would run on the port line of another edge between the same two frames, so that
+     * the two edges and their labels would cover each other.
+     */
+    private static boolean sharesLine(boolean[] feedback, Map<String, Line> lines) {
+        for (int i = 0; i < feedback.length; i++) {
+            for (int j = 0; feedback[i] && j < feedback.length; j++) {
+                Line out = lines.get(i + ":from");
+                Line in = lines.get(i + ":to");
+                Line from = lines.get(j + ":from");
+                Line to = lines.get(j + ":to");
+                if (i != j && from != null && to != null
+                        && Set.of(out.block(), in.block()).equals(Set.of(from.block(), to.block()))
+                        && (same(out, from) || same(out, to) || same(in, from) || same(in, to))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean same(Line a, Line b) {
+        return a.block().equals(b.block()) && Math.abs(a.cross() - b.cross()) <= 0.5;
     }
 
     /** The sizes of the nodes as drawn, which ELK sees: cylinder caps reach past the layout box. */
