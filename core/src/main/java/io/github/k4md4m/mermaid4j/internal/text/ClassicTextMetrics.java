@@ -9,7 +9,8 @@ import java.util.List;
  * total is snapped to the browser's layout unit of 1/64 px. Kerning is not applied.
  *
  * <p>The advance table (units per 2048 em, Regular face) covers printable ASCII and was derived from
- * Liberation Sans (SIL OFL 1.1, see NOTICE). Other code points use {@link #FALLBACK_ADVANCE}.
+ * Liberation Sans (SIL OFL 1.1, see NOTICE). The icon markers of {@link LabelText#displayText()} are
+ * 1.25 em wide; other code points use {@link #FALLBACK_ADVANCE}.
  */
 public final class ClassicTextMetrics {
 
@@ -19,6 +20,8 @@ public final class ClassicTextMetrics {
     private static final int UNITS_PER_EM = 2048;
     private static final int LAYOUT_UNITS_PER_PX = 64;
     private static final int FIRST = 0x20;
+    /** An icon box, 1.25 em. */
+    private static final int ICON_ADVANCE = UNITS_PER_EM * 5 / 4;
 
     private static final int[] ADVANCES = {
         569, 569, 727, 1139, 1139, 1821, 1366, 391, 682, 682, 797, 1196, 569, 682, 569, 569,
@@ -74,6 +77,9 @@ public final class ClassicTextMetrics {
     }
 
     private static int advance(int codePoint) {
+        if (codePoint == LabelText.EMPTY_ICON || codePoint == LabelText.MISSING_ICON) {
+            return ICON_ADVANCE;
+        }
         int index = codePoint - FIRST;
         return index >= 0 && index < ADVANCES.length ? ADVANCES[index] : FALLBACK_ADVANCE;
     }

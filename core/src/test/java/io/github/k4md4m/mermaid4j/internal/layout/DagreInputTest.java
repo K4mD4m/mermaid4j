@@ -87,6 +87,17 @@ class DagreInputTest {
     }
 
     @Test
+    void takesMinimumRankLengthFromEdgeLength() {
+        var chart = FlowchartParser.parse("flowchart LR\na --> b\nb ---> c\nc ----> d\n");
+        var graph = DagreInput.of(chart).orElseThrow();
+
+        List<Integer> lengths = chart.edges().stream()
+                .map(e -> graph.edgeAttributes(new DagreGraph.Edge(e.from(), e.to(), e.id())).minlen)
+                .toList();
+        assertEquals(List.of(1, 2, 3), lengths);
+    }
+
+    @Test
     void rejectsSubgraphThatIsNotCrossed() {
         assertTrue(input("flowchart LR\nsubgraph S\n a --> b\nend\n").isEmpty());
     }
