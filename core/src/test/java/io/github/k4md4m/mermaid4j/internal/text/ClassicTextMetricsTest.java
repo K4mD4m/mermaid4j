@@ -3,6 +3,7 @@ package io.github.k4md4m.mermaid4j.internal.text;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class ClassicTextMetricsTest {
@@ -34,5 +35,11 @@ class ClassicTextMetricsTest {
     @Test
     void usesOneAndAHalfLineHeight() {
         assertEquals(24, ClassicTextMetrics.lineHeight(16));
+    }
+
+    @Test
+    void wrapsByItsOwnWidths() {
+        // "Orders service" is 104 px here, but wider than 105 px in Recursive at 16 px.
+        assertEquals(List.of("Orders service"), ClassicTextMetrics.lines("Orders service", 105, 16));
     }
 }

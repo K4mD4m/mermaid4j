@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.k4md4m.mermaid4j.internal.text;
 
+import java.util.List;
+
 /**
  * Measures label text for the classic look, where the reference renderer's browser falls back to
  * Liberation Sans. Unlike {@link TextMeasurer}, glyph advances are not rounded one by one: only the
@@ -47,6 +49,18 @@ public final class ClassicTextMetrics {
         double px = units * fontSizePx / UNITS_PER_EM;
         // Math.round rounds halves up, as the reference widths require.
         return (double) Math.round(px * LAYOUT_UNITS_PER_PX) / LAYOUT_UNITS_PER_PX;
+    }
+
+    /**
+     * Wraps text like {@link TextMeasurer#lines}, measured with these widths.
+     *
+     * @param text the text, possibly with line breaks
+     * @param maxWidthPx the maximum line width in pixels
+     * @param fontSizePx the font size in pixels
+     * @return the lines, never empty
+     */
+    public static List<String> lines(String text, double maxWidthPx, double fontSizePx) {
+        return TextMeasurer.wrap(text, maxWidthPx, line -> width(line, fontSizePx));
     }
 
     /**
