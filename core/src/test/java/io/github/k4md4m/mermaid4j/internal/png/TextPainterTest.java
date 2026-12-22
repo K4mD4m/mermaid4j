@@ -87,7 +87,7 @@ class TextPainterTest {
 
     @Test
     void nodeRowsWrapAtTheLayoutWidthAndKeepMarkersAsText() {
-        String source = "one two three four five six seven eight **nine** <br> ten";
+        String source = "one two three four five six seven eight **nine** <i> ten";
         List<List<MarkdownRows.Word>> rows = TextPainter.plainRows(source, 120, 14);
         assertEquals(TextMeasurer.lines(source, 120, 14).size(), rows.size());
         assertTrue(rows.size() > 2, "wrapped into several rows");
@@ -99,7 +99,7 @@ class TextPainterTest {
             all.append(r.get(0).text()).append(' ');
         }
         assertTrue(all.toString().contains("**nine**"), "markers stay text");
-        assertTrue(all.toString().contains("<br>"), "tags stay text");
+        assertTrue(all.toString().contains("<i>"), "other tags stay text");
     }
 
     @Test
@@ -295,5 +295,18 @@ class TextPainterTest {
         double left = 80 - width / 2;
         assertTrue(Math.abs(b[2] - left) <= 2, "ink starts near " + left + " but at " + b[2]);
         assertTrue(Math.abs(b[3] + 1 - (80 + width / 2)) <= 2, "ink ends near " + (80 + width / 2) + " but at " + b[3]);
+    }
+
+    @Test
+    void lineBreakTagsSplitNodeAndEdgeLabelsIntoTwoRows() {
+        assertEquals(2, TextPainter.plainRows("a<br>b", 200, 14).size());
+        assertEquals(2, TextPainter.edgeRows("a<br>b", false, 200, 14).size());
+    }
+
+    @Test
+    void titleRowShowsALineBreakAsASpace() {
+        for (String source : new String[] {"a<br>b", "a\\nb", "a\nb"}) {
+            assertEquals(List.of(row("a b", false, false)), TextPainter.titleRow(source), source);
+        }
     }
 }

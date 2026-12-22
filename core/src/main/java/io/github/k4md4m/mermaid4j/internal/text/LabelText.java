@@ -15,7 +15,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Display text of a label: entity codes such as {@code #9829;} or {@code #quot;} are decoded and Font Awesome
+ * Display text of a label: line break tags and {@code \n} become line breaks, entity codes such as {@code #9829;} or {@code #quot;} are decoded and Font Awesome
  * references such as {@code fa:fa-car} are split out as icon segments.
  *
  * @param segments the text and icon segments in order
@@ -48,6 +48,8 @@ public record LabelText(List<Segment> segments) {
     private static final Set<String> BRAND_ONLY = loadBrandNames();
     private static final Pattern ENTITY = Pattern.compile("#(\\w+);");
     private static final Pattern ICON = Pattern.compile("(fa[bklrs]?):fa-([\\w-]+)");
+    /** A {@code <br>} tag, or a backslash followed by an n. */
+    private static final Pattern LINE_BREAK = Pattern.compile("(?i:<br\\s*/?>)|\\\\n");
     private static final Map<String, String> NAMED = Map.ofEntries(
             Map.entry("amp", "&"), Map.entry("lt", "<"), Map.entry("gt", ">"),
             Map.entry("quot", "\""), Map.entry("apos", "'"), Map.entry("nbsp", " "),
@@ -66,13 +68,14 @@ public record LabelText(List<Segment> segments) {
     }
 
     /**
-     * Parses label source text.
+     * Parses label source text. {@code <br>} tags (any case) and the two characters {@code \n} become line
+     * breaks before entity codes are decoded, so an escaped tag stays text.
      *
      * @param source the label as written in the diagram
      * @return the decoded segments
      */
     public static LabelText parse(String source) {
-        String decoded = decodeEntities(source);
+        String decoded = decodeEntities(LINE_BREAK.matcher(source).replaceAll("\n"));
         List<Segment> out = new ArrayList<>();
         Matcher m = ICON.matcher(decoded);
         int last = 0;
