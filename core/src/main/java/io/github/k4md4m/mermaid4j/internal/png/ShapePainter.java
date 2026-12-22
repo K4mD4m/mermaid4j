@@ -75,9 +75,10 @@ final class ShapePainter {
      * @param shadow the drop shadow to draw
      * @param twice whether to stroke the outline twice, as the reference does for shapes it draws as a fill
      *     path plus an outline path that both get the stroke
+     * @param budget the dashes the picture may still draw; an outline that exceeds it is stroked solid
      */
     static void paint(Graphics2D g, ShapeOutline outline, PngStyle style, Color fill, Color stroke,
-            double strokeWidth, Shadow shadow, boolean twice) {
+            double strokeWidth, Shadow shadow, boolean twice, DashBudget budget) {
         stroke = style.stroke().orElse(stroke);
         fill = style.fill().orElse(outline.ink() == ShapeOutline.Ink.SOLID ? stroke : fill);
         strokeWidth = style.strokeWidth().orElse(strokeWidth);
@@ -85,7 +86,7 @@ final class ShapePainter {
         List<Shape> strokes = outline.ink() == ShapeOutline.Ink.EDGES
                 ? outline.strokes().stream().map(ShapePainter::toShape).toList()
                 : shapes;
-        BasicStroke pen = stroke(strokeWidth, style, outline);
+        BasicStroke pen = stroke(strokeWidth, style, outline, strokes, budget);
         if (shadow != Shadow.NONE) {
             // The reference shadow is cast by the whole painted node, so the stroke widens it too.
             Area union = new Area();
@@ -141,12 +142,15 @@ final class ShapePainter {
         return out;
     }
 
-    private static BasicStroke stroke(double width, PngStyle style, ShapeOutline outline) {
+    private static BasicStroke stroke(double width, PngStyle style, ShapeOutline outline, List<Shape> strokes,
+            DashBudget budget) {
         float[] dashes = style.dashes().map(PngStyle::toArray).orElse(new float[0]);
         if (dashes.length == 0 && outline.ink() == ShapeOutline.Ink.TOP_BOTTOM
                 && outline.parts().get(0) instanceof ShapeOutline.Rect r) {
             // The reference dashes the rectangle as (width, height): top and bottom drawn, sides left out.
             dashes = new float[] {(float) r.width(), (float) r.height()};
+        } else if (dashes.length > 0 && !budget.take(DashBudget.length(strokes), dashes)) {
+            dashes = new float[0];
         }
         return dashes.length == 0
                 ? new BasicStroke((float) width, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, MITER_LIMIT)

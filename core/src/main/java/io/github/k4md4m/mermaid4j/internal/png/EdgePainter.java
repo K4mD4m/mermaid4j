@@ -37,7 +37,6 @@ final class EdgePainter {
     private static final float MITER_LIMIT = 4;
     private static final double DOT = 2;
     private static final double FLATNESS = 0.05;
-    private static final int MAX_DASHES = 100_000;
     private static final double EPSILON = 1e-9;
 
     private EdgePainter() {
@@ -65,7 +64,7 @@ final class EdgePainter {
      * @param style the style of the edge
      */
     static void paint(Graphics2D g, Flowchart chart, FlowEdge edge, EdgeRoute route, PngStyle style) {
-        paint(g, chart, edge, route, style, List.of());
+        paint(g, chart, edge, route, style, List.of(), new DashBudget());
     }
 
     /**
@@ -77,9 +76,10 @@ final class EdgePainter {
      * @param route the route of the edge
      * @param style the style of the edge
      * @param hops the hops of the route, ordered along it; ignored for the dagre layout
+     * @param budget the dashes the picture may still draw; a line that exceeds it is drawn solid
      */
     static void paint(Graphics2D g, Flowchart chart, FlowEdge edge, EdgeRoute route, PngStyle style,
-            List<EdgeHops.Hop> hops) {
+            List<EdgeHops.Hop> hops, DashBudget budget) {
         if (edge.stroke() == Stroke.INVISIBLE || route.points().size() < 2) {
             return;
         }
@@ -90,7 +90,9 @@ final class EdgePainter {
         Color ink = style.stroke().orElse(INK);
         g.setColor(ink);
         double width = style.strokeWidth().orElse(edge.stroke() == Stroke.THICK ? THICK_WIDTH : WIDTH);
-        float[] dashes = style.dashes().isPresent() ? userDashes(style) : dashes(edge, plain, length(path));
+        double length = length(path);
+        float[] dashes = style.dashes().isPresent() ? userDashes(style, length, budget)
+                : dashes(edge, plain, length, budget);
         if (dashes == null || dashes.length > 0) {
             BasicStroke stroke = dashes == null
                     ? new BasicStroke((float) width, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, MITER_LIMIT)
@@ -316,10 +318,11 @@ final class EdgePainter {
      * The dash array of an edge, or {@code null} for a continuous line. An empty array means that nothing
      * of the line remains visible.
      */
-    private static float[] dashes(FlowEdge edge, boolean plain, double length) {
+    private static float[] dashes(FlowEdge edge, boolean plain, double length, DashBudget budget) {
         boolean dotted = edge.stroke() == Stroke.DOTTED;
         if (plain) {
-            return dotted ? new float[] {(float) DOT, (float) DOT} : null;
+            float[] dots = {(float) DOT, (float) DOT};
+            return dotted && budget.take(length, dots) ? dots : null;
         }
         double start = gap(edge.startHead());
         double end = gap(edge.endHead());
@@ -333,7 +336,7 @@ final class EdgePainter {
         List<Float> list = new ArrayList<>();
         list.add(0f);
         list.add((float) start);
-        if (!dotted || room / (2 * DOT) > MAX_DASHES) {
+        if (!dotted || !budget.take(room, new float[] {(float) DOT, (float) DOT})) {
             list.add((float) room);
         } else {
             double left = room;
@@ -354,9 +357,9 @@ final class EdgePainter {
     }
 
     /** The dashes a style asks for; null, a solid line, when it asks for none. */
-    private static float[] userDashes(PngStyle style) {
+    private static float[] userDashes(PngStyle style, double length, DashBudget budget) {
         float[] dashes = PngStyle.toArray(style.dashes().orElseThrow());
-        return dashes.length == 0 ? null : dashes;
+        return dashes.length > 0 && budget.take(length, dashes) ? dashes : null;
     }
 
     /**
