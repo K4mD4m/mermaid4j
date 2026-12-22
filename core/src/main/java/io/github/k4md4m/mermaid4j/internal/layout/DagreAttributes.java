@@ -32,12 +32,22 @@ final class DagreAttributes {
         double x;
         double y;
         Dummy dummy = Dummy.NONE;
+        /** The border node on the first rank of a subgraph, empty for any other node. */
+        Optional<String> borderTop = Optional.empty();
+        /** The border node on the last rank of a subgraph, empty for any other node. */
+        Optional<String> borderBottom = Optional.empty();
+        /** The first rank of a subgraph. */
+        int minRank;
+        /** The last rank of a subgraph. */
+        int maxRank;
     }
 
     /** An edge: its ranking constraints, its label and its route. */
     static final class EdgeData {
         int minlen = 1;
         int weight = 1;
+        /** Whether the edge only keeps a subgraph between its border nodes while ranking. */
+        boolean nesting;
         double labelWidth;
         double labelHeight;
         /** The center of the label, empty until the layout has placed it. */
