@@ -79,6 +79,27 @@ class DagreAcyclicTest {
     }
 
     @Test
+    void keepsEdgeNamedLikeAReversedEdge() {
+        DagreGraph<NodeData, EdgeData> graph = new DagreGraph<>();
+        node(graph, "a", 0, 0);
+        node(graph, "b", 0, 0);
+        EdgeData forward = edge(graph, "a", "b", "rev1");
+        EdgeData back = edge(graph, "b", "a", "x");
+
+        DagreAcyclic.run(graph);
+
+        assertEquals(2, graph.edges().size());
+        assertSame(forward, graph.edgeAttributes(new Edge("a", "b", "rev1")));
+        assertSame(back, graph.edgeAttributes(new Edge("a", "b", "rev2")));
+
+        DagreAcyclic.undo(graph);
+
+        assertEquals(2, graph.edges().size());
+        assertSame(forward, graph.edgeAttributes(new Edge("a", "b", "rev1")));
+        assertSame(back, graph.edgeAttributes(new Edge("b", "a", "x")));
+    }
+
+    @Test
     void reversesLongCycleWithoutStackOverflow() {
         DagreGraph<NodeData, EdgeData> graph = new DagreGraph<>();
         int size = 20_000;
