@@ -15,6 +15,8 @@ import java.util.Optional;
  */
 public final class FlowchartParser {
 
+    private static final String ELK_KEYWORD = "flowchart-elk";
+
     /** Maximum number of subgraphs. */
     static final int MAX_SUBGRAPHS = 1_000;
 
@@ -79,6 +81,10 @@ public final class FlowchartParser {
         int headerLine = i;
         String rest = parseHeader(lines[i], headerLine + 1);
         Direction direction = headerDirection(lines[i]);
+        if (headerKeyword(lines[i].strip()).equals(ELK_KEYWORD)) {
+            // As in Mermaid's detector, the keyword wins over a configured layout.
+            config = new FlowchartConfig(config.look(), "elk", config.theme(), config.htmlLabels());
+        }
         StatementParser statements = new StatementParser(limits.maxNodes(), limits.maxEdges(), MAX_SUBGRAPHS,
                 limits.maxSubgraphDepth());
         statements.read(rest, headerLine + 1);
@@ -213,15 +219,22 @@ public final class FlowchartParser {
         return value;
     }
 
+    /** Returns the header keyword that {@code s} starts with, or an empty string. */
+    private static String headerKeyword(String s) {
+        // The longer keyword comes first, since "flowchart" is its prefix.
+        for (String keyword : new String[] {ELK_KEYWORD, "flowchart", "graph"}) {
+            if (s.startsWith(keyword)) {
+                return keyword;
+            }
+        }
+        return "";
+    }
+
     /** Returns the text after the direction on the header line. */
     private static String parseHeader(String line, int lineNo) {
         String s = line.strip();
-        int len;
-        if (s.startsWith("flowchart")) {
-            len = "flowchart".length();
-        } else if (s.startsWith("graph")) {
-            len = "graph".length();
-        } else {
+        int len = headerKeyword(s).length();
+        if (len == 0) {
             throw new ParseException("Line " + lineNo + ": expected 'flowchart' or 'graph'");
         }
         String after = s.substring(len);
@@ -244,7 +257,7 @@ public final class FlowchartParser {
 
     private static Direction headerDirection(String line) {
         String s = line.strip();
-        String after = s.startsWith("flowchart") ? s.substring(9) : s.substring(5);
+        String after = s.substring(headerKeyword(s).length());
         String word = firstWord(after.strip());
         return isDirection(word) ? toDirection(word) : Direction.TB;
     }
@@ -258,14 +271,17 @@ public final class FlowchartParser {
     }
 
     private static boolean isDirection(String w) {
-        return w.equals("TB") || w.equals("TD") || w.equals("BT") || w.equals("LR") || w.equals("RL");
+        return switch (w) {
+            case "TB", "TD", "BT", "LR", "RL", ">", "<", "^", "v" -> true;
+            default -> false;
+        };
     }
 
     private static Direction toDirection(String w) {
         return switch (w) {
-            case "BT" -> Direction.BT;
-            case "LR" -> Direction.LR;
-            case "RL" -> Direction.RL;
+            case "BT", "^" -> Direction.BT;
+            case "LR", ">" -> Direction.LR;
+            case "RL", "<" -> Direction.RL;
             default -> Direction.TB;
         };
     }
