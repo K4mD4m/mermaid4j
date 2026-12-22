@@ -2,6 +2,7 @@
 package io.github.k4md4m.mermaid4j.internal.layout;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.k4md4m.mermaid4j.internal.layout.SubgraphBlockLayout.Block;
 import io.github.k4md4m.mermaid4j.internal.layout.SubgraphBlockLayout.Item;
@@ -71,5 +72,30 @@ class SubgraphBlockLayoutTest {
                 List.of(new Link("a", "b", 74)), "LR");
         double gap = (block.centers().get("b").x() - 75) - (block.centers().get("a").x() + 75);
         assertEquals(122, gap, 1e-9);
+    }
+
+    @Test
+    void centresMemberOnMiddleOfThreeNeighbours() {
+        var items = List.of(node("a"), node("b"), node("c"), new Item("d", 152, 200));
+        var links = List.of(new SubgraphBlockLayout.Link("a", "b"), new SubgraphBlockLayout.Link("a", "c"),
+                new SubgraphBlockLayout.Link("a", "d"));
+        var centers = SubgraphBlockLayout.layoutCrossed(items, links, List.of(), "LR").block().centers();
+        assertEquals(centers.get("c").y(), centers.get("a").y(), 0.5);
+    }
+
+    @Test
+    void movesEnteringLineTargetToEndOfItsLayer() {
+        var links = List.of(new SubgraphBlockLayout.Link("a", "b"), new SubgraphBlockLayout.Link("a", "c"));
+        var centers = SubgraphBlockLayout.layoutCrossed(List.of(node("a"), node("b"), node("c")), links,
+                List.of(new SubgraphBlockLayout.Crossing("b", true)), "LR").block().centers();
+        assertTrue(centers.get("b").y() > centers.get("c").y());
+    }
+
+    @Test
+    void leavingLinePassesBeforePrecededMember() {
+        var placed = SubgraphBlockLayout.layoutCrossed(List.of(node("a"), node("b")),
+                List.of(new SubgraphBlockLayout.Link("a", "b")),
+                List.of(new SubgraphBlockLayout.Crossing("a", false, List.of("b"))), "LR");
+        assertTrue(placed.ports().get(0) < placed.block().centers().get("b").y());
     }
 }

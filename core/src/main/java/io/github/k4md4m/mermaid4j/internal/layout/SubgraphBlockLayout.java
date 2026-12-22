@@ -374,7 +374,7 @@ final class SubgraphBlockLayout {
                 after.get(member).add(ids.get(0));
             }
         }
-        Map<Integer, String> straight = straightEntries(dummies, known, before, after);
+        Map<Integer, String> straight = straightEntries(items, dummies, known, before, after);
         for (int layer = 0; layer < layers; layer++) {
             align(items, before, rank, center, size, layer);
         }
@@ -387,8 +387,12 @@ final class SubgraphBlockLayout {
             String source = entry.getValue();
             // the source has two ports on this side, the upper one straight to its other successor
             String other = after.get(source).get(0);
-            center.put(source, center.get(other) + portOffset(size.get(source)));
+            double moved = center.get(other) + portOffset(size.get(source));
             double line = center.get(member) + portOffset(size.get(member));
+            if (!fits(source, moved, line, items, rank, center, size)) {
+                continue;
+            }
+            center.put(source, moved);
             for (String id : dummies.get(k)) {
                 center.put(id, line);
             }
@@ -397,9 +401,10 @@ final class SubgraphBlockLayout {
 
     /**
      * Finds the entering lines that run straight into their member: the member has one other predecessor, which
-     * has one other successor. The edge between the two members then no longer takes part in alignment.
+     * has one other successor, a member that stands before the first one. The edge between the two members then no
+     * longer takes part in alignment.
      */
-    private static Map<Integer, String> straightEntries(List<List<String>> dummies, List<Crossing> known,
+    private static Map<Integer, String> straightEntries(List<Item> items, List<List<String>> dummies, List<Crossing> known,
             Map<String, List<String>> before, Map<String, List<String>> after) {
         Map<Integer, String> straight = new LinkedHashMap<>();
         for (int k = 0; k < known.size(); k++) {
@@ -409,7 +414,8 @@ final class SubgraphBlockLayout {
                 continue;
             }
             for (String source : List.copyOf(near)) {
-                if (after.containsKey(source) && after.get(source).size() == 2) {
+                if (after.containsKey(source) && after.get(source).size() == 2 && !straight.containsValue(source)
+                        && otherStandsBefore(member, after.get(source), items)) {
                     near.remove(source);
                     after.get(source).remove(member);
                     straight.put(k, source);
@@ -418,6 +424,38 @@ final class SubgraphBlockLayout {
             }
         }
         return straight;
+    }
+
+    private static boolean otherStandsBefore(String member, List<String> successors, List<Item> items) {
+        for (Item item : items) {
+            if (item.id().equals(member)) {
+                return false;
+            }
+            if (successors.contains(item.id())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether the moved source keeps its distance to the members of its layer and stays before the line. */
+    private static boolean fits(String source, double moved, double line, List<Item> items,
+            Map<String, Integer> rank, Map<String, Double> center, Map<String, Double> size) {
+        double half = size.get(source) / 2;
+        boolean passed = false;
+        for (Item item : items) {
+            if (item.id().equals(source)) {
+                passed = true;
+            } else if (rank.get(item.id()).equals(rank.get(source))) {
+                double other = size.get(item.id()) / 2;
+                double gap = passed ? center.get(item.id()) - other - (moved + half)
+                        : moved - half - (center.get(item.id()) + other);
+                if (gap < SAME_LAYER_GAP) {
+                    return false;
+                }
+            }
+        }
+        return line >= moved + half + PORT_MARGIN;
     }
 
     /** Distance from the middle of a side to either of the two ports on it, which keep 10 px to the corners. */
