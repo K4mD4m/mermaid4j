@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.k4md4m.mermaid4j.internal.parse;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import io.github.k4md4m.mermaid4j.Mermaid;
+import io.github.k4md4m.mermaid4j.MermaidLimitException;
 import io.github.k4md4m.mermaid4j.internal.model.ArrowHead;
 import io.github.k4md4m.mermaid4j.internal.model.Direction;
 import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
@@ -17,6 +21,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -277,6 +282,45 @@ class StatementParserTest {
         assertThrows(ParseException.class, () -> FlowchartParser.parse(deep));
         String many = "flowchart TB\n" + "subgraph s\nend\n".repeat(FlowchartParser.MAX_SUBGRAPHS + 1);
         assertThrows(ParseException.class, () -> FlowchartParser.parse(many));
+    }
+
+    /** A chain of {@code depth} subgraphs built by reopening, never more than two open at once. */
+    private static String reopenedChain(int depth) {
+        StringBuilder source = new StringBuilder("flowchart TB\n");
+        for (int i = 1; i < depth; i++) {
+            source.append("subgraph s").append(i + 1).append("\nsubgraph s").append(i).append("\nend\nend\n");
+        }
+        return source.toString();
+    }
+
+    @Test
+    void countsReopenedSubgraphsTowardsDepthLimit() {
+        int max = ParseLimits.DEFAULTS.maxSubgraphDepth();
+        LimitException e = assertThrows(LimitException.class,
+                () -> FlowchartParser.parse(reopenedChain(max + 1)));
+        assertEquals("subgraph depth", e.limit());
+        assertEquals(max + 1, e.found());
+        assertDoesNotThrow(() -> Mermaid.render(reopenedChain(max)));
+    }
+
+    @Test
+    void rejectsVeryDeepContainmentOnSmallStack() throws InterruptedException {
+        StringBuilder source = new StringBuilder("flowchart TB\nsubgraph s0\nA\nend\n");
+        for (int i = 1; i < 950; i++) {
+            source.append("subgraph s").append(i).append("\ns").append(i - 1).append("\nend\n");
+        }
+        AtomicReference<Throwable> thrown = new AtomicReference<>();
+        Thread thread = new Thread(null, () -> {
+            try {
+                Mermaid.render(source.toString());
+            } catch (Throwable t) {
+                thrown.set(t);
+            }
+        }, "small-stack", 512 * 1024);
+        thread.start();
+        thread.join();
+        assertInstanceOf(MermaidLimitException.class, thrown.get());
+        assertEquals("subgraph depth", ((MermaidLimitException) thrown.get()).limit());
     }
 
     @Test
