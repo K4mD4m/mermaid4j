@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: Apache-2.0
+package io.github.k4md4m.mermaid4j.internal.layout;
+
+import io.github.k4md4m.mermaid4j.internal.model.Direction;
+import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
+import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Places a flat chart with an edge that skips a rank: {@link CrossedLayers} gives such an edge a lane
+ * through every rank it passes, so it runs around the nodes there. Ranks are the layers.
+ */
+final class LongEdgeLayout {
+
+    /** The most lane cells; the input is untrusted and the placement work grows with them. */
+    static final int MAX_DUMMIES = 10_000;
+
+    private static final double PORT_MARGIN = 10;
+
+    /**
+     * An edge turned to run from the lower rank to the higher one.
+     *
+     * @param key the segment key of its first gap, when it skips a rank
+     */
+    private record Link(int edge, String upper, String lower, int span, boolean reversed, int key) {
+    }
+
+    private final int cross;
+    private final Map<String, double[]> sizes;
+    private final List<Link> links;
+    private final Map<Integer, Integer> longLinks = new LinkedHashMap<>();
+    /** Per link, the port offsets from the start of the upper and of the lower box. */
+    private final double[][] offsets;
+    private CrossedLayers.Result placed;
+
+    private LongEdgeLayout(Flowchart chart, Map<String, double[]> sizes, List<Link> links) {
+        cross = chart.direction() == Direction.TB || chart.direction() == Direction.BT ? 0 : 1;
+        this.sizes = sizes;
+        this.links = links;
+        offsets = new double[links.size()][2];
+        Map<String, List<Integer>> bottoms = new HashMap<>();
+        Map<String, List<Integer>> tops = new HashMap<>();
+        for (int k = 0; k < links.size(); k++) {
+            Link link = links.get(k);
+            bottoms.computeIfAbsent(link.upper(), id -> new ArrayList<>()).add(k);
+            tops.computeIfAbsent(link.lower(), id -> new ArrayList<>()).add(k);
+            if (link.span() > 1) {
+                longLinks.put(link.edge(), k);
+            }
+        }
+        // first with ports in edge order, then with each side sorted by where its edges go
+        for (int pass = 0; pass < 2; pass++) {
+            if (pass > 0) {
+                bottoms.values().forEach(side -> side.sort(Comparator.comparingDouble(k -> neighbor(k, 0))));
+                tops.values().forEach(side -> side.sort(Comparator.comparingDouble(k -> neighbor(k, 1))));
+            }
+            assign(bottoms, 0);
+            assign(tops, 1);
+            place(chart);
+        }
+    }
+
+    /** The placement, or null when the chart has subgraphs, no long edge, a labelled one or too many. */
+    static LongEdgeLayout of(Flowchart chart, int[] rank, Map<String, double[]> sizes) {
+        if (!chart.subgraphs().isEmpty()) {
+            return null;
+        }
+        Map<String, Integer> rankOf = new HashMap<>();
+        for (int i = 0; i < rank.length; i++) {
+            rankOf.put(chart.nodes().get(i).id(), rank[i]);
+        }
+        List<Link> links = new ArrayList<>();
+        int key = chart.edges().size();
+        long dummies = 0;
+        for (int i = 0; i < chart.edges().size(); i++) {
+            FlowEdge e = chart.edges().get(i);
+            Integer from = rankOf.get(e.from());
+            Integer to = rankOf.get(e.to());
+            if (from == null || to == null || e.from().equals(e.to())) {
+                continue;
+            }
+            int span = Math.abs(to - from);
+            boolean reversed = from > to;
+            links.add(new Link(i, reversed ? e.to() : e.from(), reversed ? e.from() : e.to(), span, reversed, key));
+            if (span > 1) {
+                dummies += span - 1;
+                if (!e.label().isEmpty() || dummies > MAX_DUMMIES) {
+                    return null;
+                }
+                key += span;
+            }
+        }
+        return dummies == 0 ? null : new LongEdgeLayout(chart, sizes, links);
+    }
+
+    private void assign(Map<String, List<Integer>> sides, int end) {
+        sides.forEach((id, side) -> {
+            double room = sizes.get(id)[cross] - 2 * PORT_MARGIN;
+            for (int k = 0; k < side.size(); k++) {
+                offsets[side.get(k)][end] = PORT_MARGIN + room * (k + 1) / (side.size() + 1);
+            }
+        });
+    }
+
+    private void place(Flowchart chart) {
+        List<BrandesKoepf.Item> items = chart.nodes().stream()
+                .map(n -> BrandesKoepf.Item.node(n.id(), sizes.get(n.id())[cross]))
+                .toList();
+        List<BrandesKoepf.Edge> edges = new ArrayList<>();
+        for (int k = 0; k < links.size(); k++) {
+            edges.add(new BrandesKoepf.Edge(links.get(k).upper(), links.get(k).lower(), offsets[k][0], offsets[k][1]));
+        }
+        placed = CrossedLayers.place(items, edges);
+    }
+
+    /** Where link {@code k} goes to from its upper (end 0) or lower (end 1) node. */
+    private double neighbor(int k, int end) {
+        Link link = links.get(k);
+        String own = end == 0 ? link.upper() : link.lower();
+        String other = end == 0 ? link.lower() : link.upper();
+        if (link.span() > 1) {
+            return placed.lines().get(k).get(placed.items().get(own).layer() + (end == 0 ? 1 : -1));
+        }
+        return placed.items().get(other).start() + sizes.get(other)[cross] / 2;
+    }
+
+    /** Moves the nodes to their cross-axis positions. */
+    void spread(Flowchart chart, double[][] centers, double[][] nodeSizes) {
+        for (int i = 0; i < centers.length; i++) {
+            centers[i][cross] = placed.items().get(chart.nodes().get(i).id()).start() + nodeSizes[i][cross] / 2;
+        }
+    }
+
+    /** A point {x, y} that keeps the outermost lane inside the drawing when it moves to the origin. */
+    double[] leftmost() {
+        double min = Double.MAX_VALUE;
+        for (int k : longLinks.values()) {
+            for (double line : placed.lines().get(k).values()) {
+                min = Math.min(min, line);
+            }
+        }
+        return cross == 0 ? new double[] {min, Double.MAX_VALUE} : new double[] {Double.MAX_VALUE, min};
+    }
+
+    void overridePorts(Map<String, Double> ports, Map<String, double[]> boxes) {
+        for (int k = 0; k < links.size(); k++) {
+            Link link = links.get(k);
+            ports.put(link.edge() + (link.reversed() ? ":to" : ":from"), boxes.get(link.upper())[cross] + offsets[k][0]);
+            ports.put(link.edge() + (link.reversed() ? ":from" : ":to"), boxes.get(link.lower())[cross] + offsets[k][1]);
+        }
+    }
+
+    /** Adds the parts of the long edges to the gaps they pass, from the upper rank to the lower one. */
+    void addSegments(List<List<ChannelRouter.Segment>> byGap, Map<String, Double> ports,
+            Map<String, double[]> boxes) {
+        for (int k : longLinks.values()) {
+            Link link = links.get(k);
+            int top = placed.items().get(link.upper()).layer();
+            double at = ports.get(link.edge() + (link.reversed() ? ":to" : ":from"));
+            double last = ports.get(link.edge() + (link.reversed() ? ":from" : ":to"));
+            for (int g = 0; g < link.span(); g++) {
+                double next = g == link.span() - 1 ? last : lane(k, top + g + 1, boxes);
+                byGap.get(top + g).add(new ChannelRouter.Segment(link.key() + g, at, next));
+                at = next;
+            }
+        }
+    }
+
+    private double lane(int k, int layer, Map<String, double[]> boxes) {
+        String upper = links.get(k).upper();
+        return placed.lines().get(k).get(layer) + boxes.get(upper)[cross] - placed.items().get(upper).start();
+    }
+
+    /** The bend points of a long edge between its two ends, or null for any other edge. */
+    List<Point> route(int edge, Point start, Point end, Map<Integer, NaiveLayout.Track> tracks,
+            Map<String, double[]> boxes) {
+        Integer k = longLinks.get(edge);
+        if (k == null) {
+            return null;
+        }
+        Link link = links.get(k);
+        boolean vertical = cross == 0;
+        Point upper = link.reversed() ? end : start;
+        Point lower = link.reversed() ? start : end;
+        int top = placed.items().get(link.upper()).layer();
+        double at = vertical ? upper.x() : upper.y();
+        List<Point> points = new ArrayList<>();
+        points.add(upper);
+        for (int g = 0; g < link.span(); g++) {
+            double next = g < link.span() - 1 ? lane(k, top + g + 1, boxes) : vertical ? lower.x() : lower.y();
+            if (Math.abs(at - next) > 0.5) {
+                List<Point> jog = NaiveLayout.channelPath(NaiveLayout.onAxes(at, 0, vertical),
+                        NaiveLayout.onAxes(next, 0, vertical), vertical, tracks.get(link.key() + g));
+                points.addAll(jog.subList(1, jog.size() - 1));
+                at = next;
+            }
+        }
+        points.add(lower);
+        if (link.reversed()) {
+            Collections.reverse(points);
+        }
+        return points;
+    }
+}

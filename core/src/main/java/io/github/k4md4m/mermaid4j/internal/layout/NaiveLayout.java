@@ -114,14 +114,17 @@ public final class NaiveLayout {
             sizes[i] = sizeById.get(nodes.get(i).id());
         }
         int[] rank = root == null ? ranks(chart, index) : root.ranks(chart);
+        LongEdgeLayout lanes = root == null ? LongEdgeLayout.of(chart, rank, sizeById) : null;
         double[] gaps = labelGaps(chart, index, rank);
         boolean[] open = new boolean[gaps.length];
         for (int r = 0; r < gaps.length; r++) {
             // the edges of a CrossedRoot are not sorted into channels
             open[r] = root == null && gaps[r] == SPACING;
         }
-        Placement placement = placeAll(chart, index, rank, sizes, fixed, blocks, gaps, frames.offsets(), root);
-        Channels channels = channels(full, index, rank, open, ports(full, placement.byId()), placement.byId());
+        Placement placement =
+                placeAll(chart, index, rank, sizes, fixed, blocks, gaps, frames.offsets(), root, lanes);
+        Channels channels = channels(full, index, rank, open, ports(full, placement.byId(), lanes), placement.byId(),
+                lanes);
         boolean widened = false;
         for (int r = 0; r < gaps.length; r++) {
             if (channels.slots()[r] > 0 && ChannelRouter.gap(channels.slots()[r]) > gaps[r]) {
@@ -131,8 +134,9 @@ public final class NaiveLayout {
         }
         if (widened) {
             // cross-axis positions and slots do not depend on the gaps; only the rank ends move
-            placement = placeAll(chart, index, rank, sizes, fixed, blocks, gaps, frames.offsets(), root);
-            channels = channels(full, index, rank, open, ports(full, placement.byId()), placement.byId());
+            placement = placeAll(chart, index, rank, sizes, fixed, blocks, gaps, frames.offsets(), root, lanes);
+            channels = channels(full, index, rank, open, ports(full, placement.byId(), lanes), placement.byId(),
+                    lanes);
         }
         Map<String, double[]> byId = placement.byId();
         double[][] over = placement.over();
@@ -146,7 +150,7 @@ public final class NaiveLayout {
             boxOver[i] = index.containsKey(node.id()) ? over[index.get(node.id())] : new double[] {0, 0};
         }
         // edges are routed on the frames of the layout, which are pulled in only afterwards
-        List<EdgeRoute> routes = routes(full, byId, blocks, frames, channels, root);
+        List<EdgeRoute> routes = routes(full, byId, blocks, frames, channels, root, lanes);
         List<ClusterBox> clusterBoxes = new ArrayList<>();
         for (FlowSubgraph sub : full.subgraphs()) {
             double[] r = byId.get(sub.id());
@@ -191,10 +195,12 @@ public final class NaiveLayout {
     /** Places the nodes with the given gaps, then the subgraphs and blocks, and moves the content to the origin. */
     private static Placement placeAll(Flowchart chart, Map<String, Integer> index, int[] rank, double[][] sizes,
             Set<String> fixed, Map<String, SubgraphBlocks.Block> blocks, double[] gaps, List<double[]> offsets,
-            CrossedRoot root) {
+            CrossedRoot root, LongEdgeLayout lanes) {
         List<FlowNode> nodes = chart.nodes();
         double[][] centers = place(chart, index, rank, sizes, gaps);
-        if (root == null) {
+        if (lanes != null) {
+            lanes.spread(chart, centers, sizes);
+        } else if (root == null) {
             centerLoneNodes(chart, index, rank, centers, offsets);
         } else {
             root.spread(chart, centers, sizes);
@@ -202,6 +208,9 @@ public final class NaiveLayout {
         Map<String, double[]> rects = new HashMap<>();
         List<double[]> clusterRects = clusters(chart, index, centers, sizes, rects);
         double[][] over = overflows(chart, sizes, fixed);
+        if (lanes != null) {
+            clusterRects.add(lanes.leftmost());
+        }
         double[] shift = shift(centers, sizes, over, clusterRects);
 
         Map<String, double[]> byId = new HashMap<>();
@@ -458,7 +467,7 @@ public final class NaiveLayout {
      * @param origin the end of the source rank along the main axis
      * @param sign 1 when the main axis grows from source to target, otherwise -1
      */
-    private record Track(ChannelRouter.Channel channel, double origin, int sign) {
+    record Track(ChannelRouter.Channel channel, double origin, int sign) {
 
         double at(int slot) {
             return origin + sign * ChannelRouter.offset(slot);
@@ -466,11 +475,12 @@ public final class NaiveLayout {
     }
 
     /**
-     * Routes the unlabelled edges between adjacent ranks, gap by gap. Edges that skip ranks, run backwards,
-     * loop, end in a subgraph or lie in a gap that holds a label keep a single jog behind the source box.
+     * Routes the unlabelled edges between adjacent ranks, and the parts of the edges placed by
+     * {@link LongEdgeLayout}, gap by gap. Other edges that skip ranks, run backwards, loop, end in a subgraph
+     * or lie in a gap that holds a label keep a single jog behind the source box.
      */
     private static Channels channels(Flowchart chart, Map<String, Integer> index, int[] rank, boolean[] open,
-            Map<String, Double> ports, Map<String, double[]> boxes) {
+            Map<String, Double> ports, Map<String, double[]> boxes, LongEdgeLayout lanes) {
         List<List<ChannelRouter.Segment>> byGap = new ArrayList<>();
         for (int r = 0; r < open.length; r++) {
             byGap.add(new ArrayList<>());
@@ -486,6 +496,9 @@ public final class NaiveLayout {
                 byGap.get(rank[from]).add(new ChannelRouter.Segment(i, fp, tp));
             }
         }
+        if (lanes != null) {
+            lanes.addSegments(byGap, ports, boxes);
+        }
         boolean vertical = chart.direction() == Direction.TB || chart.direction() == Direction.BT;
         boolean reversed = chart.direction() == Direction.BT || chart.direction() == Direction.RL;
         double[] origin = rankEnds(index, rank, boxes, vertical ? 1 : 0, reversed, open.length);
@@ -496,6 +509,13 @@ public final class NaiveLayout {
             slots[r] = plan.slots();
             for (ChannelRouter.Channel channel : plan.channels()) {
                 tracks.put(channel.edge(), new Track(channel, origin[r], reversed ? -1 : 1));
+            }
+            // a part of a long edge that got no channel still bends in the gap, never diagonally
+            for (ChannelRouter.Segment s : byGap.get(r)) {
+                if (s.edge() >= chart.edges().size()) {
+                    ChannelRouter.Channel first = new ChannelRouter.Channel(s.edge(), 0, Double.NaN, 0);
+                    tracks.putIfAbsent(s.edge(), new Track(first, origin[r], reversed ? -1 : 1));
+                }
             }
         }
         return new Channels(slots, tracks);
@@ -669,8 +689,9 @@ public final class NaiveLayout {
     }
 
     private static List<EdgeRoute> routes(Flowchart chart, Map<String, double[]> boxes,
-            Map<String, SubgraphBlocks.Block> blocks, CrossedFrames frames, Channels channels, CrossedRoot root) {
-        Map<String, Double> ports = ports(chart, boxes);
+            Map<String, SubgraphBlocks.Block> blocks, CrossedFrames frames, Channels channels, CrossedRoot root,
+            LongEdgeLayout lanes) {
+        Map<String, Double> ports = ports(chart, boxes, lanes);
         if (root != null) {
             root.overridePorts(ports, boxes);
         }
@@ -708,6 +729,9 @@ public final class NaiveLayout {
                     crossing = root == null ? null : root.route(i, start, end, boxes);
                     if (crossing == null) {
                         crossing = frames.route(i, chart, start, end, boxes);
+                    }
+                    if (crossing == null && lanes != null) {
+                        crossing = lanes.route(i, start, end, channels.tracks(), boxes);
                     }
                 }
                 if (crossing != null) {
@@ -783,7 +807,7 @@ public final class NaiveLayout {
      * Returns the cross-axis coordinate of each edge end, keyed {@code <edge>:from} or {@code <edge>:to}; edges
      * between nodes of the same rank and self-loops get no entry.
      */
-    private static Map<String, Double> ports(Flowchart chart, Map<String, double[]> boxes) {
+    private static Map<String, Double> ports(Flowchart chart, Map<String, double[]> boxes, LongEdgeLayout lanes) {
         boolean vertical = chart.direction() == Direction.TB || chart.direction() == Direction.BT;
         int main = vertical ? 1 : 0;
         int cross = 1 - main;
@@ -817,6 +841,9 @@ public final class NaiveLayout {
                 double pos = box[cross] + PORT_MARGIN + (box[cross + 2] - 2 * PORT_MARGIN) * (k + 1) / (n + 1);
                 ports.put((int) ends.get(k)[0] + (ends.get(k)[1] == 0 ? ":from" : ":to"), pos);
             }
+        }
+        if (lanes != null) {
+            lanes.overridePorts(ports, boxes);
         }
         return ports;
     }
@@ -861,7 +888,7 @@ public final class NaiveLayout {
     }
 
     /** The bend points of an edge in its channel: along the first slot, optionally across a cut, along the last. */
-    private static List<Point> channelPath(Point a, Point b, boolean vertical, Track track) {
+    static List<Point> channelPath(Point a, Point b, boolean vertical, Track track) {
         ChannelRouter.Channel channel = track.channel();
         double aCross = vertical ? a.x() : a.y();
         double bCross = vertical ? b.x() : b.y();
@@ -879,7 +906,7 @@ public final class NaiveLayout {
         return points;
     }
 
-    private static Point onAxes(double cross, double main, boolean vertical) {
+    static Point onAxes(double cross, double main, boolean vertical) {
         return vertical ? new Point(cross, main) : new Point(main, cross);
     }
 
