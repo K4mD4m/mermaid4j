@@ -25,6 +25,7 @@ import java.util.Set;
  */
 final class DagreOrder {
 
+    /** Counts the best sweep itself: the third sweep in a row without improvement is the last. */
     private static final int SWEEPS_SINCE_BEST = 4;
 
     private final DagreGraph<NodeData, EdgeData> graph;
@@ -289,6 +290,9 @@ final class DagreOrder {
                 }
             }
         }
+        // Constraints from several ranks, joined by merges, may form a cycle, whose entries never
+        // become sources. They must stay in the rank, so they follow as they are.
+        entries.values().stream().filter(entry -> entry.unresolved > 0).forEach(visited::add);
         visited.removeIf(entry -> entry.merged);
         return visited;
     }

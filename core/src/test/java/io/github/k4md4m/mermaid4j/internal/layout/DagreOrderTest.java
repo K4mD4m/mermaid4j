@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 class DagreOrderTest {
@@ -66,6 +67,31 @@ class DagreOrderTest {
                             id + " in rank " + rank + ": " + layer);
                 }
             }
+        }
+    }
+
+    @Test
+    void keepsEveryNodeWhenConstraintsFormACycle() {
+        List.of("a", "b", "c").forEach(id -> subgraph(id, 1, 3));
+        // The top rank is not sorted on the way down, so the subgraphs start below it.
+        node("top", 0);
+        node("x", 1);
+        node("y", 1);
+        node("u", 2);
+        node("v", 2);
+        List.of("y", "u").forEach(id -> graph.setParent(id, "a"));
+        graph.setParent("v", "c");
+        edge("x", "u", "", 1);
+        edge("y", "v", "", 3);
+        Map<String, DagreNormalize.Borders> borders = DagreNormalize.addBorderSegments(graph);
+
+        DagreOrder.run(graph, borders);
+
+        for (int rank = 0; rank <= 3; rank++) {
+            List<Integer> orders = layer(graph, rank).stream()
+                    .map(id -> graph.nodeAttributes(id).order)
+                    .toList();
+            assertEquals(IntStream.range(0, orders.size()).boxed().toList(), orders);
         }
     }
 
