@@ -265,6 +265,8 @@ flowchart/docs-099 structure
 flowchart/docs-100 geometry
 flowchart/docs-100 image
 flowchart/docs-100 structure
+flowchart/docs-101 geometry
+flowchart/docs-101 image
 flowchart/docs-101 structure
 flowchart/docs-102 geometry
 flowchart/docs-102 image
