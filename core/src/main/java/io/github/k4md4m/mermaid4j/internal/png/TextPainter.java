@@ -65,7 +65,7 @@ final class TextPainter {
 
     /**
      * Rows of a node, collapsed-group or plain label, split like the layout sizes them: at line breaks and at
-     * the wrapping width, with markers and tags kept as text.
+     * the wrapping width, with markers and tags other than {@code <br>} kept as text.
      *
      * @param source the label as written in the diagram
      * @param wrap the width at which rows wrap
@@ -95,13 +95,15 @@ final class TextPainter {
     }
 
     /**
-     * The single row of a subgraph title; the layout measures a title as one line.
+     * The single row of a subgraph title; the layout measures a title as one line, so a line break
+     * shows as a space.
      *
      * @param source the title as written in the diagram
      * @return one row with the decoded text
      */
     static List<List<MarkdownRows.Word>> titleRow(String source) {
-        return List.of(List.of(new MarkdownRows.Word(LabelText.parse(source).plainText(), false, false)));
+        return List.of(List.of(new MarkdownRows.Word(
+                LabelText.parse(source).plainText().replaceAll("\\R", " "), false, false)));
     }
 
     /** The two weights of the bundled font at one size, with the vertical metrics of a line. */

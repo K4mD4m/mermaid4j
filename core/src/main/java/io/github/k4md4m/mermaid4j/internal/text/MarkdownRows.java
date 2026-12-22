@@ -19,7 +19,9 @@ public final class MarkdownRows {
     private MarkdownRows() {}
 
     /**
-     * Splits a label into rows. Lines break at newlines and {@code <br>} tags; words break at whitespace.
+     * Splits a label into rows. Lines break at newlines, {@code <br>} tags and the two characters {@code \n};
+     * words break at whitespace. Mermaid keeps those two characters literal in backtick strings; they break
+     * here too, so that measured and painted rows agree.
      * In Markdown mode {@code **}, {@code __}, {@code *} and {@code _} toggle bold and italic and are removed.
      *
      * @param source the label text
@@ -34,7 +36,7 @@ public final class MarkdownRows {
         boolean italic = false;
         // Without a limit nothing wraps, and measuring the growing row for every word is quadratic.
         boolean limited = maxWidth < Double.MAX_VALUE;
-        for (String line : source.split("\\R|(?i)<br\\s*/?>", -1)) {
+        for (String line : source.split("\\R|\\\\n|(?i)<br\\s*/?>", -1)) {
             List<Word> row = new ArrayList<>();
             StringBuilder cur = new StringBuilder();
             boolean curBold = false;
