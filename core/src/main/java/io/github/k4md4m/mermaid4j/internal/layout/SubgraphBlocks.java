@@ -148,7 +148,8 @@ final class SubgraphBlocks {
 
     /**
      * Lays out the interior of one subgraph whose crossing edges end on direct members. A nested crossed
-     * subgraph is laid out first and gets 10 px of margin on every side its crossing edges use.
+     * subgraph is laid out first and gets 10 px of margin on every side its crossing edges use. A crossing
+     * edge flagged by {@link SubgraphFeedbackEdges} counts with its reversed direction.
      *
      * @param chart the flowchart
      * @param sub the subgraph
@@ -185,6 +186,7 @@ final class SubgraphBlocks {
         List<SubgraphBlockLayout.Crossing> crossings = new ArrayList<>();
         List<Integer> edgeIndex = new ArrayList<>();
         List<FlowEdge> edges = chart.edges();
+        boolean[] feedback = SubgraphFeedbackEdges.find(chart);
         for (int i = 0; i < edges.size(); i++) {
             FlowEdge edge = edges.get(i);
             String from = owner.get(edge.from());
@@ -195,7 +197,9 @@ final class SubgraphBlocks {
                     links.add(new SubgraphBlockLayout.Link(from, to, label[vertical ? 1 : 0]));
                 }
             } else if (from != null || to != null) {
-                crossings.add(new SubgraphBlockLayout.Crossing(from != null ? from : to, to != null));
+                // a feedback edge is laid out reversed, so it crosses the border on the other side
+                crossings.add(new SubgraphBlockLayout.Crossing(from != null ? from : to,
+                        (to != null) != feedback[i]));
                 edgeIndex.add(i);
             }
         }

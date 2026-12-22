@@ -184,4 +184,49 @@ class SubgraphBlocksTest {
         assertEquals(117, result.block().rects().get("I")[3], 0.5);
         assertEquals(96, result.block().rects().get("i1")[1], 0.5);
     }
+
+    private static final String DOCS_101 = """
+            flowchart TB
+                c1-->a2
+                subgraph one
+                a1-->a2
+                end
+                subgraph two
+                b1-->b2
+                end
+                subgraph three
+                c1-->c2
+                end
+                one --> two
+                three --> two
+                two --> c2
+            """;
+
+    @Test
+    void crossedInteriorOfDocs101Three() {
+        var result = crossed(DOCS_101, "three");
+        assertEquals(244.5, result.block().width(), 0.5);
+        assertEquals(222, result.block().height(), 0.5);
+        assertCentre(result.block(), "c1", 100, 70.5);
+        assertCentre(result.block(), "c2", 144.5, 175.5);
+        List<Point> ports = List.copyOf(result.ports().values());
+        assertEquals(55.5, ports.get(0).x(), 0.5);
+        assertEquals(222, ports.get(0).y(), 0.5);
+        assertEquals(144.5, ports.get(1).x(), 0.5);
+        assertEquals(222, ports.get(1).y(), 0.5);
+    }
+
+    @Test
+    void crossedInteriorWithTwoExitsFollowsMemberWidths() {
+        double[][] cases = {{100, 152, 225}, {152, 100, 205.5}, {200, 120, 248}, {80, 80, 154.5}};
+        Flowchart chart = FlowchartParser.parse(DOCS_101);
+        var three = chart.subgraphs().stream().filter(s -> s.id().equals("three")).findFirst().orElseThrow();
+        for (double[] c : cases) {
+            Map<String, double[]> sizes = new HashMap<>();
+            sizes.put("c1", new double[] {c[0], 45});
+            sizes.put("c2", new double[] {c[1], 45});
+            var result = SubgraphBlocks.crossedInterior(chart, three, sizes);
+            assertEquals(c[2], result.block().width(), 0.5, c[0] + "/" + c[1]);
+        }
+    }
 }
