@@ -212,6 +212,13 @@ class FlowchartParserTest {
     }
 
     @Test
+    void tellsWrittenDefaultThemeFromNoTheme() {
+        assertEquals("redux-color", FlowchartParser.parse("flowchart LR\n A-->B").config().theme());
+        assertEquals("default", FlowchartParser.parse("---\nconfig:\n  theme: default\n---\nflowchart LR\n A-->B")
+                .config().theme());
+    }
+
+    @Test
     void htmlLabelsPrefersTopLevelOverFlowchartKey() {
         String head = "---\nconfig:\n";
         assertEquals(false, FlowchartParser.parse(head + "  htmlLabels: false\n---\nflowchart LR\n A-->B")

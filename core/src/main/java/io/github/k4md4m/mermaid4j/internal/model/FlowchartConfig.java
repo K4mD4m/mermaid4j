@@ -8,7 +8,7 @@ import java.util.Objects;
  *
  * @param look the look, such as {@code neo} or {@code classic}
  * @param layout the layout algorithm name, such as {@code elk} or {@code dagre}
- * @param theme the theme name
+ * @param theme the theme name; an explicit {@code default} differs from setting none
  * @param htmlLabels whether labels are rendered as HTML
  */
 public record FlowchartConfig(String look, String layout, String theme, boolean htmlLabels) {
@@ -23,9 +23,9 @@ public record FlowchartConfig(String look, String layout, String theme, boolean 
     /**
      * Returns the defaults used when the front matter sets nothing.
      *
-     * @return look {@code neo}, layout {@code elk}, theme {@code default}, HTML labels on
+     * @return look {@code neo}, layout {@code elk}, theme {@code redux-color}, HTML labels on
      */
     public static FlowchartConfig defaults() {
-        return new FlowchartConfig("neo", "elk", "default", true);
+        return new FlowchartConfig("neo", "elk", "redux-color", true);
     }
 }
