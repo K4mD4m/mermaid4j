@@ -86,6 +86,30 @@ class FlowchartPngTest {
     }
 
     @Test
+    void fillsMediaLabelBackgroundWithoutVerticalPadding() throws IOException {
+        Rendered r = render("flowchart TD\n  A@{ icon: \"fa:user\", form: \"square\", label: \"User Icon\", "
+                + "pos: \"t\", h: 60 }");
+        NodeBox box = r.layout().nodes().get(0);
+        double x = box.cx() - box.labelWidth() / 2;
+        double top = box.cy() - box.height() / 2;
+        double bottom = top + box.labelHeight();
+        assertEquals(0xCCCCCC, r.rgb(x, top + 1.5));
+        assertEquals(0xCCCCCC, r.rgb(x, bottom - 1.5));
+        assertEquals(WHITE, r.rgb(x, top - 1.5));
+        assertEquals(WHITE, r.rgb(x, bottom + 1.5));
+    }
+
+    @Test
+    void doesNotPadWrappedMediaLabelPastWrapWidth() throws IOException {
+        Rendered r = render("flowchart TD\n  A@{ icon: \"fa:user\", form: \"square\", "
+                + "label: \"My example image label\", pos: \"t\", h: 60 }");
+        NodeBox box = r.layout().nodes().get(0);
+        double y = box.cy() - box.height() / 2 + 1.5;
+        assertEquals(0xCCCCCC, r.rgb(box.cx() - 58.5, y));
+        assertEquals(WHITE, r.rgb(box.cx() - 61.5, y));
+    }
+
+    @Test
     void drawsNodeFillAndStroke() throws IOException {
         Rendered r = render("flowchart TD\n  A[Box]");
         NodeBox n = r.layout().nodes().get(0);
