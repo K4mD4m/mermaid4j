@@ -128,8 +128,8 @@ class DagreInputTest {
     }
 
     @Test
-    void rejectsSubgraphsThatContainEachOther() {
-        assertTrue(input("""
+    void nestsSubgraphsThatMentionEachOtherUnderTheLaterOne() {
+        var graph = input("""
                 flowchart LR
                 subgraph B
                   x
@@ -143,6 +143,10 @@ class DagreInputTest {
                   end
                 end
                 x --> y
-                """).isEmpty());
+                """).orElseThrow();
+
+        assertEquals(List.of("B"), graph.children("A"));
+        assertEquals(List.of("x"), graph.children("B"));
+        assertEquals(List.of("A", "y"), graph.roots());
     }
 }

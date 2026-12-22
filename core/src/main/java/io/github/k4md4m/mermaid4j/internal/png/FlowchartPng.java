@@ -14,6 +14,7 @@ import io.github.k4md4m.mermaid4j.internal.model.LabelType;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.model.Stroke;
 import io.github.k4md4m.mermaid4j.internal.parse.LimitException;
+import io.github.k4md4m.mermaid4j.internal.render.ClusterPalette;
 import io.github.k4md4m.mermaid4j.internal.render.EdgeHops;
 import io.github.k4md4m.mermaid4j.internal.render.LabelOffset;
 import io.github.k4md4m.mermaid4j.internal.render.ShapeOutline;

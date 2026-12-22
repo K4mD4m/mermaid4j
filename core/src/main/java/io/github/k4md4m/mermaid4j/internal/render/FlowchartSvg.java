@@ -26,6 +26,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -48,23 +49,6 @@ public final class FlowchartSvg {
     private static final double FONT_SIZE = 14;
     private static final int MAX_URL_LENGTH = 2048;
     private static final Set<String> LINK_TARGETS = Set.of("_blank", "_self", "_parent", "_top");
-    private static final String STYLE = String.join("",
-            "#my-svg{font-family:sans-serif;font-size:16px;fill:#333;}",
-            "#my-svg .node rect,#my-svg .node circle,#my-svg .node polygon,#my-svg .node path{",
-            "fill:#ececff;stroke:#9370db;stroke-width:1px;}",
-            "#my-svg .cluster rect{fill:#ffffde;stroke:#aaaa33;stroke-width:1px;}",
-            "#my-svg .node .collapsed-group{fill:#ffffde;stroke:#aaaa33;}",
-            "#my-svg .node .collapsed-separator{stroke:#aaaa33;}",
-            "#my-svg .node .collapsed-indicator{fill:#aaaa33;}",
-            "#my-svg .flowchart-link{stroke:#333;fill:none;stroke-width:2px;}",
-            "#my-svg .edge-thickness-thick{stroke-width:3.5px;}",
-            "#my-svg .edge-pattern-dotted{stroke-dasharray:3;}",
-            "#my-svg .edge-thickness-invisible{stroke:none;}",
-            "#my-svg .marker{fill:#333;stroke:#333;}",
-            "#my-svg .nodeLabel,#my-svg .edgeLabel{color:#333;}",
-            "#my-svg .labelBkg{background-color:rgba(232,232,232,0.5);}",
-            "#my-svg .flowchartTitleText{text-anchor:middle;font-size:18px;fill:#333;}");
-
     private FlowchartSvg() {}
 
     /**
@@ -90,7 +74,7 @@ public final class FlowchartSvg {
                 "viewBox", viewBox,
                 "role", "graphics-document document",
                 "aria-roledescription", "flowchart-v2");
-        w.start("style").text(STYLE).end();
+        w.start("style").text(style(defaultTheme(chart))).end();
         w.start("g");
         markers(w);
         w.start("g", "class", "root");
@@ -104,6 +88,50 @@ public final class FlowchartSvg {
         return w.finish();
     }
 
+    private static boolean defaultTheme(Flowchart chart) {
+        return "default".equals(chart.config().theme());
+    }
+
+    /**
+     * Returns the stylesheet: the colours of the reference theme {@code default}, or else those of
+     * {@code redux-color}, the theme used when none is set. Fonts are named, never embedded.
+     */
+    private static String style(boolean classicColors) {
+        String font = classicColors ? "\"trebuchet ms\",verdana,arial,sans-serif"
+                : "\"Recursive Variable\",arial,sans-serif";
+        String fontSize = classicColors ? "16px" : "14px";
+        String text = classicColors ? "#333333" : "#28253D";
+        String title = classicColors ? "#333333" : "#000000";
+        String line = classicColors ? "#333333" : "#000000";
+        String nodeFill = classicColors ? "#ECECFF" : "#ffffff";
+        String nodeStroke = classicColors ? "#9370DB" : "#28253D";
+        String width = classicColors ? "1px" : "2px";
+        String clusterFill = classicColors ? "#ffffde" : "#F9F9FB";
+        String clusterStroke = classicColors ? "#aaaa33" : "#BDBCCC";
+        String labelBackground = classicColors ? "rgba(232,232,232,0.8)" : "hsl(-120,0%,80%)";
+        String css = String.join("",
+                "#my-svg{font-family:" + font + ";font-size:" + fontSize + ";fill:" + text + ";}",
+                "#my-svg p{margin:0;}",
+                "#my-svg .node rect,#my-svg .node circle,#my-svg .node polygon,#my-svg .node path{",
+                "fill:" + nodeFill + ";stroke:" + nodeStroke + ";stroke-width:" + width + ";}",
+                "#my-svg .cluster rect{fill:" + clusterFill + ";stroke:" + clusterStroke + ";stroke-width:1px;}",
+                "#my-svg .node .collapsed-group{fill:" + clusterFill + ";stroke:" + clusterStroke + ";}",
+                "#my-svg .node .collapsed-separator{stroke:" + clusterStroke + ";stroke-width:0.75px;}",
+                "#my-svg .node .collapsed-indicator{fill:" + clusterStroke + ";stroke:none;opacity:0.6;}",
+                "#my-svg .flowchart-link{stroke:" + line + ";fill:none;}",
+                "#my-svg .edge-thickness-normal{stroke-width:" + width + ";}",
+                "#my-svg .edge-thickness-thick{stroke-width:3.5px;}",
+                "#my-svg .edge-pattern-dotted{stroke-dasharray:2;}",
+                "#my-svg .edge-thickness-invisible{stroke-width:0;fill:none;}",
+                "#my-svg .marker{fill:" + line + ";stroke:" + line + ";}",
+                "#my-svg .nodeLabel,#my-svg .edgeLabel{color:" + text + ";}",
+                "#my-svg .cluster text{fill:" + title + ";}",
+                "#my-svg .cluster span{color:" + title + ";}",
+                "#my-svg .edgeLabel p{background-color:" + labelBackground + ";}",
+                "#my-svg .flowchartTitleText{text-anchor:middle;font-size:18px;fill:" + text + ";}");
+        return classicColors ? css : css + ClusterPalette.styleRules(SVG_ID);
+    }
+
     private static void title(SvgWriter w, String title, Layout layout) {
         w.start("text", "class", "flowchartTitleText", "text-anchor", "middle",
                 "x", num(layout.x() + layout.width() / 2), "y", num(layout.y() - TITLE_OFFSET)).text(title).end();
@@ -111,11 +139,13 @@ public final class FlowchartSvg {
 
     private static void clusters(SvgWriter w, Flowchart chart, Layout layout) {
         w.start("g", "class", "clusters");
+        Map<String, Integer> colors = colorIndices(chart);
         // Outer subgraphs come first; the model lists a nested subgraph before its parent.
         for (int i = layout.clusters().size() - 1; i >= 0; i--) {
             ClusterBox c = layout.clusters().get(i);
             FlowSubgraph sub = subgraph(chart, c.id());
-            w.start("g", "class", "cluster", "id", SVG_ID + "-" + c.id(), "data-look", "neo");
+            w.start("g", colored(colors, c.id(),
+                    "class", "cluster", "id", SVG_ID + "-" + c.id(), "data-look", chart.config().look()));
             w.empty("rect", "x", num(c.x()), "y", num(c.y()), "width", num(c.width()), "height", num(c.height()));
             w.start("g", "class", "cluster-label",
                     "transform", "translate(" + num(c.x() + (c.width() - c.titleWidth()) / 2) + ", " + num(c.y()) + ")");
@@ -128,6 +158,23 @@ public final class FlowchartSvg {
             w.end().end();
         }
         w.end();
+    }
+
+    /** Returns the colour number of each subgraph; empty for theme {@code default}, which has one colour. */
+    private static Map<String, Integer> colorIndices(Flowchart chart) {
+        return defaultTheme(chart) ? Map.of() : ClusterPalette.indices(chart);
+    }
+
+    /** Returns the attributes with {@code data-color-id} added for a numbered subgraph. */
+    private static String[] colored(Map<String, Integer> colors, String id, String... attrs) {
+        Integer index = colors.get(id);
+        if (index == null) {
+            return attrs;
+        }
+        String[] all = Arrays.copyOf(attrs, attrs.length + 2);
+        all[attrs.length] = "data-color-id";
+        all[attrs.length + 1] = ClusterPalette.colorId(index);
+        return all;
     }
 
     private static FlowSubgraph subgraph(Flowchart chart, String id) {
@@ -158,7 +205,7 @@ public final class FlowchartSvg {
                     "data-et", "edge",
                     "data-id", e.id(),
                     "data-points", dataPoints(route.points()),
-                    "data-look", "neo"));
+                    "data-look", chart.config().look()));
             marker(attrs, "marker-start", e.startHead(), "Start", plainMarkers);
             marker(attrs, "marker-end", e.endHead(), "End", plainMarkers);
             w.empty("path", attrs.toArray(new String[0]));
@@ -244,16 +291,18 @@ public final class FlowchartSvg {
 
     private static void nodes(SvgWriter w, Flowchart chart, Layout layout) {
         w.start("g", "class", "nodes");
+        String look = chart.config().look();
+        Map<String, Integer> colors = colorIndices(chart);
         for (NodeBox box : layout.nodes()) {
             FlowSubgraph collapsed = collapsedSubgraph(chart, box.id());
             if (collapsed != null) {
-                collapsedGroup(w, collapsed, box);
+                collapsedGroup(w, collapsed, box, look, colors);
                 continue;
             }
             for (int i = 0; i < chart.nodes().size(); i++) {
                 if (chart.nodes().get(i).id().equals(box.id())) {
                     FlowNode node = chart.nodes().get(i);
-                    node(w, node, box, i, chart.config().htmlLabels(), InlineStyle.of(chart.classDefs(), node));
+                    node(w, node, box, i, look, chart.config().htmlLabels(), InlineStyle.of(chart.classDefs(), node));
                     break;
                 }
             }
@@ -271,13 +320,14 @@ public final class FlowchartSvg {
     }
 
     /** Writes a collapsed subgraph: rounded box, title, dashed separator and three indicator dots. */
-    private static void collapsedGroup(SvgWriter w, FlowSubgraph sub, NodeBox box) {
+    private static void collapsedGroup(SvgWriter w, FlowSubgraph sub, NodeBox box, String look,
+            Map<String, Integer> colors) {
         double x = -box.width() / 2;
         double y = -box.height() / 2;
         double labelShift = -(COLLAPSED_SEPARATOR_GAP + COLLAPSED_INDICATOR_ROW) / 2;
         double separatorY = y + PADDING + box.labelHeight() + COLLAPSED_SEPARATOR_GAP;
-        w.start("g", "class", "node", "id", SVG_ID + "-" + sub.id(), "data-look", "neo",
-                "transform", "translate(" + num(box.cx()) + ", " + num(box.cy()) + ")");
+        w.start("g", colored(colors, sub.id(), "class", "node", "id", SVG_ID + "-" + sub.id(), "data-look", look,
+                "transform", "translate(" + num(box.cx()) + ", " + num(box.cy()) + ")"));
         w.empty("rect", "class", "basic label-container collapsed-group", "rx", "8", "ry", "8", "x", num(x),
                 "y", num(y), "width", num(box.width()), "height", num(box.height()));
         w.start("g", "class", "label", "transform",
@@ -319,7 +369,7 @@ public final class FlowchartSvg {
                 > TextMeasurer.lines(text, Double.MAX_VALUE, FONT_SIZE).size();
     }
 
-    private static void node(SvgWriter w, FlowNode node, NodeBox box, int index, boolean htmlLabels,
+    private static void node(SvgWriter w, FlowNode node, NodeBox box, int index, String look, boolean htmlLabels,
             InlineStyle style) {
         Optional<String[]> link = node.link().flatMap(FlowchartSvg::safeLink);
         link.ifPresent(l -> {
@@ -339,7 +389,7 @@ public final class FlowchartSvg {
         List<String> attrs = new ArrayList<>(List.of(
                 "class", classes.toString(),
                 "id", SVG_ID + "-flowchart-" + node.id() + "-" + index,
-                "data-look", "neo",
+                "data-look", look,
                 "transform", "translate(" + num(box.cx()) + ", " + num(box.cy()) + ")"));
         node.tooltip().ifPresent(t -> {
             attrs.add("title");
