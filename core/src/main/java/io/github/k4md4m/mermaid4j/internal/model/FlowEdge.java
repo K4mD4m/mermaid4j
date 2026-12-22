@@ -19,10 +19,32 @@ import java.util.Objects;
  * @param metadata the user-defined edge metadata ({@code e1@{ animate: true }}), empty if none
  * @param labelType how the label was written
  * @param classes the class names applied with {@code class e1 name}, in order
+ * @param styles the CSS declarations from {@code linkStyle}: the default ones, then the edge's own
  */
 public record FlowEdge(String id, String from, String to, Stroke stroke, ArrowHead startHead,
         ArrowHead endHead, int length, String label, Map<String, String> metadata,
-        LabelType labelType, List<String> classes) {
+        LabelType labelType, List<String> classes, List<String> styles) {
+
+    /**
+     * Creates an edge without styles.
+     *
+     * @param id the edge id
+     * @param from the source node id
+     * @param to the target node id
+     * @param stroke the line style
+     * @param startHead the marker at the source end
+     * @param endHead the marker at the target end
+     * @param length the rank length
+     * @param label the label text
+     * @param metadata the edge metadata
+     * @param labelType how the label was written
+     * @param classes the applied class names
+     */
+    public FlowEdge(String id, String from, String to, Stroke stroke, ArrowHead startHead,
+            ArrowHead endHead, int length, String label, Map<String, String> metadata,
+            LabelType labelType, List<String> classes) {
+        this(id, from, to, stroke, startHead, endHead, length, label, metadata, labelType, classes, List.of());
+    }
 
     /**
      * Creates an edge without classes.
@@ -72,6 +94,7 @@ public record FlowEdge(String id, String from, String to, Stroke stroke, ArrowHe
         Objects.requireNonNull(label, "label");
         metadata = Map.copyOf(metadata);
         classes = List.copyOf(classes);
+        styles = List.copyOf(styles);
         Objects.requireNonNull(labelType, "labelType");
         if (length < 1 || length > 10) {
             throw new IllegalArgumentException("length must be between 1 and 10");

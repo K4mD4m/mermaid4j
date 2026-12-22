@@ -25,6 +25,9 @@ import java.util.Set;
  */
 final class StatementParser {
 
+    /** Declarations per {@code linkStyle}; default styles are copied to edges, so this bounds that. */
+    static final int MAX_LINK_STYLES = 100;
+
     private final int maxNodes;
     private final int maxEdges;
     private final int maxSubgraphs;
@@ -35,6 +38,8 @@ final class StatementParser {
     private final List<FlowEdge> edges = new ArrayList<>();
     private final Map<String, ClassDef> classDefs = new LinkedHashMap<>();
     private final Map<String, Integer> pairCounts = new HashMap<>();
+    private final Map<Integer, List<String>> linkStyles = new HashMap<>();
+    private List<String> defaultLinkStyle = List.of();
 
     private final List<FlowSubgraph> subgraphs = new ArrayList<>();
     private final Set<String> placed = new HashSet<>();
@@ -92,8 +97,8 @@ final class StatementParser {
     }
 
     /**
-     * Checks that every subgraph was closed, removes memberships that close a containment cycle and checks
-     * the depth of the resulting containment.
+     * Checks that every subgraph was closed, removes memberships that close a containment cycle, checks
+     * the depth of the resulting containment and puts the link styles on the edges.
      */
     void finish() {
         if (!open.isEmpty()) {
@@ -101,6 +106,26 @@ final class StatementParser {
                     + "' has no matching 'end'");
         }
         checkDepth(breakContainmentCycles());
+        applyLinkStyles();
+    }
+
+    /** As in Mermaid, the default styles reach every edge, also later ones, and precede its own. */
+    private void applyLinkStyles() {
+        for (int k = 0; k < edges.size(); k++) {
+            List<String> own = linkStyles.getOrDefault(k, List.of());
+            if (own.isEmpty() && defaultLinkStyle.isEmpty()) {
+                continue;
+            }
+            List<String> styles = defaultLinkStyle;
+            if (!own.isEmpty()) {
+                styles = new ArrayList<>(defaultLinkStyle);
+                styles.addAll(own);
+            }
+            FlowEdge edge = edges.get(k);
+            edges.set(k, new FlowEdge(edge.id(), edge.from(), edge.to(), edge.stroke(), edge.startHead(),
+                    edge.endHead(), edge.length(), edge.label(), edge.metadata(), edge.labelType(),
+                    edge.classes(), styles));
+        }
     }
 
     /**
@@ -226,6 +251,10 @@ final class StatementParser {
             styleStatement(stripped.substring("style".length()).strip());
             return;
         }
+        if (startsWithKeyword(stripped, "linkStyle")) {
+            linkStyle(stripped.substring("linkStyle".length()).strip());
+            return;
+        }
         if (startsWithKeyword(stripped, "click")) {
             clickStatement(stripped.substring("click".length()).strip());
             return;
@@ -331,7 +360,7 @@ final class StatementParser {
                 data.putAll(metadataPairs(stripped.substring(at + 2, stripped.length() - 1)));
                 edges.set(k, new FlowEdge(edge.id(), edge.from(), edge.to(), edge.stroke(),
                         edge.startHead(), edge.endHead(), edge.length(), edge.label(), data,
-                        edge.labelType(), edge.classes()));
+                        edge.labelType(), edge.classes(), edge.styles()));
                 return true;
             }
         }
@@ -418,6 +447,65 @@ final class StatementParser {
                 node.labelType()));
     }
 
+    /**
+     * Handles {@code linkStyle default|0,1 [interpolate name] styles}. The curve is ignored; styles may
+     * only be left out after it.
+     */
+    private void linkStyle(String rest) {
+        String[] parts = splitWord(rest);
+        String body = parts[1];
+        String[] first = splitWord(body);
+        boolean curve = first[0].equals("interpolate");
+        if (curve) {
+            String[] name = splitWord(first[1]);
+            body = name[1];
+            curve = !name[0].isEmpty();
+        }
+        List<String> styles = styleList(body, false);
+        if (styles.isEmpty() && (!curve || !body.isEmpty())) {
+            throw error("expected 'linkStyle <default|indices> <styles>'");
+        }
+        if (styles.size() > MAX_LINK_STYLES) {
+            throw new LimitException("link styles", MAX_LINK_STYLES, styles.size());
+        }
+        if (parts[0].equals("default")) {
+            if (!styles.isEmpty()) {
+                defaultLinkStyle = List.copyOf(styles);
+            }
+            return;
+        }
+        // Mermaid adds fill:none unless a declaration starts with "fill", spaces after a comma included.
+        if (!styles.isEmpty() && !body.startsWith("fill") && !body.contains(",fill")) {
+            styles.add("fill:none");
+        }
+        List<String> own = List.copyOf(styles);
+        for (String index : parts[0].split(",", -1)) {
+            int edge = edgeIndex(index);
+            if (!own.isEmpty()) {
+                linkStyles.put(edge, own);
+            }
+        }
+    }
+
+    /** Parses the index of an edge declared so far; stops early, so long digit runs cannot overflow. */
+    private int edgeIndex(String digits) {
+        long value = 0;
+        for (int k = 0; k < digits.length(); k++) {
+            char c = digits.charAt(k);
+            if (c < '0' || c > '9') {
+                throw error("invalid linkStyle index '" + digits + "'");
+            }
+            value = value * 10 + (c - '0');
+            if (value >= edges.size()) {
+                throw error("linkStyle index " + digits + " is out of range, edges so far: " + edges.size());
+            }
+        }
+        if (digits.isEmpty()) {
+            throw error("expected a linkStyle index");
+        }
+        return (int) value;
+    }
+
     /** Handles {@code click A href "url" "tip" _blank} and callback forms; unknown nodes are ignored. */
     private void clickStatement(String rest) {
         String[] parts = splitWord(rest);
@@ -446,7 +534,7 @@ final class StatementParser {
                 classes.add(name);
                 edges.set(k, new FlowEdge(edge.id(), edge.from(), edge.to(), edge.stroke(),
                         edge.startHead(), edge.endHead(), edge.length(), edge.label(), edge.metadata(),
-                        edge.labelType(), classes));
+                        edge.labelType(), classes, edge.styles()));
                 return;
             }
         }

@@ -373,4 +373,74 @@ class StatementParserTest {
                 "graph TD\nA e1@--> B\nclassDef fx animation: dash 1s linear infinite\nclass e1 fx");
         assertEquals(true, cls.edges().get(0).animated(cls.classDefs()));
     }
+
+    private static List<List<String>> linkStyles(String statements) {
+        return FlowchartParser.parse("graph TD\nA-->B-->C-->D\n" + statements).edges().stream()
+                .map(FlowEdge::styles).toList();
+    }
+
+    @Test
+    void parsesLinkStyleForIndexAndList() {
+        assertEquals(List.of(List.of(), List.of("stroke:#333", "stroke-width:4px", "fill:none"), List.of()),
+                linkStyles("linkStyle 1 stroke:#333,stroke-width:4px;"));
+        List<String> red = List.of("stroke:red", "fill:none");
+        assertEquals(List.of(red, List.of(), red), linkStyles("linkStyle 0,2 stroke:red"));
+    }
+
+    @Test
+    void addsFillNoneAsMermaidDoes() {
+        assertEquals(List.of("stroke:red", "fill:blue"), linkStyles("linkStyle 0 stroke:red,fill:blue").get(0));
+        assertEquals(List.of("stroke:red", "fill:blue", "fill:none"),
+                linkStyles("linkStyle 0 stroke:red, fill:blue").get(0));
+    }
+
+    @Test
+    void putsDefaultLinkStyleBeforeOwnAlsoOnLaterEdges() {
+        List<List<String>> styles = linkStyles("linkStyle 0 stroke:red\nlinkStyle default color:blue\nD-->E");
+        assertEquals(List.of("color:blue", "stroke:red", "fill:none"), styles.get(0));
+        assertEquals(List.of("color:blue"), styles.get(1));
+        assertEquals(List.of("color:blue"), styles.get(3));
+    }
+
+    @Test
+    void replacesEarlierLinkStyle() {
+        assertEquals(List.of("stroke:blue", "fill:none"),
+                linkStyles("linkStyle 0 stroke:red\nlinkStyle 0 stroke:blue").get(0));
+        assertEquals(List.of("color:blue"),
+                linkStyles("linkStyle default color:red\nlinkStyle default color:blue").get(0));
+    }
+
+    @Test
+    void ignoresInterpolate() {
+        assertEquals(List.of("stroke:red", "fill:none"),
+                linkStyles("linkStyle 0 interpolate basis stroke:red").get(0));
+        assertEquals(List.of("stroke:red", "fill:none"),
+                linkStyles("linkStyle 0 stroke:red\nlinkStyle 0 interpolate basis;").get(0));
+        assertEquals(List.of("stroke:red"),
+                linkStyles("linkStyle default stroke:red\nlinkStyle default interpolate cardinal").get(2));
+    }
+
+    @Test
+    void keepsLinkStyleWhenEdgeIsRebuilt() {
+        FlowEdge edge = FlowchartParser.parse(
+                "graph TD\nA e1@--> B\nlinkStyle 0 stroke:red\nclass e1 x\ne1@{ animate: true }").edges().get(0);
+        assertEquals(List.of("stroke:red", "fill:none"), edge.styles());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "linkStyle 3 stroke:red", "linkStyle 0,3 stroke:red", "linkStyle 99999999999999999999 stroke:red",
+        "linkStyle 3 interpolate basis", "linkStyle -1 stroke:red", "linkStyle 0, 1 stroke:red",
+        "linkStyle 0,,1 stroke:red", "linkStyle 0", "linkStyle default", "linkStyle 0 interpolate",
+        "linkStyle 0 ,"})
+    void rejectsBadLinkStyle(String statement) {
+        ParseException e = assertThrows(ParseException.class, () -> linkStyles(statement));
+        assertEquals(true, e.getMessage().startsWith("Line 3: "), e.getMessage());
+    }
+
+    @Test
+    void boundsLinkStyleDeclarations() {
+        String styles = "a:b,".repeat(StatementParser.MAX_LINK_STYLES + 1);
+        assertThrows(LimitException.class, () -> linkStyles("linkStyle default " + styles));
+    }
 }
