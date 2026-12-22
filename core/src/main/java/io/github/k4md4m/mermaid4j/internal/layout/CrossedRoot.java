@@ -34,6 +34,9 @@ final class CrossedRoot {
     /** The least distance between two ports, and between a straight long edge and a frame. */
     private static final double CLEARANCE = 8;
 
+    /** The longest stretch two edges may run on one line. */
+    private static final double SHARED_STRETCH = 10;
+
     /** One end of an edge in layer direction: its frame, and whether it is the subgraph itself. */
     private record End(String frame, boolean whole, String key) {
     }
@@ -382,8 +385,8 @@ final class CrossedRoot {
     }
 
     /**
-     * Whether no edge runs through a node or through a frame it does not belong to, and no label covers a node,
-     * another label or, for an edge between frames, a frame.
+     * Whether no edge runs through a node or through a frame it does not belong to, no two edges cover each
+     * other, and no label covers a node, another label or, for an edge between frames, a frame.
      */
     boolean fits(Layout layout) {
         List<double[]> nodes = new ArrayList<>();
@@ -402,6 +405,9 @@ final class CrossedRoot {
                 nodes.add(r);
                 byId.put(n.id(), r);
             }
+        }
+        if (covered(layout.edges())) {
+            return false;
         }
         List<double[]> labels = new ArrayList<>();
         for (EdgeRoute route : layout.edges()) {
@@ -434,6 +440,63 @@ final class CrossedRoot {
             }
         }
         return true;
+    }
+
+    /**
+     * Whether two edges run on one line for more than {@value #SHARED_STRETCH} px. Edges that leave or enter at
+     * one point may, unless one of them is reversed.
+     */
+    private boolean covered(List<EdgeRoute> routes) {
+        for (int i = 0; i < routes.size(); i++) {
+            for (int j = 0; j < i; j++) {
+                EdgeRoute a = routes.get(i);
+                EdgeRoute b = routes.get(j);
+                if (shared(a.points(), b.points()) > SHARED_STRETCH && !mayMerge(a, b)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean mayMerge(EdgeRoute a, EdgeRoute b) {
+        for (EdgeRoute route : List.of(a, b)) {
+            Link link = links.get(route.index());
+            if (link != null && link.reversed()) {
+                return false;
+            }
+        }
+        return near(a.points().get(0), b.points().get(0))
+                || near(a.points().get(a.points().size() - 1), b.points().get(b.points().size() - 1));
+    }
+
+    private static boolean near(Point a, Point b) {
+        return Math.abs(a.x() - b.x()) < 1 && Math.abs(a.y() - b.y()) < 1;
+    }
+
+    /** The total length on which segments of two orthogonal routes lie less than 1 px apart. */
+    private static double shared(List<Point> a, List<Point> b) {
+        double total = 0;
+        for (int i = 1; i < a.size(); i++) {
+            for (int j = 1; j < b.size(); j++) {
+                Point p = a.get(i - 1);
+                Point q = a.get(i);
+                Point r = b.get(j - 1);
+                Point t = b.get(j);
+                if (Math.abs(p.x() - q.x()) < 0.5 && Math.abs(r.x() - t.x()) < 0.5 && Math.abs(p.x() - r.x()) < 1) {
+                    total += common(p.y(), q.y(), r.y(), t.y());
+                } else if (Math.abs(p.y() - q.y()) < 0.5 && Math.abs(r.y() - t.y()) < 0.5
+                        && Math.abs(p.y() - r.y()) < 1) {
+                    total += common(p.x(), q.x(), r.x(), t.x());
+                }
+            }
+        }
+        return total;
+    }
+
+    /** The length two intervals, each given by its ends in any order, have in common. */
+    private static double common(double a, double b, double c, double d) {
+        return Math.max(0, Math.min(Math.max(a, b), Math.max(c, d)) - Math.max(Math.min(a, b), Math.min(c, d)));
     }
 
     /** Whether the interiors of two rectangles meet; a rectangle may be a line. Touching does not count. */

@@ -73,6 +73,37 @@ class CrossedRootTest {
     }
 
     @Test
+    void leavesAChartWhoseEdgesWouldCoverEachOtherToTheGridLayout() {
+        Layout layout = layout("""
+                flowchart LR
+                subgraph s0
+                a0-->b0
+                end
+                subgraph s1
+                a1-->b1
+                end
+                b0-->a1
+                s1-->b0
+                """);
+
+        List<Point> there = route(layout, 2).points();
+        List<Point> back = route(layout, 3).points();
+        for (int i = 1; i < there.size(); i++) {
+            for (int j = 1; j < back.size(); j++) {
+                double y = there.get(i).y();
+                if (there.get(i - 1).y() == y && back.get(j - 1).y() == back.get(j).y()
+                        && Math.abs(back.get(j).y() - y) < 1) {
+                    double common = Math.min(Math.max(there.get(i - 1).x(), there.get(i).x()),
+                            Math.max(back.get(j - 1).x(), back.get(j).x()))
+                            - Math.max(Math.min(there.get(i - 1).x(), there.get(i).x()),
+                                    Math.min(back.get(j - 1).x(), back.get(j).x()));
+                    assertTrue(common <= 10, there + " " + back);
+                }
+            }
+        }
+    }
+
+    @Test
     void appliesOnlyToChartsWithAFeedbackEdgeOrAnEdgeEndingAtASubgraph() {
         assertTrue(CrossedRoot.applies(FlowchartParser.parse(DOCS_101)));
         assertFalse(CrossedRoot.applies(FlowchartParser.parse("flowchart TB\nsubgraph s\na\nend\na --> b\n")));
