@@ -11,6 +11,7 @@ import java.awt.geom.AffineTransform;
 import java.awt.geom.Area;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Path2D;
+import java.awt.geom.PathIterator;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.util.List;
@@ -24,6 +25,8 @@ final class ShapePainter {
     private static final float MITER_LIMIT = 4;
     /** Control point distance of a cubic quarter circle, as a fraction of the radius. */
     private static final double KAPPA = 0.5522847498307936;
+    /** Largest distance in device pixels between a curve and the line segments that replace it. */
+    private static final double FLATNESS = 0.05;
 
     /** The drop shadow of a shape, as the reference theme CSS and inline styles select it. */
     enum Shadow {
@@ -102,11 +105,40 @@ final class ShapePainter {
         }
         g.setColor(stroke);
         g.setStroke(pen);
-        for (int pass = 0; pass < (twice ? 2 : 1); pass++) {
-            for (Shape s : strokes) {
-                g.draw(s);
+        if (!twice) {
+            strokes.forEach(g::draw);
+            return;
+        }
+        AffineTransform toDevice = g.getTransform();
+        List<Path2D.Double> snapped = strokes.stream()
+                .map(s -> snapToQuarterRows(toDevice.createTransformedShape(pen.createStrokedShape(s))))
+                .toList();
+        g.setTransform(new AffineTransform());
+        for (int pass = 0; pass < 2; pass++) {
+            snapped.forEach(g::fill);
+        }
+        g.setTransform(toDevice);
+    }
+
+    /**
+     * Flattens a device space shape and moves every point to the nearest quarter pixel row, which is where the
+     * reference starts and ends the horizontal edges of an outline it strokes twice. x stays exact.
+     */
+    private static Path2D.Double snapToQuarterRows(Shape shape) {
+        PathIterator it = shape.getPathIterator(null, FLATNESS);
+        Path2D.Double out = new Path2D.Double(it.getWindingRule());
+        double[] c = new double[6];
+        for (; !it.isDone(); it.next()) {
+            int type = it.currentSegment(c);
+            if (type == PathIterator.SEG_CLOSE) {
+                out.closePath();
+            } else if (type == PathIterator.SEG_MOVETO) {
+                out.moveTo(c[0], Math.round(c[1] * 4) / 4.0);
+            } else {
+                out.lineTo(c[0], Math.round(c[1] * 4) / 4.0);
             }
         }
+        return out;
     }
 
     private static BasicStroke stroke(double width, PngStyle style, ShapeOutline outline) {
