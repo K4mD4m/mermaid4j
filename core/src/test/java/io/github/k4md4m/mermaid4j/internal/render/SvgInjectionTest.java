@@ -262,6 +262,23 @@ class SvgInjectionTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
+        "style A fill:url(#x),stroke:url(http://evil.example/a),color:expression(x)",
+        "style A fill:\"red;evil\",stroke:red\"evil\",color:'evil'",
+        "classDef c fill:url(#x),stroke:\"red;evil:1\",color:expression(x)\n  A:::c",
+        "classDef default fill:url(#x),stroke:\"evil\",color:red}evil"
+    })
+    void hostileStyleValuesReachNoStyleAttribute(String statement) {
+        Document doc = renderSafe(flow("A{a} --> B([b])", statement));
+        for (Element e : elements(doc, "*")) {
+            String style = e.getAttribute("style");
+            for (String bad : List.of("url", "evil", "expression", "\"", "'", "}")) {
+                assertFalse(style.contains(bad), bad + " in style: " + style);
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
         "style A fill:red,stroke:#000",
         "classDef c fill:red\n  class A c",
         "classDef c fill:red\n  A:::c"

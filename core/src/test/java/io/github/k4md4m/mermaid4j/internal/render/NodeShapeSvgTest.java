@@ -16,7 +16,7 @@ class NodeShapeSvgTest {
 
     private static Element shape(NodeShape shape) throws Exception {
         SvgWriter w = new SvgWriter().start("g");
-        NodeShapeSvg.write(w, shape, 100, 40);
+        NodeShapeSvg.write(w, shape, 100, 40, new InlineStyle(java.util.Map.of()));
         String xml = w.end().finish();
         Element g = DocumentBuilderFactory.newInstance().newDocumentBuilder()
                 .parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8))).getDocumentElement();
