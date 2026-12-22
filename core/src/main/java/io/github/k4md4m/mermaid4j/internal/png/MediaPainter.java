@@ -22,8 +22,12 @@ final class MediaPainter {
     static final double FRAME_WIDTH = 1.3;
 
     private static final double PLACEHOLDER_SIZE = 60;
-    private static final Color LABEL_BACKGROUND = new Color(204, 204, 204, 128);
+    // The reference SVG styles this background as half transparent, but its PNG shows it as a solid grey.
+    private static final Color LABEL_BACKGROUND = new Color(204, 204, 204);
     private static final double LABEL_PADDING = 2;
+    /** The width at which node labels wrap; the reference's background is never padded past it. */
+    private static final double LABEL_WRAP_WIDTH = 120;
+
     private MediaPainter() {
     }
 
@@ -72,16 +76,16 @@ final class MediaPainter {
     }
 
     /**
-     * Draws the translucent background of a label.
+     * Draws the background of a label.
      *
      * @param g the graphics, translated to the node centre
      * @param width the label width
-     * @param height the label height
+     * @param height the label height, which already includes the vertical padding
      * @param cy the vertical centre of the label
      */
     static void paintLabelBackground(Graphics2D g, double width, double height, double cy) {
         g.setColor(LABEL_BACKGROUND);
-        g.fill(new Rectangle2D.Double(-width / 2 - LABEL_PADDING, cy - height / 2 - LABEL_PADDING,
-                width + 2 * LABEL_PADDING, height + 2 * LABEL_PADDING));
+        double padded = Math.max(width, Math.min(width + 2 * LABEL_PADDING, LABEL_WRAP_WIDTH));
+        g.fill(new Rectangle2D.Double(-padded / 2, cy - height / 2, padded, height));
     }
 }
