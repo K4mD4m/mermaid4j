@@ -2,6 +2,7 @@
 package io.github.k4md4m.mermaid4j.internal.render;
 
 import io.github.k4md4m.mermaid4j.internal.model.ClassDef;
+import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -11,7 +12,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * The user styles of a node as they are written into {@code style} attributes. Only {@code fill},
+ * The user styles of a node or an edge as they are written into {@code style} attributes. Only {@code fill},
  * {@code stroke}, {@code stroke-width}, {@code stroke-dasharray} and {@code color} are kept, and only with a
  * hex colour, a colour name, or numbers with an optional {@code px}. Everything else is dropped, so that no
  * text from the input can add further CSS.
@@ -38,6 +39,15 @@ record InlineStyle(Map<String, String> declarations) {
     static InlineStyle of(Map<String, ClassDef> classDefs, FlowNode node) {
         List<String> classes = new ArrayList<>(List.of("default", "node"));
         classes.addAll(node.classes());
+        return of(classDefs, classes, node.styles());
+    }
+
+    /** Resolves the style of an edge: its classes, then its {@code linkStyle} declarations. */
+    static InlineStyle of(Map<String, ClassDef> classDefs, FlowEdge edge) {
+        return of(classDefs, edge.classes(), edge.styles());
+    }
+
+    private static InlineStyle of(Map<String, ClassDef> classDefs, List<String> classes, List<String> styles) {
         Map<String, String> result = new LinkedHashMap<>();
         for (String name : classes) {
             ClassDef def = classDefs.get(name);
@@ -45,7 +55,7 @@ record InlineStyle(Map<String, String> declarations) {
                 def.styles().forEach(d -> add(result, d));
             }
         }
-        node.styles().forEach(d -> add(result, d));
+        styles.forEach(d -> add(result, d));
         return new InlineStyle(result);
     }
 

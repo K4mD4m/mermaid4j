@@ -28,6 +28,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -76,7 +77,7 @@ public final class FlowchartSvg {
                 "aria-roledescription", "flowchart-v2");
         w.start("style").text(style(defaultTheme(chart))).end();
         w.start("g");
-        markers(w);
+        markers(w, chart);
         w.start("g", "class", "root");
         clusters(w, chart, layout);
         edges(w, chart, layout);
@@ -153,7 +154,7 @@ public final class FlowchartSvg {
                 htmlLabel(w, c.titleWidth(), c.titleHeight(), "display: table-cell; white-space: nowrap; line-height: 1.5;",
                         "nodeLabel", "", plain(sub.title()), sub.titleType() == LabelType.MARKDOWN, false);
             } else {
-                textRows(w, plain(sub.title()), sub.titleType() == LabelType.MARKDOWN, false, Double.MAX_VALUE);
+                textRows(w, plain(sub.title()), sub.titleType() == LabelType.MARKDOWN, false, Double.MAX_VALUE, "");
             }
             w.end().end();
         }
@@ -195,8 +196,8 @@ public final class FlowchartSvg {
             position++;
             FlowEdge e = chart.edges().get(route.index());
             boolean animated = e.animated(chart.classDefs());
-            // The classic look and animated edges use markers without the extra margin.
-            boolean plainMarkers = animated || "classic".equals(chart.config().look());
+            boolean plainMarkers = plainMarkers(chart, e);
+            String color = InlineStyle.of(chart.classDefs(), e).declarations().get("stroke");
             List<String> attrs = new ArrayList<>(List.of(
                     "id", SVG_ID + "-" + e.id(),
                     "d", pathData(route.points(), hops.getOrDefault(position, List.of())),
@@ -206,11 +207,17 @@ public final class FlowchartSvg {
                     "data-id", e.id(),
                     "data-points", dataPoints(route.points()),
                     "data-look", chart.config().look()));
-            marker(attrs, "marker-start", e.startHead(), "Start", plainMarkers);
-            marker(attrs, "marker-end", e.endHead(), "End", plainMarkers);
-            w.empty("path", attrs.toArray(new String[0]));
+            marker(attrs, "marker-start", e.startHead(), "Start", plainMarkers, color);
+            marker(attrs, "marker-end", e.endHead(), "End", plainMarkers, color);
+            // Edges are never filled, as in the PNG output.
+            w.empty("path", styled(InlineStyle.of(chart.classDefs(), e).outline(), attrs.toArray(new String[0])));
         }
         w.end();
+    }
+
+    // The classic look and animated edges use markers without the extra margin.
+    private static boolean plainMarkers(Flowchart chart, FlowEdge e) {
+        return e.animated(chart.classDefs()) || "classic".equals(chart.config().look());
     }
 
     private static String edgeClasses(FlowEdge e, boolean animated) {
@@ -224,17 +231,26 @@ public final class FlowchartSvg {
         return "edge-thickness-" + thickness + " edge-pattern-" + pattern + " flowchart-link" + animation;
     }
 
-    private static void marker(List<String> attrs, String name, ArrowHead head, String side, boolean plain) {
+    private static void marker(List<String> attrs, String name, ArrowHead head, String side, boolean plain, String color) {
         if (head == ArrowHead.NONE) {
             return;
         }
-        String kind = switch (head) {
+        attrs.add(name);
+        attrs.add("url(#" + markerId(kind(head), side, !plain, color) + ")");
+    }
+
+    private static String kind(ArrowHead head) {
+        return switch (head) {
             case CIRCLE -> "circle";
             case CROSS -> "cross";
             default -> "point";
         };
-        attrs.add(name);
-        attrs.add("url(#" + MARKER_PREFIX + kind + side + (plain ? "" : "-margin") + ")");
+    }
+
+    /** The id of a marker; a marker in a stroke colour of its own, as Mermaid names it, if one is given. */
+    private static String markerId(String kind, String side, boolean margin, String color) {
+        return MARKER_PREFIX + kind + side + (margin ? "-margin" : "")
+                + (color == null ? "" : "_" + color.replace('#', '_'));
     }
 
     private static String pathData(List<Point> points, List<EdgeHops.Hop> hops) {
@@ -276,13 +292,14 @@ public final class FlowchartSvg {
             w.start("g", "class", "edgeLabel",
                     "transform", "translate(" + num(route.label().x()) + ", " + num(route.label().y()) + ")");
             w.start("g", "class", "label", "data-id", e.id(), "transform", offset(route.labelWidth(), route.labelHeight()));
+            InlineStyle style = InlineStyle.of(chart.classDefs(), e);
             if (chart.config().htmlLabels()) {
                 htmlLabel(w, route.labelWidth(), route.labelHeight(),
                         "display: table-cell; white-space: nowrap; line-height: 1.5; max-width: "
                                 + num(EDGE_WRAP_WIDTH) + "px; text-align: center;",
-                        "edgeLabel", "", plain(e.label()), e.labelType() == LabelType.MARKDOWN, true);
+                        "edgeLabel", style.label(), plain(e.label()), e.labelType() == LabelType.MARKDOWN, true);
             } else {
-                textRows(w, plain(e.label()), e.labelType() == LabelType.MARKDOWN, true, EDGE_WRAP_WIDTH);
+                textRows(w, plain(e.label()), e.labelType() == LabelType.MARKDOWN, true, EDGE_WRAP_WIDTH, style.svgLabel());
             }
             w.end().end();
         }
@@ -412,7 +429,7 @@ public final class FlowchartSvg {
                         node.labelType() == LabelType.MARKDOWN ? "nodeLabel markdown-node-label" : "nodeLabel",
                         style.label(), text, node.labelType() == LabelType.MARKDOWN, true);
             } else {
-                textRows(w, text, node.labelType() == LabelType.MARKDOWN, false, NODE_WRAP_WIDTH);
+                textRows(w, text, node.labelType() == LabelType.MARKDOWN, false, NODE_WRAP_WIDTH, "");
             }
             w.end();
         }
@@ -474,14 +491,15 @@ public final class FlowchartSvg {
     }
 
     /** Writes the SVG text form of a label (used when htmlLabels is false): {@code g > text > tspan rows}. */
-    private static void textRows(SvgWriter w, String text, boolean markdown, boolean edge, double wrap) {
+    private static void textRows(SvgWriter w, String text, boolean markdown, boolean edge, double wrap,
+            String style) {
         w.start("g");
         if (edge) {
             w.empty("rect", "class", "background", "style", "");
-            w.start("text", "y", "-10.1", "text-anchor", "middle", "style", "");
+            w.start("text", "y", "-10.1", "text-anchor", "middle", "style", style);
         } else {
             w.empty("rect", "class", "background", "style", "stroke: none");
-            w.start("text", "y", "-10.1", "style", "");
+            w.start("text", "y", "-10.1", "style", style);
         }
         List<List<MarkdownRows.Word>> rows = MarkdownRows.split(text, markdown, wrap, 16);
         for (int i = 0; i < rows.size(); i++) {
@@ -571,18 +589,33 @@ public final class FlowchartSvg {
         }
     }
 
-    private static void markers(SvgWriter w) {
+    private static void markers(SvgWriter w, Flowchart chart) {
         for (String kind : new String[] {"point", "circle", "cross"}) {
             for (String side : new String[] {"End", "Start"}) {
-                marker(w, kind, side, false);
-                marker(w, kind, side, true);
+                marker(w, kind, side, false, null);
+                marker(w, kind, side, true, null);
+            }
+        }
+        Set<String> written = new HashSet<>();
+        for (FlowEdge e : chart.edges()) {
+            String color = InlineStyle.of(chart.classDefs(), e).declarations().get("stroke");
+            if (color != null) {
+                coloredMarker(w, written, e.startHead(), "Start", !plainMarkers(chart, e), color);
+                coloredMarker(w, written, e.endHead(), "End", !plainMarkers(chart, e), color);
             }
         }
     }
 
-    private static void marker(SvgWriter w, String kind, String side, boolean margin) {
+    private static void coloredMarker(SvgWriter w, Set<String> written, ArrowHead head, String side, boolean margin,
+            String color) {
+        if (head != ArrowHead.NONE && written.add(markerId(kind(head), side, margin, color))) {
+            marker(w, kind(head), side, margin, color);
+        }
+    }
+
+    private static void marker(SvgWriter w, String kind, String side, boolean margin, String color) {
         boolean end = side.equals("End");
-        String id = MARKER_PREFIX + kind + side + (margin ? "-margin" : "");
+        String id = markerId(kind, side, margin, color);
         String cls = "marker " + (kind.equals("cross") ? "cross " : "") + "flowchart-v2";
         String[] g; // viewBox, refX, refY, size
         switch (kind) {
@@ -607,31 +640,43 @@ public final class FlowchartSvg {
                 "markerWidth", g[3],
                 "markerHeight", g[4],
                 "orient", "auto");
-        shape(w, kind, end, margin);
+        shape(w, kind, end, margin, color);
         w.end();
     }
 
-    private static void shape(SvgWriter w, String kind, boolean end, boolean margin) {
+    private static void shape(SvgWriter w, String kind, boolean end, boolean margin, String color) {
         String sw = margin ? (kind.equals("cross") ? "2.5" : "0") : (kind.equals("cross") ? "2" : "1");
         String style = "stroke-width: " + sw + "; stroke-dasharray: 1, 0;";
         switch (kind) {
             case "point" -> {
                 if (margin && !end) {
-                    w.empty("polygon", "points", "0,7 11.5,14 11.5,0", "class", ARROW_PATH, "style", style);
+                    painted(w, color, kind, "polygon", "points", "0,7 11.5,14 11.5,0", "class", ARROW_PATH, "style", style);
                 } else {
                     String d = margin
                             ? "M 0 0 L 11.5 7 L 0 14 z"
                             : end ? "M 0 0 L 10 5 L 0 10 z" : "M 0 5 L 10 10 L 10 0 z";
-                    w.empty("path", "d", d, "class", ARROW_PATH, "style", style);
+                    painted(w, color, kind, "path", "d", d, "class", ARROW_PATH, "style", style);
                 }
             }
-            case "circle" -> w.empty("circle", "cx", "5", "cy", "5", "r", "5", "class", ARROW_PATH, "style", style);
-            default -> w.empty(
+            case "circle" -> painted(w, color, kind, "circle", "cx", "5", "cy", "5", "r", "5", "class", ARROW_PATH, "style", style);
+            default -> painted(w, color, kind,
                     "path",
                     "d", margin ? "M 1,1 L 14,14 M 1,14 L 14,1" : "M 1,1 l 9,9 M 10,1 l -9,9",
                     "class", ARROW_PATH,
                     "style", style);
         }
+    }
+
+    /** Writes a marker shape, coloured as Mermaid does it: the stroke, and the fill of arrow points. */
+    private static void painted(SvgWriter w, String color, String kind, String tag, String... attrs) {
+        List<String> all = new ArrayList<>(List.of(attrs));
+        if (color != null) {
+            all.addAll(List.of("stroke", color));
+            if (kind.equals("point")) {
+                all.addAll(List.of("fill", color));
+            }
+        }
+        w.empty(tag, all.toArray(new String[0]));
     }
 
     /** Max width with at most six significant digits. */
