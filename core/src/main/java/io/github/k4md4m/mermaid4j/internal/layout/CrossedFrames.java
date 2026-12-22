@@ -64,8 +64,20 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
      * @return the blocks and the outer edges; no blocks and the chart's edges where nothing is framed
      */
     static CrossedFrames of(Flowchart chart, Map<String, double[]> sizes) {
+        return frame(chart, sizes, false);
+    }
+
+    /**
+     * Frames the crossed subgraphs for {@link CrossedRoot}, which also takes a subgraph feedback edge that does
+     * not join two frames; otherwise like {@link #of}.
+     */
+    static CrossedFrames forRoot(Flowchart chart, Map<String, double[]> sizes) {
+        return frame(chart, sizes, true);
+    }
+
+    private static CrossedFrames frame(Flowchart chart, Map<String, double[]> sizes, boolean anyFeedback) {
         Map<String, Boolean> crossed = SubgraphBoundaries.crossed(chart);
-        if (!supported(chart, crossed)) {
+        if (!supported(chart, crossed, anyFeedback)) {
             return unchanged(chart);
         }
         boolean vertical = chart.direction() == Direction.TB || chart.direction() == Direction.BT;
@@ -131,7 +143,7 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
                 Line in = lines.get(i + ":to");
                 Line from = lines.get(j + ":from");
                 Line to = lines.get(j + ":to");
-                if (i != j && from != null && to != null
+                if (i != j && out != null && in != null && from != null && to != null
                         && Set.of(out.block(), in.block()).equals(Set.of(from.block(), to.block()))
                         && (same(out, from) || same(out, to) || same(in, from) || same(in, to))) {
                     return true;
@@ -354,10 +366,10 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
         return start - Math.min(BEND, (start - previous) / 2);
     }
 
-    private static boolean supported(Flowchart chart, Map<String, Boolean> crossed) {
+    private static boolean supported(Flowchart chart, Map<String, Boolean> crossed, boolean anyFeedback) {
         boolean[] feedback = SubgraphFeedbackEdges.find(chart);
         for (int i = 0; i < feedback.length; i++) {
-            if (feedback[i] && !joinsFrames(chart.edges().get(i), chart, crossed)) {
+            if (!anyFeedback && feedback[i] && !joinsFrames(chart.edges().get(i), chart, crossed)) {
                 return false;
             }
         }

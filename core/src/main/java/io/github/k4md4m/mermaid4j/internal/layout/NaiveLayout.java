@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -61,8 +62,39 @@ public final class NaiveLayout {
         }
         Map<String, SubgraphBlocks.Block> blocks = SubgraphBlocks.build(full, sizeById);
         CrossedFrames frames = CrossedFrames.of(full, sizeById);
+        if (frames.blocks().isEmpty() && CrossedRoot.applies(full)) {
+            Layout rooted = rooted(full, sizeById, collapsedIds, blocks);
+            if (rooted != null) {
+                return rooted;
+            }
+        }
         blocks.putAll(frames.blocks());
         Flowchart chart = reduce(full, blocks, sizeById, frames.edges());
+        return arrange(full, chart, sizeById, collapsedIds, blocks, frames, null);
+    }
+
+    /** The layout with the root level placed by {@link CrossedRoot}, or null when the chart does not fit it. */
+    private static Layout rooted(Flowchart full, Map<String, double[]> sizes, Set<String> collapsedIds,
+            Map<String, SubgraphBlocks.Block> selfContained) {
+        CrossedFrames frames = CrossedFrames.forRoot(full, sizes);
+        if (frames.blocks().isEmpty()) {
+            return null;
+        }
+        Map<String, SubgraphBlocks.Block> blocks = new LinkedHashMap<>(selfContained);
+        blocks.putAll(frames.blocks());
+        Map<String, double[]> sizeById = new HashMap<>(sizes);
+        Flowchart chart = reduce(full, blocks, sizeById, frames.edges());
+        CrossedRoot root = CrossedRoot.of(full, chart, blocks, frames);
+        if (root == null) {
+            return null;
+        }
+        Layout layout = arrange(full, chart, sizeById, collapsedIds, blocks, frames, root);
+        return root.fits(layout) ? layout : null;
+    }
+
+    private static Layout arrange(Flowchart full, Flowchart chart, Map<String, double[]> sizeById,
+            Set<String> collapsedIds, Map<String, SubgraphBlocks.Block> blocks, CrossedFrames frames,
+            CrossedRoot root) {
         Set<String> fixed = new HashSet<>(collapsedIds);
         fixed.addAll(blocks.keySet());
         List<FlowNode> nodes = chart.nodes();
@@ -73,13 +105,14 @@ public final class NaiveLayout {
             index.put(nodes.get(i).id(), i);
             sizes[i] = sizeById.get(nodes.get(i).id());
         }
-        int[] rank = ranks(chart, index);
+        int[] rank = root == null ? ranks(chart, index) : root.ranks(chart);
         double[] gaps = labelGaps(chart, index, rank);
         boolean[] open = new boolean[gaps.length];
         for (int r = 0; r < gaps.length; r++) {
-            open[r] = gaps[r] == SPACING;
+            // the edges of a CrossedRoot are not sorted into channels
+            open[r] = root == null && gaps[r] == SPACING;
         }
-        Placement placement = placeAll(chart, index, rank, sizes, fixed, blocks, gaps, frames.offsets());
+        Placement placement = placeAll(chart, index, rank, sizes, fixed, blocks, gaps, frames.offsets(), root);
         Channels channels = channels(full, index, rank, open, ports(full, placement.byId()), placement.byId());
         boolean widened = false;
         for (int r = 0; r < gaps.length; r++) {
@@ -90,7 +123,7 @@ public final class NaiveLayout {
         }
         if (widened) {
             // cross-axis positions and slots do not depend on the gaps; only the rank ends move
-            placement = placeAll(chart, index, rank, sizes, fixed, blocks, gaps, frames.offsets());
+            placement = placeAll(chart, index, rank, sizes, fixed, blocks, gaps, frames.offsets(), root);
             channels = channels(full, index, rank, open, ports(full, placement.byId()), placement.byId());
         }
         Map<String, double[]> byId = placement.byId();
@@ -105,7 +138,7 @@ public final class NaiveLayout {
             boxOver[i] = index.containsKey(node.id()) ? over[index.get(node.id())] : new double[] {0, 0};
         }
         // edges are routed on the frames of the layout, which are pulled in only afterwards
-        List<EdgeRoute> routes = routes(full, byId, blocks, frames, channels);
+        List<EdgeRoute> routes = routes(full, byId, blocks, frames, channels, root);
         List<ClusterBox> clusterBoxes = new ArrayList<>();
         for (FlowSubgraph sub : full.subgraphs()) {
             double[] r = byId.get(sub.id());
@@ -149,10 +182,15 @@ public final class NaiveLayout {
 
     /** Places the nodes with the given gaps, then the subgraphs and blocks, and moves the content to the origin. */
     private static Placement placeAll(Flowchart chart, Map<String, Integer> index, int[] rank, double[][] sizes,
-            Set<String> fixed, Map<String, SubgraphBlocks.Block> blocks, double[] gaps, List<double[]> offsets) {
+            Set<String> fixed, Map<String, SubgraphBlocks.Block> blocks, double[] gaps, List<double[]> offsets,
+            CrossedRoot root) {
         List<FlowNode> nodes = chart.nodes();
         double[][] centers = place(chart, index, rank, sizes, gaps);
-        centerLoneNodes(chart, index, rank, centers, offsets);
+        if (root == null) {
+            centerLoneNodes(chart, index, rank, centers, offsets);
+        } else {
+            root.spread(chart, centers, sizes);
+        }
         Map<String, double[]> rects = new HashMap<>();
         List<double[]> clusterRects = clusters(chart, index, centers, sizes, rects);
         double[][] over = overflows(chart, sizes, fixed);
@@ -623,8 +661,11 @@ public final class NaiveLayout {
     }
 
     private static List<EdgeRoute> routes(Flowchart chart, Map<String, double[]> boxes,
-            Map<String, SubgraphBlocks.Block> blocks, CrossedFrames frames, Channels channels) {
+            Map<String, SubgraphBlocks.Block> blocks, CrossedFrames frames, Channels channels, CrossedRoot root) {
         Map<String, Double> ports = ports(chart, boxes);
+        if (root != null) {
+            root.overridePorts(ports, boxes);
+        }
         Set<String> diamonds = new HashSet<>();
         for (FlowNode node : chart.nodes()) {
             if (node.shape() == NodeShape.DIAMOND) {
@@ -652,9 +693,15 @@ public final class NaiveLayout {
                 points = ported
                         ? ported(from, to, fp, tp, vertical, diamonds.contains(edge.from()), diamonds.contains(edge.to()), channels.tracks().get(i))
                         : straight(from, to);
-                List<Point> crossing = ported
-                        ? frames.route(i, chart, points.get(0), points.get(points.size() - 1), boxes)
-                        : null;
+                List<Point> crossing = null;
+                if (ported) {
+                    Point start = points.get(0);
+                    Point end = points.get(points.size() - 1);
+                    crossing = root == null ? null : root.route(i, start, end, boxes);
+                    if (crossing == null) {
+                        crossing = frames.route(i, chart, start, end, boxes);
+                    }
+                }
                 if (crossing != null) {
                     points = crossing;
                     framed = true;
