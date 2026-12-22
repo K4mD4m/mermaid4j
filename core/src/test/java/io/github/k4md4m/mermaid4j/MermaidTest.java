@@ -127,4 +127,15 @@ class MermaidTest {
         assertThrows(NullPointerException.class, () -> Mermaid.renderPng(null));
         assertThrows(MermaidSyntaxException.class, () -> Mermaid.renderPng("this is not a diagram"));
     }
+
+    @Test
+    @Timeout(value = 3, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void unlimitedWidthIsLinear() {
+        String text = "ab ".repeat(16_000).strip();
+        String node = Mermaid.render("flowchart LR\n  A[\"" + text + "\"]");
+        assertTrue(node.contains(text));
+        String subgraph = Mermaid.render("%%{init: {\"htmlLabels\": false}}%%\nflowchart LR\n"
+                + "  subgraph S [\"" + text + "\"]\n    A\n  end");
+        assertEquals(16_000, Pattern.compile(">\\s?ab</tspan>").matcher(subgraph).results().count());
+    }
 }

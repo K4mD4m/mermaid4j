@@ -178,6 +178,8 @@ public final class TextMeasurer {
         StringBuilder line = new StringBuilder();
         String[] words = paragraph.split(" +");
         int last = words.length - 1;
+        // Without a limit nothing wraps, and measuring the growing line for every word is quadratic.
+        boolean limited = maxWidthPx < Double.MAX_VALUE;
         while (last >= 0 && words[last].isEmpty()) {
             last--;
         }
@@ -186,11 +188,13 @@ public final class TextMeasurer {
             if (word.isEmpty()) {
                 continue;
             }
-            // An inner word is followed by a space in the HTML label, and that space counts too.
-            String candidate = line + " " + word + (i < last ? " " : "");
-            if (line.length() > 0 && width.applyAsDouble(candidate) > maxWidthPx) {
-                out.add(line.toString());
-                line.setLength(0);
+            if (limited && line.length() > 0) {
+                // An inner word is followed by a space in the HTML label, and that space counts too.
+                String candidate = line + " " + word + (i < last ? " " : "");
+                if (width.applyAsDouble(candidate) > maxWidthPx) {
+                    out.add(line.toString());
+                    line.setLength(0);
+                }
             }
             if (line.length() > 0) {
                 line.append(' ');
