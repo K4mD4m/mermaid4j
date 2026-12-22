@@ -30,6 +30,7 @@ record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble str
     /** The most numbers read from a dash pattern. */
     static final int MAX_DASH_VALUES = 16;
     private static final double MAX_DASH_LENGTH = 1000;
+    private static final double MIN_DASH_PERIOD = 0.5;
     private static final String IMPORTANT = "!important";
     private static final Color TRANSPARENT = new Color(0, 0, 0, 0);
     /** The CSS named colours, each name followed by its {@code rrggbb} value. */
@@ -291,6 +292,11 @@ record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble str
         }
         if (sum <= 0) {
             return null;
+        }
+        // Stroking makes one piece per dash, so a tiny period exhausts the heap on even a short outline; dashes
+        // this fine are not visible as such anyway.
+        if (sum < MIN_DASH_PERIOD) {
+            return List.of();
         }
         if (out.size() % 2 == 1) {
             out.addAll(new ArrayList<>(out));

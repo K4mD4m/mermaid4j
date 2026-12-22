@@ -5,8 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.k4md4m.mermaid4j.Mermaid;
 import io.github.k4md4m.mermaid4j.internal.layout.ClusterBox;
 import io.github.k4md4m.mermaid4j.internal.layout.Layout;
 import io.github.k4md4m.mermaid4j.internal.layout.NaiveLayout;
@@ -20,11 +22,21 @@ import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.Arrays;
+import java.util.List;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
 class FlowchartPngTest {
+
+    @Test
+    void tinyDashArrayDoesNotExhaustTheHeap() {
+        for (String style : List.of("style A stroke-dasharray:0.001", "classDef default stroke-dasharray:0.001")) {
+            assertTimeoutPreemptively(Duration.ofSeconds(5),
+                    () -> assertTrue(Mermaid.renderPng("flowchart LR\nA-->B\n" + style).length > 0), style);
+        }
+    }
 
     @Test
     void drawScaleLeavesRoomForTheBodyMargin() {

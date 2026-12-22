@@ -123,7 +123,7 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
                 offset = new double[] {offset[1], offset[0]};
             }
             edges.add(new FlowEdge(e.id(), from, to, e.stroke(), e.startHead(), e.endHead(), e.length(), e.label(),
-                    e.metadata(), e.labelType(), e.classes()));
+                    e.metadata(), e.labelType(), e.classes(), e.styles()));
             offsets.add(offset);
         }
         if (sharesLine(feedback, lines)) {
