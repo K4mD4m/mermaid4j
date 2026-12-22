@@ -352,4 +352,13 @@ class SvgInjectionTest {
         assertEquals(1, elements(doc, "g").stream()
                 .filter(g -> g.getAttribute("id").equals("my-svg-s'1")).count());
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"stroke:\"red\"", "stroke:<b>", "stroke:url(http://x/a)", "color:\"><script>\""})
+    void dropsHostileLinkStyleValues(String declaration) {
+        String svg = renderRaw("flowchart LR\n  A-->|x|B\n  linkStyle 0 " + declaration);
+        assertFalse(svg.contains("url(http"), svg);
+        assertFalse(svg.contains("<b>"), svg);
+        assertFalse(svg.contains("&quot;red"), svg);
+    }
 }
