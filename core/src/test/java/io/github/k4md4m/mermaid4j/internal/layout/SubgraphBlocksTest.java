@@ -287,4 +287,27 @@ class SubgraphBlocksTest {
         assertPoint(result.ports().get(5), 0, 169.4);
         assertPoint(result.ports().get(4), 412, 70.5);
     }
+
+    @Test
+    void crossedInteriorStraightEntryKeepsSourceClearOfItsLayer() {
+        var result = crossed("""
+                flowchart LR
+                    subgraph S
+                    n0
+                    n1
+                    n2
+                    n3
+                    end
+                    subgraph T
+                    o
+                    p
+                    end
+                    n1-->n3
+                    n1-->n2
+                    o-->n3
+                """, "S");
+        double[] n0 = result.block().rects().get("n0");
+        double[] n1 = result.block().rects().get("n1");
+        assertTrue(n1[1] >= n0[1] + n0[3] + 49.5 || n0[1] >= n1[1] + n1[3] + 49.5);
+    }
 }
