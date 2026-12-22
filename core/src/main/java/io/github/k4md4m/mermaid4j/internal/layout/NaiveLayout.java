@@ -29,6 +29,7 @@ public final class NaiveLayout {
     private static final double SPACING = 40;
     private static final double ORIGIN = 12;
     private static final double CLUSTER_PADDING = 8;
+    private static final int CENTER_PASSES = 10;
     private static final double LINE_HEIGHT = 21;
     private static final double FONT_SIZE = 14;
     private static final double EDGE_LABEL_WRAP = 200;
@@ -103,14 +104,43 @@ public final class NaiveLayout {
             boxes.add(new NodeBox(node.id(), r[0] + r[2] / 2, r[1] + r[3] / 2, s[0], s[1], s[2], s[3]));
             boxOver[i] = index.containsKey(node.id()) ? over[index.get(node.id())] : new double[] {0, 0};
         }
+        // edges are routed on the frames of the layout, which are pulled in only afterwards
+        List<EdgeRoute> routes = routes(full, byId, blocks, frames, channels);
         List<ClusterBox> clusterBoxes = new ArrayList<>();
         for (FlowSubgraph sub : full.subgraphs()) {
             double[] r = byId.get(sub.id());
             double titleWidth = TextMeasurer.width(LabelText.parse(sub.title()).plainText(), FONT_SIZE);
+            if (frames.blocks().containsKey(sub.id())) {
+                r = pulledIn(full, sub, byId, routes, titleWidth);
+            }
             clusterBoxes.add(new ClusterBox(sub.id(), r[0], r[1], r[2], r[3], titleWidth, LINE_HEIGHT));
         }
-        List<EdgeRoute> routes = routes(full, byId, blocks, frames, channels);
         return withBounds(boxes, boxOver, routes, clusterBoxes);
+    }
+
+    /**
+     * The frame of a crossed subgraph pulled in to its members, the edges between them and the ends of the edges
+     * attached to the subgraph itself. The lines of the edges that cross the frame do not hold it open.
+     */
+    private static double[] pulledIn(Flowchart chart, FlowSubgraph sub, Map<String, double[]> boxes,
+            List<EdgeRoute> routes, double titleWidth) {
+        List<double[]> members = new ArrayList<>();
+        for (String member : sub.members()) {
+            double[] r = boxes.get(member);
+            members.add(new double[] {center(r, 0), center(r, 1), r[2], r[3]});
+        }
+        List<Point> points = new ArrayList<>();
+        for (EdgeRoute route : routes) {
+            FlowEdge e = chart.edges().get(route.index());
+            if (sub.members().contains(e.from()) && sub.members().contains(e.to())) {
+                points.addAll(route.points());
+            } else if (e.from().equals(sub.id())) {
+                points.add(route.points().get(0));
+            } else if (e.to().equals(sub.id())) {
+                points.add(route.points().get(route.points().size() - 1));
+            }
+        }
+        return GroupFrames.pullIn(boxes.get(sub.id()), members, points, titleWidth + CLUSTER_PADDING);
     }
 
     /** Node and subgraph rectangles {x, y, width, height} by id, and how far each node's shape overflows its box. */
@@ -441,10 +471,22 @@ public final class NaiveLayout {
     /**
      * Moves a node that is alone in its rank to the mean cross-axis position of its neighbours, as ELK does,
      * instead of leaving it in the middle of the widest rank. An edge that ends inside a block counts from its
-     * port, given by {@code offsets}, not from the block center.
+     * port, given by {@code offsets}, not from the block center. With ports the neighbours depend on each
+     * other's moves, so the pass repeats until the nodes settle.
      */
     private static void centerLoneNodes(Flowchart chart, Map<String, Integer> index, int[] rank,
             double[][] centers, List<double[]> offsets) {
+        int passes = offsets.stream().anyMatch(o -> o[0] != 0 || o[1] != 0) ? CENTER_PASSES : 1;
+        boolean moved = true;
+        for (int pass = 0; pass < passes && moved; pass++) {
+            moved = centerPass(chart, index, rank, centers, offsets);
+        }
+    }
+
+    /** One pass over the lone nodes; returns whether any of them moved. */
+    private static boolean centerPass(Flowchart chart, Map<String, Integer> index, int[] rank,
+            double[][] centers, List<double[]> offsets) {
+        boolean moved = false;
         int cross = chart.direction() == Direction.TB || chart.direction() == Direction.BT ? 0 : 1;
         int[] count = new int[centers.length + 1];
         for (int r : rank) {
@@ -468,9 +510,11 @@ public final class NaiveLayout {
                 neighbours++;
             }
             if (neighbours > 0) {
+                moved |= Math.abs(centers[i][cross] - sum / neighbours) > 0.01;
                 centers[i][cross] = sum / neighbours;
             }
         }
+        return moved;
     }
 
     /** Places the nodes on a grid, one rank per row (top-bottom) or column (left-right). */
@@ -625,7 +669,9 @@ public final class NaiveLayout {
             }
             double[] label = rankLabelSize(edge, chart.config().htmlLabels());
             if (ported && !edge.label().isEmpty() && !insideBlock(edge, blocks)) {
-                mid = labelNearTarget(from, to, vertical, mid, label);
+                double[] source = framed ? frames.labelBox(i + ":from", from, boxes, vertical) : from;
+                double[] target = framed ? frames.labelBox(i + ":to", to, boxes, vertical) : to;
+                mid = labelNearTarget(source, target, vertical, mid, label);
             }
             if (framed && !edge.label().isEmpty()) {
                 mid = onRoute(points, vertical, mid);

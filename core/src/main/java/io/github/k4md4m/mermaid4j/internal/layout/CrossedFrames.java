@@ -9,6 +9,7 @@ import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.text.LabelText;
 import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,13 +20,16 @@ import java.util.Map;
  * out by {@link SubgraphBlocks#crossedInterior} and the block is the frame plus a margin on every side along
  * the layer axis that has a port.
  *
- * <p>Nothing is framed, and the whole chart is left to the outer layout, when an edge is a subgraph feedback
- * edge, or a crossed subgraph is a member of another subgraph, contains a self-contained one, declares a
- * direction of its own that differs from the chart, or has a title too wide for its frame.
+ * <p>A subgraph feedback edge between members of two crossed subgraphs goes to the outer layout reversed and is
+ * routed back in its own direction.
+ *
+ * <p>Nothing is framed, and the whole chart is left to the outer layout, when there is any other subgraph
+ * feedback edge, or a crossed subgraph is a member of another subgraph, contains a self-contained one, declares
+ * a direction of its own that differs from the chart, or has a title too wide for its frame.
  *
  * @param blocks the padded blocks by subgraph id
  * @param edges the edges of the outer layout: ends inside a block moved to the block, edges within one
- *     block dropped
+ *     block dropped, feedback edges between blocks reversed
  * @param offsets for every entry of {@code edges}, the cross-axis distance of the port from the block center
  *     at the source and at the target end; 0 where the end was not moved
  * @param lines the border port of each edge end inside a block, keyed {@code <edge>:from} or {@code <edge>:to}
@@ -64,6 +68,7 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
             return unchanged(chart);
         }
         boolean vertical = chart.direction() == Direction.TB || chart.direction() == Direction.BT;
+        Map<String, double[]> drawn = drawnSizes(chart, sizes);
         Map<String, SubgraphBlocks.Block> blocks = new LinkedHashMap<>();
         Map<String, String> owner = new HashMap<>();
         Map<String, Map<Integer, Point>> ports = new HashMap<>();
@@ -71,7 +76,7 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
             if (!crossed.get(sub.id())) {
                 continue;
             }
-            SubgraphBlocks.CrossedBlock interior = SubgraphBlocks.crossedInterior(chart, sub, sizes);
+            SubgraphBlocks.CrossedBlock interior = SubgraphBlocks.crossedInterior(chart, sub, drawn);
             if (titleWidth(sub) + TITLE_MARGIN > interior.block().rects().get(sub.id())[2]) {
                 return unchanged(chart);
             }
@@ -87,6 +92,7 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
         List<FlowEdge> edges = new ArrayList<>();
         List<double[]> offsets = new ArrayList<>();
         Map<String, Line> lines = new HashMap<>();
+        boolean[] feedback = SubgraphFeedbackEdges.find(chart);
         for (int i = 0; i < chart.edges().size(); i++) {
             FlowEdge e = chart.edges().get(i);
             String from = owner.getOrDefault(e.from(), e.from());
@@ -96,12 +102,29 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
             }
             addLine(lines, i + ":from", i, from, ports, vertical);
             addLine(lines, i + ":to", i, to, ports, vertical);
+            double[] offset = {offset(i, from, blocks, ports, vertical), offset(i, to, blocks, ports, vertical)};
+            if (feedback[i]) {
+                String source = from;
+                from = to;
+                to = source;
+                offset = new double[] {offset[1], offset[0]};
+            }
             edges.add(new FlowEdge(e.id(), from, to, e.stroke(), e.startHead(), e.endHead(), e.length(), e.label(),
                     e.metadata(), e.labelType(), e.classes()));
-            offsets.add(new double[] {offset(i, from, blocks, ports, vertical),
-                    offset(i, to, blocks, ports, vertical)});
+            offsets.add(offset);
         }
         return new CrossedFrames(blocks, edges, offsets, lines);
+    }
+
+    /** The sizes of the nodes as drawn, which ELK sees: cylinder caps reach past the layout box. */
+    private static Map<String, double[]> drawnSizes(Flowchart chart, Map<String, double[]> sizes) {
+        Map<String, double[]> drawn = new HashMap<>(sizes);
+        for (FlowNode node : chart.nodes()) {
+            double[] size = sizes.get(node.id());
+            double[] over = NodeSizing.overflow(node.shape(), size[0], size[1]);
+            drawn.put(node.id(), new double[] {size[0] + 2 * over[0], size[1] + 2 * over[1]});
+        }
+        return drawn;
     }
 
     private static CrossedFrames unchanged(Flowchart chart) {
@@ -123,14 +146,16 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
     /**
      * Routes an edge that crosses a frame or lies inside one, as ELK does: it changes to the line of the border
      * port in the gap next to its member, runs straight to 10 px outside the frame, and changes between two
-     * different lines in the middle of the gap between the frames.
+     * different lines in the gap between the frames, {@value #BEND} px after the first one or in the middle of a
+     * narrower gap. An edge against the chart direction is routed from its target and reversed.
      *
      * @param edge the index of the edge in the chart
      * @param chart the flowchart the frames were made from
      * @param a the start of the edge
      * @param b the end of the edge
      * @param boxes the placed node, subgraph and frame rectangles {x, y, width, height} by id
-     * @return the points, or null for an edge that is not concerned or runs against the chart direction
+     * @return the points, or null for an edge that is not concerned, or runs against the chart direction
+     *     without crossing two frames
      */
     List<Point> route(int edge, Flowchart chart, Point a, Point b, Map<String, double[]> boxes) {
         FlowEdge e = chart.edges().get(edge);
@@ -147,33 +172,59 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
         double ub = sign * (vertical ? b.y() : b.x());
         double va = vertical ? a.x() : a.y();
         double vb = vertical ? b.x() : b.y();
-        if (ub < ua) {
+        boolean back = ub < ua;
+        if (back && (out == null || in == null)) {
             return null;
         }
+        double[] start = back ? new double[] {vb, ub} : new double[] {va, ua};
+        double[] end = back ? new double[] {va, ua} : new double[] {vb, ub};
         List<double[]> path = new ArrayList<>();
-        path.add(new double[] {va, ua});
+        path.add(start);
         if (around != null) {
             if (Math.abs(va - vb) <= 0.5) {
                 return null;
             }
             bend(path, va, vb, leaveAt(chart, around, e.from(), boxes, vertical ? 1 : 0, sign, ub));
-        } else if (!across(path, chart, e, out, in, new double[] {va, ua}, new double[] {vb, ub}, boxes)) {
+        } else if (!(back ? across(path, chart, e.to(), e.from(), in, out, start, end, boxes)
+                : across(path, chart, e.from(), e.to(), out, in, start, end, boxes))) {
             return null;
         }
-        path.add(new double[] {vb, ub});
+        path.add(end);
         List<Point> points = new ArrayList<>();
         for (double[] p : path) {
             points.add(vertical ? new Point(p[0], sign * p[1]) : new Point(sign * p[1], p[0]));
+        }
+        if (back) {
+            Collections.reverse(points);
         }
         return points;
     }
 
     /**
-     * Adds the bends of an edge that crosses one or two frames, from {@code a} to {@code b}, both {v, u}.
-     * Returns false when the frames do not follow each other in the chart direction.
+     * The box from which the label of a routed edge keeps its distance: at an end inside a frame, the frame
+     * widened along the layer axis by the port margin; otherwise {@code box}.
+     *
+     * @param key {@code <edge>:from} or {@code <edge>:to}
      */
-    private boolean across(List<double[]> path, Flowchart chart, FlowEdge e, Line out, Line in, double[] a,
-            double[] b, Map<String, double[]> boxes) {
+    double[] labelBox(String key, double[] box, Map<String, double[]> boxes, boolean vertical) {
+        Line line = lines.get(key);
+        if (line == null) {
+            return box;
+        }
+        double[] grown = boxes.get(line.block()).clone();
+        int main = vertical ? 1 : 0;
+        grown[main] -= PORT_BORDER;
+        grown[main + 2] += 2 * PORT_BORDER;
+        return grown;
+    }
+
+    /**
+     * Adds the bends of an edge that crosses one or two frames, from {@code a} to {@code b}, both {v, u}, the
+     * ends on the nodes {@code source} and {@code target}. Returns false when the frames do not follow each other
+     * in the chart direction.
+     */
+    private boolean across(List<double[]> path, Flowchart chart, String source, String target, Line out, Line in,
+            double[] a, double[] b, Map<String, double[]> boxes) {
         int main = isVertical(chart) ? 1 : 0;
         int sign = sign(chart);
         double line = a[0];
@@ -183,24 +234,24 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
             line = frame[1 - main] + out.cross();
             gapStart = span(frame, main, sign)[1];
             double exit = gapStart + PORT_BORDER;
-            bend(path, a[0], line, leaveAt(chart, out.block(), e.from(), boxes, main, sign, exit));
+            bend(path, a[0], line, leaveAt(chart, out.block(), source, boxes, main, sign, exit));
             path.add(new double[] {line, exit});
         }
-        double target = b[0];
+        double last = b[0];
         double gapEnd = b[1];
         if (in != null) {
             double[] frame = boxes.get(in.block());
-            target = frame[1 - main] + in.cross();
+            last = frame[1 - main] + in.cross();
             gapEnd = span(frame, main, sign)[0];
         }
         if (gapEnd < gapStart) {
             return false;
         }
-        bend(path, line, target, (gapStart + gapEnd) / 2);
+        bend(path, line, last, Math.min((gapStart + gapEnd) / 2, gapStart + BEND));
         if (in != null) {
             double entry = gapEnd - PORT_BORDER;
-            path.add(new double[] {target, entry});
-            bend(path, target, b[0], enterAt(chart, in.block(), e.to(), boxes, main, sign, entry));
+            path.add(new double[] {last, entry});
+            bend(path, last, b[0], enterAt(chart, in.block(), target, boxes, main, sign, entry));
         }
         return true;
     }
@@ -275,8 +326,9 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
     }
 
     private static boolean supported(Flowchart chart, Map<String, Boolean> crossed) {
-        for (boolean feedback : SubgraphFeedbackEdges.find(chart)) {
-            if (feedback) {
+        boolean[] feedback = SubgraphFeedbackEdges.find(chart);
+        for (int i = 0; i < feedback.length; i++) {
+            if (feedback[i] && !joinsFrames(chart.edges().get(i), chart, crossed)) {
                 return false;
             }
         }
@@ -297,6 +349,19 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
             }
         }
         return true;
+    }
+
+    /** Whether the ends of the edge are direct members of two different crossed subgraphs. */
+    private static boolean joinsFrames(FlowEdge e, Flowchart chart, Map<String, Boolean> crossed) {
+        String from = null;
+        String to = null;
+        for (FlowSubgraph sub : chart.subgraphs()) {
+            if (crossed.get(sub.id())) {
+                from = sub.members().contains(e.from()) ? sub.id() : from;
+                to = sub.members().contains(e.to()) ? sub.id() : to;
+            }
+        }
+        return from != null && to != null && !from.equals(to);
     }
 
     private static boolean isMember(String id, Flowchart chart) {
