@@ -229,4 +229,62 @@ class SubgraphBlocksTest {
             assertEquals(c[2], result.block().width(), 0.5, c[0] + "/" + c[1]);
         }
     }
+
+    private static final String DOCS_007 = """
+            flowchart LR
+              subgraph Client
+                UI[Web app]
+                Cache[(Local cache)]
+              end
+              subgraph Services
+                API[API gateway]
+                Auth[Auth service]
+                Orders[Order service]
+              end
+              subgraph Storage
+                DB[(Orders DB)]
+              end
+              UI --> API
+              UI --> Cache
+              API --> Auth
+              API --> Orders
+              Orders --> DB
+              Auth -. token .-> UI
+            """;
+
+    private static SubgraphBlocks.CrossedBlock crossedDocs007(String id) {
+        Flowchart chart = FlowchartParser.parse(DOCS_007);
+        Map<String, double[]> sizes = new HashMap<>();
+        for (var node : chart.nodes()) {
+            boolean cylinder = node.id().equals("Cache") || node.id().equals("DB");
+            sizes.put(node.id(), cylinder ? new double[] {144, 85.1487} : new double[] {152, 45});
+        }
+        var sub = chart.subgraphs().stream().filter(s -> s.id().equals(id)).findFirst().orElseThrow();
+        return SubgraphBlocks.crossedInterior(chart, sub, sizes);
+    }
+
+    private static void assertPoint(Point point, double x, double y) {
+        assertEquals(x, point.x(), 1);
+        assertEquals(y, point.y(), 1);
+    }
+
+    @Test
+    void crossedInteriorOfDocs007Client() {
+        var result = crossedDocs007("Client");
+        assertCentre(result.block(), "UI", 100, 115.57);
+        assertCentre(result.block(), "Cache", 308, 115.57);
+        assertPoint(result.ports().get(0), 404, 60);
+        assertPoint(result.ports().get(5), 404, 170.15);
+    }
+
+    @Test
+    void crossedInteriorOfDocs007Services() {
+        var result = crossedDocs007("Services");
+        assertCentre(result.block(), "API", 100, 74.4);
+        assertCentre(result.block(), "Orders", 312, 70.5);
+        assertCentre(result.block(), "Auth", 312, 165.5);
+        assertPoint(result.ports().get(0), 0, 74.4);
+        assertPoint(result.ports().get(5), 0, 169.4);
+        assertPoint(result.ports().get(4), 412, 70.5);
+    }
 }
