@@ -98,4 +98,36 @@ class CrossedFramesTest {
                 """);
         assertTrue(result.blocks().isEmpty());
     }
+
+    @Test
+    void titleWiderThanFrameTakesFallback() {
+        CrossedFrames result = frames("""
+                flowchart TB
+                    c1-->a2
+                    subgraph one [A very very long subgraph title that is much wider than nodes]
+                    a1-->a2
+                    end
+                """);
+        assertTrue(result.blocks().isEmpty());
+    }
+
+    @Test
+    void crossedSubgraphInsideAnotherTakesFallback() {
+        CrossedFrames result = frames("""
+                flowchart TB
+                    subgraph O
+                    o0
+                    subgraph s0
+                    n0
+                    end
+                    subgraph s1
+                    n1
+                    end
+                    end
+                    n2
+                    n0-->n1
+                """);
+        assertTrue(result.blocks().isEmpty());
+        assertEquals(1, result.edges().size());
+    }
 }

@@ -5,6 +5,8 @@ import io.github.k4md4m.mermaid4j.internal.model.Direction;
 import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
 import io.github.k4md4m.mermaid4j.internal.model.FlowSubgraph;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
+import io.github.k4md4m.mermaid4j.internal.text.LabelText;
+import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -12,13 +14,13 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Turns the outermost crossed subgraphs into blocks of the outer layout, as ELK does: the interior is laid
+ * Turns crossed subgraphs into blocks of the outer layout, as ELK does: the interior is laid
  * out by {@link SubgraphBlocks#crossedInterior} and the block is the frame plus a margin on every side along
  * the layer axis that has a port.
  *
  * <p>Nothing is framed, and the whole chart is left to the outer layout, when an edge is a subgraph feedback
- * edge, or a crossed subgraph contains a self-contained one or declares a direction of its own that differs
- * from the chart.
+ * edge, or a crossed subgraph is a member of another subgraph, contains a self-contained one, declares a
+ * direction of its own that differs from the chart, or has a title too wide for its frame.
  *
  * @param blocks the padded blocks by subgraph id
  * @param edges the edges of the outer layout: ends inside a block moved to the block, edges within one
@@ -30,6 +32,9 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
 
     /** Room ELK keeps outside a frame side that has a port. */
     private static final double PORT_BORDER = 10;
+    /** How much wider than its title a frame has to be. */
+    private static final double TITLE_MARGIN = 8;
+    private static final double TITLE_FONT_SIZE = 14;
 
     /**
      * Frames the crossed subgraphs of a chart.
@@ -48,10 +53,13 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
         Map<String, String> owner = new HashMap<>();
         Map<String, Map<Integer, Point>> ports = new HashMap<>();
         for (FlowSubgraph sub : chart.subgraphs()) {
-            if (!crossed.get(sub.id()) || insideCrossed(sub, chart, crossed)) {
+            if (!crossed.get(sub.id())) {
                 continue;
             }
             SubgraphBlocks.CrossedBlock interior = SubgraphBlocks.crossedInterior(chart, sub, sizes);
+            if (titleWidth(sub) + TITLE_MARGIN > interior.block().rects().get(sub.id())[2]) {
+                return unchanged(chart);
+            }
             blocks.put(sub.id(), padded(interior, vertical));
             ports.put(sub.id(), interior.ports());
             for (String id : interior.block().rects().keySet()) {
@@ -96,6 +104,9 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
             if (!crossed.get(sub.id())) {
                 continue;
             }
+            if (isMember(sub.id(), chart)) {
+                return false;
+            }
             if (sub.direction().isPresent() && sub.direction().get() != chart.direction()) {
                 return false;
             }
@@ -108,13 +119,17 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
         return true;
     }
 
-    private static boolean insideCrossed(FlowSubgraph sub, Flowchart chart, Map<String, Boolean> crossed) {
+    private static boolean isMember(String id, Flowchart chart) {
         for (FlowSubgraph parent : chart.subgraphs()) {
-            if (crossed.get(parent.id()) && parent.members().contains(sub.id())) {
+            if (parent.members().contains(id)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static double titleWidth(FlowSubgraph sub) {
+        return TextMeasurer.width(LabelText.parse(sub.title()).plainText(), TITLE_FONT_SIZE);
     }
 
     /** The interior with the port margins added; the frame and its members move inside the larger box. */
