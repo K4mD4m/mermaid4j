@@ -39,6 +39,35 @@ class FlowchartPngTest {
     }
 
     @Test
+    void longDashedSubgraphOutlineDoesNotExhaustTheHeap() {
+        String text = "flowchart LR\nsubgraph S\n" + hugeNodes(500) + "end\nclassDef d stroke-dasharray:0.5\nclass S d";
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> assertTrue(Mermaid.renderPng(text).length > 0));
+    }
+
+    @Test
+    void manyLongDashedEdgesShareOneBudget() {
+        StringBuilder text = new StringBuilder("flowchart LR\n").append(hugeNodes(100))
+                .append("classDef d stroke-dasharray:0.5\n");
+        for (int i = 0; i < 400; i++) {
+            text.append("n0 e").append(i).append("@--> n99\nclass e").append(i).append(" d\n");
+        }
+        assertTimeoutPreemptively(Duration.ofSeconds(20),
+                () -> assertTrue(Mermaid.renderPng(text.toString()).length > 0));
+    }
+
+    /** A chain of the largest image nodes, whose outlines and edges are very long in diagram units. */
+    private static String hugeNodes(int count) {
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < count; i++) {
+            text.append('n').append(i).append("@{ img: \"x\", w: 10000, h: 10000 }\n");
+        }
+        for (int i = 1; i < count; i++) {
+            text.append('n').append(i - 1).append("-->n").append(i).append('\n');
+        }
+        return text.toString();
+    }
+
+    @Test
     void drawScaleLeavesRoomForTheBodyMargin() {
         ViewBox box = new ViewBox(0, 0, 192.466, 82);
         assertEquals((193 - 8) / 192.466, FlowchartPng.drawScale(box, 193), 1e-12);

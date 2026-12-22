@@ -100,10 +100,11 @@ public final class FlowchartPng {
             double scale = drawScale(box, size[0]);
             g.scale(scale, scale);
             g.translate(-box.x(), -box.y());
-            drawClusters(g, chart, layout);
+            DashBudget budget = new DashBudget();
+            drawClusters(g, chart, layout, budget);
             drawClusterTitles(g, chart, layout);
-            drawEdges(g, chart, layout);
-            drawNodes(g, chart, layout);
+            drawEdges(g, chart, layout, budget);
+            drawNodes(g, chart, layout, budget);
             drawTitle(g, chart, layout);
         } finally {
             g.dispose();
@@ -142,7 +143,7 @@ public final class FlowchartPng {
     }
 
     /** Subgraph boxes, outermost first so that a nested box lies on top of its parent. */
-    private static void drawClusters(Graphics2D g, Flowchart chart, Layout layout) {
+    private static void drawClusters(Graphics2D g, Flowchart chart, Layout layout, DashBudget budget) {
         Map<String, Integer> indices = ClusterPalette.indices(chart);
         Map<String, FlowSubgraph> subgraphs = subgraphs(chart);
         // The reference stylesheet shadows the boxes of the neo look only.
@@ -154,7 +155,7 @@ public final class FlowchartPng {
             ClusterPalette.Pair colors = clusterColors(chart, indices, c.id());
             ShapeOutline box = new ShapeOutline(List.of(new ShapeOutline.Rect(c.x(), c.y(), c.width(), c.height(), 0)));
             PngStyle style = style(chart, subgraphs.get(c.id()));
-            ShapePainter.paint(g, box, style, colors.fill(), colors.stroke(), CLUSTER_STROKE, shadow, false);
+            ShapePainter.paint(g, box, style, colors.fill(), colors.stroke(), CLUSTER_STROKE, shadow, false, budget);
         }
     }
 
@@ -216,7 +217,7 @@ public final class FlowchartPng {
     }
 
     /** Edge lines and markers, then the label backgrounds and the label text on top of them. */
-    private static void drawEdges(Graphics2D g, Flowchart chart, Layout layout) {
+    private static void drawEdges(Graphics2D g, Flowchart chart, Layout layout, DashBudget budget) {
         Map<Integer, List<EdgeHops.Hop>> hops = "dagre".equals(chart.config().layout())
                 ? Map.of() : EdgeHops.find(layout.edges());
         int position = 0;
@@ -227,7 +228,8 @@ public final class FlowchartPng {
                 style = style.withStroke(DEFAULT_INK,
                         edge.stroke() == Stroke.THICK ? EdgePainter.THICK_WIDTH : DEFAULT_STROKE_WIDTH);
             }
-            EdgePainter.paint(g, chart, edge, route, style, hops.getOrDefault(position++, List.of()));
+            EdgePainter.paint(g, chart, edge, route, style, hops.getOrDefault(position++, List.of()),
+                    budget);
         }
         for (EdgeRoute route : layout.edges()) {
             if (!chart.edges().get(route.index()).label().isEmpty()) {
@@ -250,7 +252,7 @@ public final class FlowchartPng {
         }
     }
 
-    private static void drawNodes(Graphics2D g, Flowchart chart, Layout layout) {
+    private static void drawNodes(Graphics2D g, Flowchart chart, Layout layout, DashBudget budget) {
         Map<String, FlowSubgraph> subgraphs = subgraphs(chart);
         Map<String, Integer> indices = ClusterPalette.indices(chart);
         Map<String, FlowNode> nodes = new HashMap<>();
@@ -274,12 +276,12 @@ public final class FlowchartPng {
             // The reference draws the text shape as a bare rect without frame, fill or shadow.
             FlowSubgraph collapsed = node == null ? subgraphs.get(box.id()) : null;
             if (collapsed != null && collapsed.collapsed()) {
-                drawCollapsedGroup(g, box, clusterColors(chart, indices, box.id()), nodeStrokeWidth);
+                drawCollapsedGroup(g, box, clusterColors(chart, indices, box.id()), nodeStrokeWidth, budget);
             } else if (node != null && MediaBox.isMedia(node.shape())) {
                 boolean icon = MediaPainter.isIcon(node.shape());
                 ShapePainter.paint(g, outline(node, box), style, NODE_FILL,
                         icon ? MediaPainter.ICON_FRAME : NODE_STROKE, MediaPainter.FRAME_WIDTH, ShapePainter.Shadow.NONE,
-                        false);
+                        false, budget);
                 if (icon) {
                     MediaPainter.paintPlaceholder(g);
                 }
@@ -289,7 +291,7 @@ public final class FlowchartPng {
                         : ShapePainter.Shadow.of(node.shape());
                 ShapePainter.paint(g, outline(node, box), style, filled ? nodeFill : NO_FILL, nodeStroke,
                         nodeStrokeWidth, flat ? ShapePainter.Shadow.NONE : shadow,
-                        !flat && node != null && strokedTwice(node.shape()));
+                        !flat && node != null && strokedTwice(node.shape()), budget);
             }
             g.setTransform(centred);
             drawNodeLabel(g, chart, subgraphs, node, box, style);
@@ -299,11 +301,11 @@ public final class FlowchartPng {
 
     /** A collapsed group: rounded box, dashed separator below the title and three indicator dots. */
     private static void drawCollapsedGroup(Graphics2D g, NodeBox box, ClusterPalette.Pair colors,
-            double strokeWidth) {
+            double strokeWidth, DashBudget budget) {
         ShapeOutline rect = new ShapeOutline(List.of(new ShapeOutline.Rect(-box.width() / 2, -box.height() / 2,
                 box.width(), box.height(), COLLAPSED_RADIUS)));
         ShapePainter.paint(g, rect, PngStyle.NONE, colors.fill(), colors.stroke(), strokeWidth,
-                ShapePainter.Shadow.NONE, false);
+                ShapePainter.Shadow.NONE, false, budget);
         double labelBottom = -(COLLAPSED_SEPARATOR_GAP + COLLAPSED_INDICATOR_ROW) / 2 + box.labelHeight() / 2;
         double separatorY = labelBottom + COLLAPSED_SEPARATOR_GAP;
         g.setColor(colors.stroke());
