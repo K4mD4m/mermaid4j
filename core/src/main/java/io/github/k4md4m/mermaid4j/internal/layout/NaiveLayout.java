@@ -954,13 +954,14 @@ public final class NaiveLayout {
         double width = 0;
         List<String> lines = new ArrayList<>();
         if (edge.labelType() == LabelType.MARKDOWN) {
-            for (List<MarkdownRows.Word> row : MarkdownRows.split(edge.label(), true, EDGE_LABEL_WRAP, FONT_SIZE)) {
-                StringBuilder text = new StringBuilder();
-                row.forEach(word -> text.append(word.text()));
-                lines.add(text.toString());
+            String text = LabelText.parse(edge.label()).displayText();
+            for (List<MarkdownRows.Word> row : MarkdownRows.split(text, true, EDGE_LABEL_WRAP, FONT_SIZE)) {
+                StringBuilder line = new StringBuilder();
+                row.forEach(word -> line.append(word.text()));
+                lines.add(line.toString());
             }
         } else {
-            lines = TextMeasurer.lines(LabelText.parse(edge.label()).plainText(), EDGE_LABEL_WRAP, FONT_SIZE);
+            lines = TextMeasurer.lines(LabelText.parse(edge.label()).displayText(), EDGE_LABEL_WRAP, FONT_SIZE);
         }
         for (String line : lines) {
             width = Math.max(width, TextMeasurer.width(line, FONT_SIZE));

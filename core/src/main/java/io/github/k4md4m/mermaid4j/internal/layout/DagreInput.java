@@ -125,10 +125,11 @@ final class DagreInput {
         }
         List<String> lines = new ArrayList<>();
         if (edge.labelType() == LabelType.MARKDOWN) {
-            for (List<MarkdownRows.Word> row : MarkdownRows.split(edge.label(), true, EDGE_LABEL_WRAP, FONT_SIZE)) {
-                StringBuilder text = new StringBuilder();
-                row.forEach(word -> text.append(word.text()));
-                lines.add(text.toString());
+            String text = LabelText.parse(edge.label()).displayText();
+            for (List<MarkdownRows.Word> row : MarkdownRows.split(text, true, EDGE_LABEL_WRAP, FONT_SIZE)) {
+                StringBuilder line = new StringBuilder();
+                row.forEach(word -> line.append(word.text()));
+                lines.add(line.toString());
             }
         } else {
             String text = LabelText.parse(edge.label()).displayText();
