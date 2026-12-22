@@ -143,9 +143,10 @@ final class SubgraphBlockLayout {
      * Places the members of a block whose border is crossed by edges.
      *
      * <p>A crossing edge has a port dummy in a layer of zero thickness before the first real layer (entering)
-     * or after the last (leaving), and a 1 px long-edge dummy in every layer it passes. Dummies stand 12 right
-     * of the members of their layer, in the order of the crossings. A member with several neighbours on one
-     * side is centred between the outermost of them; the other members keep their place.
+     * or after the last (leaving), and a 1 px long-edge dummy in every layer it passes. Dummies stand in the
+     * order of the crossings, 12 right of the members of their layer; the line of a leaving edge passes left
+     * of a member (13 px from it) that has a leaving edge declared later. A member with several neighbours on
+     * one side is centred between the outermost of them; the other members keep their place.
      *
      * @param items the members in declaration order
      * @param links the edges between members
@@ -239,7 +240,7 @@ final class SubgraphBlockLayout {
         return ids;
     }
 
-    /** Packs every layer from the left: members 50 apart, dummies 12 right of the members; one line per edge. */
+    /** Packs every layer from the left: members 50 apart, then one line per edge among them. */
     private static Map<String, Double> pack(List<Item> items, List<List<String>> dummies, List<Crossing> known,
             Map<String, Integer> rank, Map<String, Double> size, int layers) {
         Map<String, Double> center = new HashMap<>();
@@ -255,20 +256,64 @@ final class SubgraphBlockLayout {
         }
         double line = Double.NEGATIVE_INFINITY;
         for (int k = 0; k < known.size(); k++) {
-            List<String> ids = dummies.get(k);
-            if (ids.isEmpty()) {
-                continue;
-            }
-            double d = line == Double.NEGATIVE_INFINITY ? Double.NEGATIVE_INFINITY : line + PORT_MARGIN + 1;
-            for (String id : ids) {
-                d = Math.max(d, right[layerOf(id)] + PORT_MARGIN);
-            }
-            line = d;
-            for (String id : ids) {
-                center.put(id, d);
+            if (!dummies.get(k).isEmpty()) {
+                line = place(k, line, items, dummies.get(k), known, rank, center, size);
             }
         }
         return center;
+    }
+
+    /** Places the line of crossing k right of the previous one and returns its position. */
+    private static double place(int k, double previous, List<Item> items, List<String> ids, List<Crossing> known,
+            Map<String, Integer> rank, Map<String, Double> center, Map<String, Double> size) {
+        double d = previous == Double.NEGATIVE_INFINITY ? previous : previous + PORT_MARGIN + 1;
+        double free = Double.POSITIVE_INFINITY;
+        // per passed layer, the members from the first one that the line has on its right
+        List<List<Item>> rightSide = new ArrayList<>();
+        for (String id : ids) {
+            List<Item> after = new ArrayList<>();
+            for (Item item : items) {
+                if (rank.get(item.id()) != layerOf(id)) {
+                    continue;
+                }
+                if (!after.isEmpty() || exitsLater(item.id(), k, known)) {
+                    after.add(item);
+                } else {
+                    d = Math.max(d, center.get(item.id()) + size.get(item.id()) / 2 + PORT_MARGIN);
+                }
+            }
+            if (!after.isEmpty()) {
+                String first = after.get(0).id();
+                free = Math.min(free, center.get(first) - size.get(first) / 2 - PORT_MARGIN - 1);
+                rightSide.add(after);
+            }
+        }
+        if (d == Double.NEGATIVE_INFINITY) {
+            d = free;
+        }
+        for (List<Item> after : rightSide) {
+            String first = after.get(0).id();
+            double shift = Math.max(0, d + PORT_MARGIN + 1 - (center.get(first) - size.get(first) / 2));
+            for (Item item : after) {
+                center.merge(item.id(), shift, Double::sum);
+            }
+        }
+        for (String id : ids) {
+            center.put(id, d);
+        }
+        return d;
+    }
+
+    private static boolean exitsLater(String member, int k, List<Crossing> known) {
+        if (known.get(k).entering()) {
+            return false;
+        }
+        for (Crossing c : known.subList(k + 1, known.size())) {
+            if (!c.entering() && c.member().equals(member)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static int layerOf(String dummy) {
