@@ -18,10 +18,12 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
- * A simple grid layout: nodes are ranked by the longest path along the edges, each rank is one row
+ * The layout of a flowchart. A chart that asks for the dagre layout gets it, when {@link DagreLayout} takes it.
+ * Any other chart gets a simple grid layout: nodes are ranked by the longest path along the edges, each rank is one row
  * (or column) of nodes, and edges are straight lines between box borders. It does not try to
  * reduce crossings or to keep subgraph members together.
  */
@@ -52,6 +54,12 @@ public final class NaiveLayout {
      * @return the placed nodes, edges and subgraphs; the content starts at 12, 12
      */
     public static Layout layout(Flowchart source) {
+        if ("dagre".equals(source.config().layout())) {
+            Optional<Layout> dagre = DagreLayout.of(source);
+            if (dagre.isPresent()) {
+                return dagre.get();
+            }
+        }
         Set<String> collapsedIds = new HashSet<>();
         Flowchart full = collapse(source, collapsedIds);
         Map<String, double[]> sizeById = new HashMap<>();

@@ -8,6 +8,7 @@ import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.FlowSubgraph;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.LabelType;
+import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.text.ClassicTextMetrics;
 import io.github.k4md4m.mermaid4j.internal.text.LabelText;
 import io.github.k4md4m.mermaid4j.internal.text.MarkdownRows;
@@ -100,6 +101,12 @@ final class DagreInput {
         NodeData data = new NodeData();
         data.width = size[0];
         data.height = size[1];
+        // Dagre gets the whole outline. The classic cylinder is measured as one, the other sizes are layout boxes.
+        if (!(classic && node.shape() == NodeShape.CYLINDER)) {
+            double[] over = NodeSizing.overflow(node.shape(), size[0], size[1]);
+            data.width += 2 * over[0];
+            data.height += 2 * over[1];
+        }
         return data;
     }
 
