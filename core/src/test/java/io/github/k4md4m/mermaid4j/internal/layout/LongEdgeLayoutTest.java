@@ -70,7 +70,10 @@ class LongEdgeLayoutTest {
     void noEdgeCrossesANodeItDoesNotEndAt() {
         for (String source : new String[] {"flowchart TB; A-->B-->C; A-->C", "flowchart LR; A-->B-->C; A-->C",
                 "flowchart BT; A-->B-->C; A-->C", "flowchart RL; A-->B-->C-->A", "flowchart TB; A-->C; A-->B-->C",
-                "flowchart TB; A-->B-->C-->D; A-->D", "flowchart TB; A-->B & C & D-->E; A-->E"}) {
+                "flowchart TB; A-->B-->C-->D; A-->D", "flowchart TB; A-->B & C & D-->E; A-->E",
+                // short back edges beside a taller neighbour
+                "flowchart BT; N0-->N1; N0-->N2; N1-->N3; N0-->N3; N1-->N0; N3-->N0; N2-->N0;"
+                        + " N2{long decision text here}"}) {
             Flowchart chart = FlowchartParser.parse(source);
             Layout layout = NaiveLayout.layout(chart);
             for (EdgeRoute route : layout.edges()) {

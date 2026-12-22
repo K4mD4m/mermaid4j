@@ -469,6 +469,11 @@ public final class NaiveLayout {
      */
     record Track(ChannelRouter.Channel channel, double origin, int sign) {
 
+        /** The first slot of a gap, for an edge that got no channel. */
+        static Track first(int edge, double origin, int sign) {
+            return new Track(new ChannelRouter.Channel(edge, 0, Double.NaN, 0), origin, sign);
+        }
+
         double at(int slot) {
             return origin + sign * ChannelRouter.offset(slot);
         }
@@ -513,9 +518,17 @@ public final class NaiveLayout {
             // a part of a long edge that got no channel still bends in the gap, never diagonally
             for (ChannelRouter.Segment s : byGap.get(r)) {
                 if (s.edge() >= chart.edges().size()) {
-                    ChannelRouter.Channel first = new ChannelRouter.Channel(s.edge(), 0, Double.NaN, 0);
-                    tracks.putIfAbsent(s.edge(), new Track(first, origin[r], reversed ? -1 : 1));
+                    tracks.putIfAbsent(s.edge(), Track.first(s.edge(), origin[r], reversed ? -1 : 1));
                 }
+            }
+        }
+        // beside long edges a rank can reach past the source box, so short edges jog from the rank end too
+        for (int i = 0; lanes != null && i < chart.edges().size(); i++) {
+            Integer from = index.get(chart.edges().get(i).from());
+            Integer to = index.get(chart.edges().get(i).to());
+            if (from != null && to != null && Math.abs(rank[to] - rank[from]) == 1) {
+                int gap = Math.min(rank[from], rank[to]);
+                tracks.putIfAbsent(i, Track.first(i, origin[gap], reversed ? -1 : 1));
             }
         }
         return new Channels(slots, tracks);
