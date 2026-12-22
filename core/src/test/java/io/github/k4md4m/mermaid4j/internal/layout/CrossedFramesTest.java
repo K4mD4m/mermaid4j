@@ -162,6 +162,166 @@ class CrossedFramesTest {
     }
 
     @Test
+    void placesFramesAndReturnEdgeLikeTheReference() {
+        Layout layout = NaiveLayout.layout(FlowchartParser.parse("""
+                flowchart LR
+                  subgraph Client
+                    UI[Web app]
+                    Cache[(Local cache)]
+                  end
+                  subgraph Services
+                    API[API gateway]
+                    Auth[Auth service]
+                    Orders[Order service]
+                  end
+                  subgraph Storage
+                    DB[(Orders DB)]
+                  end
+                  UI --> API
+                  UI --> Cache
+                  API --> Auth
+                  API --> Orders
+                  Orders --> DB
+                  Auth -. token .-> UI
+                """));
+        double[][] frames = {{12, 38.9, 404, 182.15}, {554, 32.07, 412, 212}, {1026, 12, 192, 157.15}};
+        for (int i = 0; i < frames.length; i++) {
+            ClusterBox c = layout.clusters().get(i);
+            assertEquals(frames[i][0], c.x(), 1, c.toString());
+            assertEquals(frames[i][1], c.y(), 1, c.toString());
+            assertEquals(frames[i][2], c.width(), 1, c.toString());
+            assertEquals(frames[i][3], c.height(), 1, c.toString());
+        }
+        double[][] centres = {{112, 154.47}, {320, 154.47}, {654, 106.47}, {866, 197.57}, {866, 102.57},
+            {1122, 102.57}};
+        for (int i = 0; i < centres.length; i++) {
+            NodeBox node = layout.nodes().get(i);
+            assertEquals(centres[i][0], node.cx(), 1, node.toString());
+            assertEquals(centres[i][1], node.cy(), 1, node.toString());
+        }
+        EdgeRoute back = layout.edges().get(5);
+        assertEquals(790, back.points().get(0).x(), 1);
+        assertEquals(201.47, back.points().get(0).y(), 1);
+        assertEquals(188, back.points().get(back.points().size() - 1).x(), 1);
+        assertEquals(160.32, back.points().get(back.points().size() - 1).y(), 1);
+        assertEquals(485, back.label().x(), 1);
+    }
+
+    @Test
+    void routesLabelledFeedbackEdgeBackBetweenFramesInEveryDirection() {
+        for (String direction : List.of("TB", "BT", "LR", "RL")) {
+            Layout layout = NaiveLayout.layout(FlowchartParser.parse("flowchart " + direction + """
+
+                        subgraph one
+                        a1
+                        a2
+                        end
+                        subgraph two
+                        b1-->b2
+                        end
+                        a1-->b1
+                        b2-->|go|a2
+                    """));
+            boolean vertical = direction.equals("TB") || direction.equals("BT");
+            int sign = direction.equals("BT") || direction.equals("RL") ? -1 : 1;
+            ClusterBox one = layout.clusters().get(0);
+            ClusterBox two = layout.clusters().get(1);
+            EdgeRoute back = layout.edges().get(2);
+            List<Point> points = back.points();
+
+            // {start, end} along the chart direction and on the cross axis
+            double[] first = along(one, vertical, sign);
+            double[] second = along(two, vertical, sign);
+            double extent = vertical ? back.labelHeight() : back.labelWidth();
+            assertEquals(100 + extent, second[0] - first[1], 0.01, direction);
+            double label = sign * (vertical ? back.label().y() : back.label().x());
+            assertTrue(label - extent / 2 > first[1] && label + extent / 2 < second[0], direction);
+
+            for (int i = 1; i < points.size(); i++) {
+                Point p = points.get(i - 1);
+                Point q = points.get(i);
+                assertTrue(Math.abs(p.x() - q.x()) < 0.01 || Math.abs(p.y() - q.y()) < 0.01,
+                        direction + " " + points);
+                assertTrue(sign * (vertical ? q.y() - p.y() : q.x() - p.x()) <= 0.01, direction + " " + points);
+            }
+            for (double expected : new double[] {first[1] + 10, second[0] - 10}) {
+                assertTrue(points.stream().anyMatch(p -> Math.abs(sign * (vertical ? p.y() : p.x()) - expected)
+                        < 0.01), direction + " " + points);
+            }
+
+            assertEquals(lineMidpoint(layout, first[1] + 10, vertical, sign),
+                    lineMidpoint(layout, second[0] - 10, vertical, sign), 0.1, direction);
+
+            double last = 0;
+            for (NodeBox node : layout.nodes().subList(2, 4)) {
+                last = Math.max(last, vertical ? node.cx() + node.width() / 2 : node.cy() + node.height() / 2);
+            }
+            assertEquals(last + 24, vertical ? two.x() + two.width() : two.y() + two.height(), 0.01, direction);
+        }
+    }
+
+    /** {start, end} of a frame in the direction of the chart. */
+    private static double[] along(ClusterBox frame, boolean vertical, int sign) {
+        double start = vertical ? frame.y() : frame.x();
+        double end = start + (vertical ? frame.height() : frame.width());
+        return sign > 0 ? new double[] {start, end} : new double[] {-end, -start};
+    }
+
+    /** The middle of the two port lines that cross the main-axis position {@code at}. */
+    private static double lineMidpoint(Layout layout, double at, boolean vertical, int sign) {
+        double sum = 0;
+        for (int edge = 1; edge <= 2; edge++) {
+            for (Point p : layout.edges().get(edge).points()) {
+                if (Math.abs(sign * (vertical ? p.y() : p.x()) - at) < 0.01) {
+                    sum += vertical ? p.x() : p.y();
+                    break;
+                }
+            }
+        }
+        return sum / 2;
+    }
+
+    @Test
+    void feedbackEdgeSharingPortLineTakesFallback() {
+        for (String direction : List.of("TB", "LR")) {
+            String source = "flowchart " + direction + """
+
+                        subgraph A
+                        a1
+                        end
+                        subgraph B
+                        b1
+                        end
+                        a1-->|req|b1
+                        b1-->|resp|a1
+                    """;
+            assertTrue(frames(source).blocks().isEmpty(), direction);
+            List<EdgeRoute> edges = NaiveLayout.layout(FlowchartParser.parse(source)).edges();
+            Point req = edges.get(0).points().get(0);
+            Point resp = edges.get(1).points().get(0);
+            double apart = direction.equals("TB") ? req.x() - resp.x() : req.y() - resp.y();
+            assertTrue(Math.abs(apart) > 1, direction + " " + req + " " + resp);
+        }
+    }
+
+    @Test
+    void feedbackEdgeToSubgraphTakesFallback() {
+        CrossedFrames result = frames("""
+                flowchart TB
+                    subgraph one
+                    a1
+                    end
+                    subgraph two
+                    b1
+                    end
+                    a1-->b1
+                    b1-->one
+                """);
+        assertTrue(result.blocks().isEmpty());
+        assertEquals("one", result.edges().get(1).to());
+    }
+
+    @Test
     void feedbackEdgeTakesFallback() {
         CrossedFrames result = frames("""
                 flowchart TB
