@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.k4md4m.mermaid4j.internal.model.Direction;
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
+import io.github.k4md4m.mermaid4j.internal.model.FlowchartConfig;
 import io.github.k4md4m.mermaid4j.internal.model.LabelType;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import java.util.List;
@@ -237,5 +238,59 @@ class FlowchartParserTest {
         assertEquals("neo", expected.look());
         assertEquals("elk", expected.layout());
         assertTrue(expected.htmlLabels());
+    }
+
+    @Test
+    void readsConfigFromInitDirective() {
+        var c = FlowchartParser.parse("%%{init: {'look':'classic', \"layout\":\"dagre\", 'theme':'default',"
+                + " 'flowchart': {'htmlLabels': false}}}%%\nflowchart LR\n A-->B").config();
+
+        assertEquals(new FlowchartConfig("classic", "dagre", "default", false), c);
+    }
+
+    @Test
+    void readsMultiLineDirectiveBeforeAndAfterHeader() {
+        Flowchart chart = FlowchartParser.parse(
+                "%%{init: {\n 'theme': 'dark'\n}}%%\nflowchart LR\n%%{init: {\n 'layout': 'dagre'\n}}%%\n A-->B");
+
+        assertEquals("dark", chart.config().theme());
+        assertEquals("dagre", chart.config().layout());
+        assertEquals(1, chart.edges().size());
+    }
+
+    @Test
+    void initDirectiveOverridesFrontMatter() {
+        // Mermaid's preprocessDiagram merges with cleanAndMerge(frontMatter, directive): the directive wins.
+        var c = FlowchartParser.parse("---\nconfig:\n  theme: forest\n  look: classic\n  flowchart:\n"
+                + "    htmlLabels: true\n---\n"
+                + "%%{init: {'theme':'dark', 'flowchart':{'htmlLabels':false}}}%%\nflowchart LR\n A-->B").config();
+
+        assertEquals("dark", c.theme());
+        assertEquals("classic", c.look());
+        assertEquals(false, c.htmlLabels());
+    }
+
+    @Test
+    void globalHtmlLabelsWinsOverDirectiveFlowchartKey() {
+        var c = FlowchartParser.parse("---\nconfig:\n  htmlLabels: true\n---\n"
+                + "%%{init: {'flowchart':{'htmlLabels':false}}}%%\nflowchart LR").config();
+
+        assertTrue(c.htmlLabels());
+    }
+
+    @Test
+    void keepsLineNumbersAfterMultiLineDirective() {
+        ParseException e = assertThrows(ParseException.class, () -> FlowchartParser.parse(
+                "%%{init: {\n 'theme': 'dark'\n}}%%\nflowchart LR\n A[\"x"));
+
+        assertEquals("Line 5: unterminated string", e.getMessage());
+    }
+
+    @Test
+    void ignoresMalformedMultiLineDirective() {
+        Flowchart chart = FlowchartParser.parse("%%{init: {\n theme: \n}}%%\nflowchart LR\n A-->B");
+
+        assertEquals(FlowchartConfig.defaults(), chart.config());
+        assertEquals(1, chart.edges().size());
     }
 }

@@ -4,11 +4,13 @@ package io.github.k4md4m.mermaid4j.internal.parse;
 import io.github.k4md4m.mermaid4j.internal.model.Direction;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.FlowchartConfig;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Parses the flowchart header, optional front matter title, comments, node declarations and edges.
+ * Parses the flowchart header, optional front matter title, init directives, comments, node declarations
+ * and edges.
  * Linear scanning only; input size and node count are bounded.
  */
 public final class FlowchartParser {
@@ -50,7 +52,7 @@ public final class FlowchartParser {
             i++;
         }
         Optional<String> title = Optional.empty();
-        FlowchartConfig config = FlowchartConfig.defaults();
+        InitDirective.Settings frontMatter = InitDirective.Settings.NONE;
         if (i < lines.length && lines[i].strip().equals("---")) {
             int end = i + 1;
             while (end < lines.length && !lines[end].strip().equals("---")) {
@@ -60,9 +62,14 @@ public final class FlowchartParser {
                 throw new ParseException("Unterminated front matter starting at line " + (i + 1));
             }
             title = frontMatterTitle(lines, i + 1, end);
-            config = frontMatterConfig(lines, i + 1, end);
-            i = end + 1;
+            frontMatter = frontMatterConfig(lines, i + 1, end);
+            Arrays.fill(lines, i, end + 1, "");
         }
+        // Front matter is blanked first: Mermaid looks for directives only outside it.
+        InitDirective.Result directives = InitDirective.read(String.join("\n", lines));
+        lines = directives.text().split("\n", -1);
+        // As in Mermaid's preprocessDiagram, a directive overrides the front matter.
+        FlowchartConfig config = frontMatter.overriddenBy(directives.settings()).toConfig();
         while (i < lines.length && isBlank(lines[i])) {
             i++;
         }
@@ -140,11 +147,10 @@ public final class FlowchartParser {
     }
 
     /** Reads the keys of the {@code config:} block that matter; unknown keys are ignored. */
-    private static FlowchartConfig frontMatterConfig(String[] lines, int from, int to) {
-        FlowchartConfig def = FlowchartConfig.defaults();
-        String look = def.look();
-        String layout = def.layout();
-        String theme = def.theme();
+    private static InitDirective.Settings frontMatterConfig(String[] lines, int from, int to) {
+        String look = null;
+        String layout = null;
+        String theme = null;
         Boolean top = null;
         Boolean nested = null;
         int k = from;
@@ -189,8 +195,7 @@ public final class FlowchartParser {
                 top = parseBool(value);
             }
         }
-        Boolean html = top != null ? top : nested;
-        return new FlowchartConfig(look, layout, theme, html == null ? def.htmlLabels() : html);
+        return new InitDirective.Settings(look, layout, theme, top, nested);
     }
 
     private static Boolean parseBool(String value) {
