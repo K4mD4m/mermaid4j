@@ -9,6 +9,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.ToDoubleFunction;
 
 /**
  * Measures label widths the way the reference renderer's browser does for the Recursive font:
@@ -160,14 +161,19 @@ public final class TextMeasurer {
      * @return the lines, never empty
      */
     public static List<String> lines(String text, double maxWidthPx, double fontSizePx) {
+        return wrap(text, maxWidthPx, line -> width(line, fontSizePx));
+    }
+
+    /** The wrapping of {@link #lines}, with the widths of the caller's font. */
+    static List<String> wrap(String text, double maxWidthPx, ToDoubleFunction<String> width) {
         List<String> result = new ArrayList<>();
         for (String paragraph : text.split("\n", -1)) {
-            wrapParagraph(paragraph, maxWidthPx, fontSizePx, result);
+            wrapParagraph(paragraph, maxWidthPx, width, result);
         }
         return result;
     }
 
-    private static void wrapParagraph(String paragraph, double maxWidthPx, double fontSizePx,
+    private static void wrapParagraph(String paragraph, double maxWidthPx, ToDoubleFunction<String> width,
             List<String> out) {
         StringBuilder line = new StringBuilder();
         String[] words = paragraph.split(" +");
@@ -182,7 +188,7 @@ public final class TextMeasurer {
             }
             // An inner word is followed by a space in the HTML label, and that space counts too.
             String candidate = line + " " + word + (i < last ? " " : "");
-            if (line.length() > 0 && width(candidate, fontSizePx) > maxWidthPx) {
+            if (line.length() > 0 && width.applyAsDouble(candidate) > maxWidthPx) {
                 out.add(line.toString());
                 line.setLength(0);
             }
