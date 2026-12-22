@@ -343,6 +343,34 @@ class FlowchartPngTest {
     }
 
     @Test
+    void iconPlaceholderQuestionMarkHasTheReferenceExtents() throws IOException {
+        Rendered r = render("flowchart TD\n  A@{ icon: \"fa:user\", label: \"User\", pos: \"b\", h: 60 }");
+        NodeBox n = r.layout().nodes().get(0);
+        double k = FlowchartPng.drawScale(r.box(), r.image().getWidth());
+        double cx = (n.cx() - r.box().x()) * k;
+        double cy = (n.cy() + ShapeOutline.mediaShift(n.labelHeight(), false) - r.box().y()) * k;
+        int left = Integer.MAX_VALUE;
+        int top = Integer.MAX_VALUE;
+        int right = 0;
+        int bottom = 0;
+        // The scan stays inside the 60x60 placeholder, where only the question mark is lighter than the blue.
+        for (int y = (int) Math.ceil(cy - 29 * k); y < (int) (cy + 29 * k); y++) {
+            for (int x = (int) Math.ceil(cx - 29 * k); x < (int) (cx + 29 * k); x++) {
+                if (channel(r.image().getRGB(x, y), 16) >= 128) {
+                    left = Math.min(left, x);
+                    top = Math.min(top, y);
+                    right = Math.max(right, x + 1);
+                    bottom = Math.max(bottom, y + 1);
+                }
+            }
+        }
+        assertEquals(cx - 11.8 * k, left, 1, "left");
+        assertEquals(cy - 16.6 * k, top, 1, "top");
+        assertEquals(cx + 12.5 * k, right, 1, "right");
+        assertEquals(cy + 18.5 * k, bottom, 1, "baseline");
+    }
+
+    @Test
     void iconLabelSitsBelowThePicture() throws IOException {
         Rendered r = render("flowchart TD\n  A@{ icon: \"fa:user\", label: \"User\", pos: \"b\", h: 60 }");
         NodeBox n = r.layout().nodes().get(0);
