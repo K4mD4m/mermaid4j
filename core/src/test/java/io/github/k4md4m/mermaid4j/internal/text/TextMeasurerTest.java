@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 class TextMeasurerTest {
 
@@ -102,5 +103,13 @@ class TextMeasurerTest {
     @Test
     void heartAdvancesTwelvePixels() {
         assertEquals(12, TextMeasurer.width("\u2764", 14));
+    }
+
+    @Test
+    @Timeout(value = 3, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void unlimitedWidthIsLinear() {
+        String text = "ab ".repeat(16_000).strip();
+        assertEquals(List.of(text), TextMeasurer.lines(text, Double.MAX_VALUE, 14));
+        assertEquals(List.of(text), TextMeasurer.lines(text, Double.POSITIVE_INFINITY, 14));
     }
 }

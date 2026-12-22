@@ -32,6 +32,8 @@ public final class MarkdownRows {
         List<List<Word>> rows = new ArrayList<>();
         boolean bold = false;
         boolean italic = false;
+        // Without a limit nothing wraps, and measuring the growing row for every word is quadratic.
+        boolean limited = maxWidth < Double.MAX_VALUE;
         for (String line : source.split("\\R|(?i)<br\\s*/?>", -1)) {
             List<Word> row = new ArrayList<>();
             StringBuilder cur = new StringBuilder();
@@ -42,8 +44,8 @@ public final class MarkdownRows {
                 char c = i < s.length() ? s.charAt(i) : ' ';
                 if (Character.isWhitespace(c)) {
                     if (cur.length() > 0) {
-                        double used = TextMeasurer.width(rowText(row) + " " + cur, fontSize);
-                        if (!row.isEmpty() && used > maxWidth) {
+                        if (limited && !row.isEmpty()
+                                && TextMeasurer.width(rowText(row) + " " + cur, fontSize) > maxWidth) {
                             rows.add(row);
                             row = new ArrayList<>();
                         }

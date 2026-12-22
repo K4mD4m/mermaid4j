@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 class MarkdownRowsTest {
 
@@ -34,5 +35,18 @@ class MarkdownRowsTest {
     @Test
     void leavesMarkersAloneOutsideMarkdown() {
         assertEquals("**x**", MarkdownRows.split("**x**", false, 1000, 16).get(0).get(0).text());
+    }
+
+    @Test
+    @Timeout(value = 3, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void unlimitedWidthIsLinear() {
+        String text = "ab ".repeat(16_000).strip();
+        for (double limit : new double[] {Double.MAX_VALUE, Double.POSITIVE_INFINITY}) {
+            List<List<MarkdownRows.Word>> rows = MarkdownRows.split(text, false, limit, 16);
+            assertEquals(1, rows.size());
+            assertEquals(16_000, rows.get(0).size());
+            assertEquals(new MarkdownRows.Word("ab", false, false), rows.get(0).get(0));
+            assertEquals(new MarkdownRows.Word(" ab", false, false), rows.get(0).get(15_999));
+        }
     }
 }
