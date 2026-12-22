@@ -91,20 +91,25 @@ final class StatementParser {
         return subgraphs;
     }
 
-    /** Checks that every subgraph was closed and removes memberships that close a containment cycle. */
+    /**
+     * Checks that every subgraph was closed, removes memberships that close a containment cycle and checks
+     * the depth of the resulting containment.
+     */
     void finish() {
         if (!open.isEmpty()) {
             throw new ParseException("Line " + open.peek().line + ": subgraph '" + open.peek().title
                     + "' has no matching 'end'");
         }
-        breakContainmentCycles();
+        checkDepth(breakContainmentCycles());
     }
 
     /**
      * Ids can be reopened, so subgraphs may end up containing each other. As Mermaid does, the subgraphs
      * are visited from last to first and a membership that would close a cycle is skipped.
+     *
+     * @return the containing subgraph of every contained subgraph, by id
      */
-    private void breakContainmentCycles() {
+    private Map<String, String> breakContainmentCycles() {
         Set<String> ids = new HashSet<>();
         for (FlowSubgraph sg : subgraphs) {
             ids.add(sg.id());
@@ -124,6 +129,22 @@ final class StatementParser {
             if (members.size() != sg.members().size()) {
                 subgraphs.set(k, new FlowSubgraph(sg.id(), sg.title(), members, sg.direction(), sg.metadata(),
                         sg.titleType(), sg.classes()));
+            }
+        }
+        return parents;
+    }
+
+    /**
+     * Reopened ids can chain blocks deeper than they were ever open at once, and later stages recurse over
+     * the containment. Each walk up stops at the limit.
+     */
+    private void checkDepth(Map<String, String> parents) {
+        for (FlowSubgraph sg : subgraphs) {
+            int depth = 0;
+            for (String current = sg.id(); current != null; current = parents.get(current)) {
+                if (++depth > maxDepth) {
+                    throw new LimitException("subgraph depth", maxDepth, depth);
+                }
             }
         }
     }
