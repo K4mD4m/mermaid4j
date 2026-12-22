@@ -12,7 +12,7 @@ mermaid4j is an independent project and is not affiliated with or endorsed by th
 
 The text width table in core/src/main/java/io/github/k4md4m/mermaid4j/internal/text/TextMeasurer.java
 and the kerning table in core/src/main/resources/io/github/k4md4m/mermaid4j/internal/text/recursive-kerning.txt
-contain glyph advance widths and kerning values derived from the Recursive Variable font,
+(and recursive-advances.txt next to it) contain glyph advance widths and kerning values derived from the Recursive Variable font,
 Copyright 2020 The Recursive Project Authors (github.com/arrowtype/recursive), licensed under the
 SIL Open Font License, Version 1.1 (https://openfontlicense.org).
 

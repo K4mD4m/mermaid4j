@@ -3,6 +3,11 @@ package io.github.k4md4m.mermaid4j.internal.text;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.awt.Font;
+import java.awt.FontFormatException;
+import java.awt.font.FontRenderContext;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -38,9 +43,50 @@ class TextMeasurerTest {
 
     @Test
     void usesFallbackAdvanceOutsideTable() {
-        assertEquals(Math.round(0.6 * 14), TextMeasurer.width("\u4e2d", 14));
+        assertEquals(14, TextMeasurer.width("\u4e2d", 14));
         assertEquals(Math.round(0.6 * 14), TextMeasurer.width("\uD83D\uDE00", 14));
         assertEquals(0, TextMeasurer.width("", 14));
+    }
+
+    @Test
+    void usesFontAdvancesAboveLatin1() {
+        assertEquals(5, TextMeasurer.width("\u0142", 14));
+        assertEquals(7, TextMeasurer.width("\u0107", 14));
+        assertEquals(11, TextMeasurer.width("\u2026", 14));
+        assertEquals(5, TextMeasurer.width("\u2019", 14));
+        assertEquals(0, TextMeasurer.width("\u200B", 14));
+    }
+
+    @Test
+    void usesFullWidthForCjkOutsideTheFont() {
+        // Ideograph, supplementary plane, Hiragana, Katakana, Hangul, CJK punctuation, full-width form.
+        for (int cp : new int[] {0x4E2D, 0x20000, 0x3042, 0x30A2, 0xD55C, 0x3002, 0xFF21}) {
+            assertEquals(14, TextMeasurer.width(Character.toString(cp), 14), Integer.toHexString(cp));
+        }
+    }
+
+    @Test
+    void advanceResourceMatchesBundledFont() throws IOException, FontFormatException {
+        Font font;
+        try (InputStream in = TextMeasurer.class.getResourceAsStream(
+                "/io/github/k4md4m/mermaid4j/internal/png/RecursiveSansLnrSt-Regular.ttf")) {
+            font = Font.createFont(Font.TRUETYPE_FONT, in).deriveFont(1000f);
+        }
+        FontRenderContext context = new FontRenderContext(null, true, true);
+        for (int cp = 0x100; cp <= Character.MAX_CODE_POINT; cp++) {
+            // The two private-use code points stand for icon boxes, not for glyphs.
+            if (cp == LabelText.EMPTY_ICON || cp == LabelText.MISSING_ICON || !font.canDisplay(cp)) {
+                continue;
+            }
+            String text = Character.toString(cp);
+            float advance = font.createGlyphVector(context, text).getGlyphMetrics(0).getAdvance();
+            // AWT draws these invisible controls with no advance although the font has no glyph for them.
+            if (cp >= 0x200C && cp <= 0x206F && advance == 0) {
+                continue;
+            }
+            // At 1000 px the width of one code point is its advance in units per 1000 em.
+            assertEquals(Math.round(advance), TextMeasurer.width(text, 1000), Integer.toHexString(cp));
+        }
     }
 
     @Test

@@ -16,14 +16,33 @@ import java.util.function.ToDoubleFunction;
  * every glyph advance and every kerning value is rounded to whole pixels on its own.
  *
  * <p>The advance table (units per 1000 em, wght 400) covers U+0020..U+00FF and was derived from the
- * Recursive Variable font (SIL OFL 1.1, see NOTICE). Other code points use {@link #FALLBACK_ADVANCE}.
+ * Recursive Variable font (SIL OFL 1.1, see NOTICE). Above U+00FF the advances of the bundled static font
+ * are read from the resource {@code recursive-advances.txt}; full-width code points that the font lacks
+ * use {@link #FULL_WIDTH_ADVANCE}, all others {@link #FALLBACK_ADVANCE}.
  * Kerning pairs exist for printable ASCII only and are read from the bundled resource
  * {@code recursive-kerning.txt}.
  */
 public final class TextMeasurer {
 
-    /** Advance, in units per 1000 em, used for code points outside the table. */
+    /** Advance, in units per 1000 em, used for code points outside the tables. */
     static final int FALLBACK_ADVANCE = 600;
+    /** Advance of a CJK or full-width code point drawn by a fallback font: one em. */
+    static final int FULL_WIDTH_ADVANCE = 1000;
+
+    /** First and last code point of each block of full-width characters, in ascending order. */
+    private static final int[] FULL_WIDTH = {
+        0x1100, 0x115F, // Hangul Jamo initials
+        0x2E80, 0x303E, // CJK radicals, symbols and punctuation
+        0x3041, 0x33FF, // Hiragana, Katakana, Hangul compatibility Jamo, enclosed CJK
+        0x3400, 0x4DBF, 0x4E00, 0x9FFF, // CJK ideographs
+        0xA000, 0xA4CF, // Yi
+        0xAC00, 0xD7A3, // Hangul syllables
+        0xF900, 0xFAFF, // CJK compatibility ideographs
+        0xFE10, 0xFE19, 0xFE30, 0xFE6F, // vertical and small forms
+        0xFF00, 0xFF60, 0xFFE0, 0xFFE6, // full-width forms
+        0x1B000, 0x1B16F, // Kana supplement and extensions
+        0x20000, 0x3FFFD // supplementary ideographic planes
+    };
 
     private static final int FIRST = 0x20;
     /** U+2764 is not in the font; the browser draws it from a fallback font with a 12 px advance at 14 px. */
@@ -53,6 +72,9 @@ public final class TextMeasurer {
 
     /** Kerning in units per 1000 em, indexed by (left - 0x20) * ASCII_COUNT + (right - 0x20). */
     private static final short[] KERNING = loadKerning();
+
+    /** Advances above U+00FF: ranges in ascending order as first, last, units per 1000 em. */
+    private static final int[][] EXTENDED = loadAdvances();
 
     private TextMeasurer() {
     }
@@ -217,7 +239,35 @@ public final class TextMeasurer {
             return HEART_ADVANCE;
         }
         int index = codePoint - FIRST;
-        return index >= 0 && index < ADVANCES.length ? ADVANCES[index] : FALLBACK_ADVANCE;
+        if (index >= 0 && index < ADVANCES.length) {
+            return ADVANCES[index];
+        }
+        return extendedAdvance(codePoint);
+    }
+
+    private static int extendedAdvance(int codePoint) {
+        int low = 0;
+        int high = EXTENDED.length - 1;
+        while (low <= high) {
+            int mid = (low + high) >>> 1;
+            if (codePoint < EXTENDED[mid][0]) {
+                high = mid - 1;
+            } else if (codePoint > EXTENDED[mid][1]) {
+                low = mid + 1;
+            } else {
+                return EXTENDED[mid][2];
+            }
+        }
+        return isFullWidth(codePoint) ? FULL_WIDTH_ADVANCE : FALLBACK_ADVANCE;
+    }
+
+    private static boolean isFullWidth(int codePoint) {
+        for (int i = 0; i < FULL_WIDTH.length; i += 2) {
+            if (codePoint >= FULL_WIDTH[i] && codePoint <= FULL_WIDTH[i + 1]) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static int kerning(int left, int right) {
@@ -229,21 +279,40 @@ public final class TextMeasurer {
 
     private static short[] loadKerning() {
         short[] table = new short[ASCII_COUNT * ASCII_COUNT];
-        try (InputStream in = TextMeasurer.class.getResourceAsStream("recursive-kerning.txt")) {
+        for (String line : dataLines("recursive-kerning.txt")) {
+            parseKerningLine(line, table);
+        }
+        return table;
+    }
+
+    private static int[][] loadAdvances() {
+        return dataLines("recursive-advances.txt").stream()
+                .map(TextMeasurer::parseAdvanceLine)
+                .toArray(int[][]::new);
+    }
+
+    private static int[] parseAdvanceLine(String line) {
+        String[] parts = line.split(" ");
+        String[] range = parts[0].split("-");
+        return new int[] {
+            Integer.parseInt(range[0], 16),
+            Integer.parseInt(range[range.length - 1], 16),
+            Integer.parseInt(parts[1])
+        };
+    }
+
+    /** The lines of a bundled resource without blank lines and comments. */
+    private static List<String> dataLines(String resource) {
+        try (InputStream in = TextMeasurer.class.getResourceAsStream(resource)) {
             if (in == null) {
-                throw new IllegalStateException("missing resource recursive-kerning.txt");
+                throw new IllegalStateException("missing resource " + resource);
             }
             BufferedReader reader = new BufferedReader(
                     new InputStreamReader(in, StandardCharsets.US_ASCII));
-            for (String line = reader.readLine(); line != null; line = reader.readLine()) {
-                if (!line.isEmpty() && line.charAt(0) != '#') {
-                    parseKerningLine(line, table);
-                }
-            }
+            return reader.lines().filter(line -> !line.isEmpty() && line.charAt(0) != '#').toList();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        return table;
     }
 
     private static void parseKerningLine(String line, short[] table) {
