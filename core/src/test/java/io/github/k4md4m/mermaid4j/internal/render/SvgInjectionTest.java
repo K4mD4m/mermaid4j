@@ -298,7 +298,9 @@ class SvgInjectionTest {
     @ValueSource(strings = {
         "style A fill:red,stroke:#000",
         "classDef c fill:red\n  class A c",
-        "classDef c fill:red\n  A:::c"
+        "classDef c fill:red\n  A:::c",
+        // As in Mermaid, the part after ';' declares a node "color:expression" labelled "x".
+        "classDef c background:url(vbscript:x);color:expression(x)\n  A:::c"
     })
     void validStyleStatementsRender(String statement) {
         Document doc = renderSafe(flow("A --> B", statement));
@@ -308,7 +310,6 @@ class SvgInjectionTest {
     @ParameterizedTest
     @ValueSource(strings = {
         "classDef c fill:red\"/><script>x</script>,stroke:url(javascript:x)\n  class A c",
-        "classDef c background:url(vbscript:x);color:expression(x)\n  A:::c",
         "style A fill:url(data:text/html;base64,AAAA)"
     })
     void malformedOrUnsupportedStyleStatementsAreRejected(String statement) {
@@ -346,8 +347,10 @@ class SvgInjectionTest {
     }
 
     @Test
-    void apostropheInSubgraphIdIsRejectedWhenReferenced() {
-        assertRejected(flow("subgraph s'1[\"t\"]", "  A", "end", "s'1 --> B"));
+    void apostropheInReferencedSubgraphIdIsEscapedInAttributes() {
+        Document doc = renderSafe(flow("subgraph s'1[\"t\"]", "  A", "end", "s'1 --> B"));
+        assertEquals(1, elements(doc, "g").stream()
+                .filter(g -> g.getAttribute("id").equals("my-svg-s'1")).count());
     }
 
     @ParameterizedTest
