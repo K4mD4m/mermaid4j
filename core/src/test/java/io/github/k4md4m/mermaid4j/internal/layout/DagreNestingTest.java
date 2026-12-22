@@ -125,7 +125,7 @@ class DagreNestingTest {
     }
 
     /** The graph of the corpus flowchart with three subgraphs, as Mermaid builds it. */
-    private static DagreGraph<NodeData, EdgeData> flowchart() {
+    static DagreGraph<NodeData, EdgeData> flowchart() {
         DagreGraph<NodeData, EdgeData> graph = new DagreGraph<>();
         for (String id :
                 "Storage Services Client UI Cache API Auth Orders DB".split(" ")) {

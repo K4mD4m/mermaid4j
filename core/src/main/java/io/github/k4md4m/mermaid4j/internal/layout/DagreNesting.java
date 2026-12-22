@@ -194,8 +194,8 @@ final class DagreNesting {
         addEdge(graph, last, outer.borderBottom.orElseThrow(), borderWeight, minlen, true);
     }
 
-    private static String addDummy(
-            DagreGraph<NodeData, EdgeData> graph, String prefix, Dummy dummy) {
+    /** Adds a node of size zero that the layout needs and returns its new id. */
+    static String addDummy(DagreGraph<NodeData, EdgeData> graph, String prefix, Dummy dummy) {
         String id = graph.newId(prefix);
         NodeData data = new NodeData();
         data.dummy = dummy;
