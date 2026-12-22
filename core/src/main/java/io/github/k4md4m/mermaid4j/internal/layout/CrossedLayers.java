@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: Apache-2.0
+package io.github.k4md4m.mermaid4j.internal.layout;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Layers and places the root graph of a chart with crossed subgraphs.
+ *
+ * <p>Items are layered by longest path, and a long edge gets a dummy in every layer it passes. The
+ * first layer keeps the order of the items; every other layer is ordered by the ports of the layer
+ * before it, an item with several edges by the first of those ports, ties by edge order.
+ * {@link BrandesKoepf} gives the cross-axis positions.
+ */
+final class CrossedLayers {
+
+    private static final BrandesKoepf.Spacings SPACINGS = new BrandesKoepf.Spacings(40, 20, 20);
+
+    /** Starts the id of a dummy, so that it differs from the id of every item. */
+    private static final String DUMMY = "\0";
+
+    /** The layer of an item and the cross-axis position of its start side. */
+    record Spot(int layer, double start) {}
+
+    /**
+     * The placed graph.
+     *
+     * @param items the spot of every item, by id
+     * @param lines for every edge, in input order, the cross-axis position of its line in each layer
+     *     it passes, by layer; empty for an edge between adjacent layers
+     */
+    record Result(Map<String, Spot> items, List<Map<Integer, Double>> lines) {}
+
+    /** The part of an edge between two adjacent layers. */
+    private record Segment(BrandesKoepf.Edge ends, int edge) {}
+
+    /** Where a segment starts: the position of its source in its layer, the port and the edge. */
+    private record Port(int position, double offset, int edge) {}
+
+    private static final Comparator<Port> PORT_ORDER = Comparator.comparingInt(Port::position)
+            .thenComparingDouble(Port::offset)
+            .thenComparingInt(Port::edge);
+
+    private CrossedLayers() {
+    }
+
+    /**
+     * Places the graph.
+     *
+     * @param items the nodes and blocks with their cross-axis sizes
+     * @param edges the edges, subgraph feedback edges already reversed; the port offsets run from the
+     *     start side of each item
+     * @throws IllegalArgumentException if an id occurs twice, an edge ends at an unknown item or the
+     *     edges form a cycle
+     */
+    static Result place(List<BrandesKoepf.Item> items, List<BrandesKoepf.Edge> edges) {
+        Map<String, Integer> layerOf = longestPaths(items, edges);
+        List<List<BrandesKoepf.Item>> layers = new ArrayList<>();
+        for (BrandesKoepf.Item item : items) {
+            int layer = layerOf.get(item.id());
+            while (layers.size() <= layer) {
+                layers.add(new ArrayList<>());
+            }
+            layers.get(layer).add(item);
+        }
+        List<Segment> segments = split(edges, layerOf, layers);
+        order(layers, segments);
+        List<BrandesKoepf.Edge> parts = segments.stream().map(Segment::ends).toList();
+        Map<String, Double> positions = BrandesKoepf.place(layers, parts, SPACINGS).positions();
+
+        Map<String, Spot> spots = new LinkedHashMap<>();
+        for (BrandesKoepf.Item item : items) {
+            spots.put(item.id(), new Spot(layerOf.get(item.id()), positions.get(item.id())));
+        }
+        List<Map<Integer, Double>> lines = new ArrayList<>(edges.size());
+        for (int e = 0; e < edges.size(); e++) {
+            Map<Integer, Double> line = new LinkedHashMap<>();
+            for (int i = layerOf.get(edges.get(e).from()) + 1; i < layerOf.get(edges.get(e).to()); i++) {
+                line.put(i, positions.get(dummyId(e, i)));
+            }
+            lines.add(Collections.unmodifiableMap(line));
+        }
+        return new Result(Collections.unmodifiableMap(spots), Collections.unmodifiableList(lines));
+    }
+
+    /** Returns for every item the length of the longest path that reaches it. */
+    private static Map<String, Integer> longestPaths(
+            List<BrandesKoepf.Item> items, List<BrandesKoepf.Edge> edges) {
+        Map<String, List<String>> successors = new LinkedHashMap<>();
+        for (BrandesKoepf.Item item : items) {
+            if (successors.put(item.id(), new ArrayList<>()) != null) {
+                throw new IllegalArgumentException("duplicate item: " + item.id());
+            }
+        }
+        Map<String, Integer> waiting = new HashMap<>();
+        for (BrandesKoepf.Edge edge : edges) {
+            if (!successors.containsKey(edge.from()) || !successors.containsKey(edge.to())) {
+                throw new IllegalArgumentException("unknown item in edge: " + edge);
+            }
+            successors.get(edge.from()).add(edge.to());
+            waiting.merge(edge.to(), 1, Integer::sum);
+        }
+        Map<String, Integer> layer = new HashMap<>();
+        Deque<String> ready = new ArrayDeque<>();
+        for (String id : successors.keySet()) {
+            layer.put(id, 0);
+            if (!waiting.containsKey(id)) {
+                ready.add(id);
+            }
+        }
+        int done = 0;
+        while (!ready.isEmpty()) {
+            String id = ready.remove();
+            done++;
+            for (String next : successors.get(id)) {
+                layer.merge(next, layer.get(id) + 1, Math::max);
+                if (waiting.merge(next, -1, Integer::sum) == 0) {
+                    ready.add(next);
+                }
+            }
+        }
+        if (done < successors.size()) {
+            throw new IllegalArgumentException("the edges form a cycle");
+        }
+        return layer;
+    }
+
+    private static String dummyId(int edge, int layer) {
+        return DUMMY + edge + ':' + layer;
+    }
+
+    /** Adds the dummies of the long edges to the layers and returns the parts of all edges. */
+    private static List<Segment> split(List<BrandesKoepf.Edge> edges, Map<String, Integer> layerOf,
+            List<List<BrandesKoepf.Item>> layers) {
+        List<Segment> segments = new ArrayList<>();
+        for (int e = 0; e < edges.size(); e++) {
+            BrandesKoepf.Edge edge = edges.get(e);
+            String from = edge.from();
+            double offset = edge.fromOffset();
+            for (int i = layerOf.get(from) + 1; i < layerOf.get(edge.to()); i++) {
+                String dummy = dummyId(e, i);
+                layers.get(i).add(BrandesKoepf.Item.dummy(dummy));
+                segments.add(new Segment(new BrandesKoepf.Edge(from, dummy, offset, 0), e));
+                from = dummy;
+                offset = 0;
+            }
+            segments.add(new Segment(new BrandesKoepf.Edge(from, edge.to(), offset, edge.toOffset()), e));
+        }
+        return segments;
+    }
+
+    /** Orders every layer after the first by the ports its items are reached from. */
+    private static void order(List<List<BrandesKoepf.Item>> layers, List<Segment> segments) {
+        Map<String, List<Segment>> incoming = new HashMap<>();
+        for (Segment segment : segments) {
+            incoming.computeIfAbsent(segment.ends().to(), id -> new ArrayList<>()).add(segment);
+        }
+        for (int i = 1; i < layers.size(); i++) {
+            Map<String, Integer> before = new HashMap<>();
+            for (BrandesKoepf.Item item : layers.get(i - 1)) {
+                before.put(item.id(), before.size());
+            }
+            Map<String, Port> first = new HashMap<>();
+            for (BrandesKoepf.Item item : layers.get(i)) {
+                // Every segment into this layer starts in the layer before it.
+                first.put(item.id(), incoming.get(item.id()).stream()
+                        .map(s -> new Port(before.get(s.ends().from()), s.ends().fromOffset(), s.edge()))
+                        .min(PORT_ORDER)
+                        .orElseThrow());
+            }
+            layers.get(i).sort(Comparator.comparing(item -> first.get(item.id()), PORT_ORDER));
+        }
+    }
+}
