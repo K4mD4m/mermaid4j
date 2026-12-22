@@ -137,6 +137,20 @@ class SvgInjectionTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"<script>alert(1)</script>", "<img src=x onerror=alert(1)>"})
+    void markupInBoldTextAndAfterLineBreaksIsEscaped(String label) {
+        String bold = flow("A[\"`**" + label + "**`\"] -->|\"`**" + label + "**`\"| B");
+        String broken = flow("A[\"x\n" + label + "\"] -->|\"x\n" + label + "\"| B");
+        for (String def : List.of(bold, broken)) {
+            String svg = renderRaw(def);
+            assertFalse(svg.contains("<img"), "img markup in: " + svg);
+            Document doc = renderSafe(def);
+            assertTrue(text(doc).contains(label), "label text lost: " + svg);
+            assertFalse(elements(doc, def.equals(bold) ? "strong" : "br").isEmpty(), svg);
+        }
+    }
+
     @Test
     void cdataEndAndAmpersandSurviveEscaped() {
         String def = flow("A[\"a ]]> b & c\"] --> B");
