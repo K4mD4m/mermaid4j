@@ -16,6 +16,8 @@ flowchart/docs-005 structure
 flowchart/docs-006 geometry
 flowchart/docs-006 image
 flowchart/docs-006 structure
+flowchart/docs-007 geometry
+flowchart/docs-007 image
 flowchart/docs-007 structure
 flowchart/docs-008 structure
 flowchart/docs-009 geometry
