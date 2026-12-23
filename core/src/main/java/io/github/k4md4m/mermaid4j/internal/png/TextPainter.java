@@ -24,7 +24,8 @@ import java.util.List;
  * so the ink lies where the layout expects it whatever the platform's own text layout would do.
  *
  * <p>Only the bundled font is used, so the output does not depend on the fonts installed on the machine. A
- * character the bundled font cannot show is drawn as a hollow box as wide as its advance.
+ * character the bundled font cannot show is drawn as a hollow box as wide as its advance; default-ignorable
+ * characters, and combining marks the font cannot show, are not drawn.
  */
 final class TextPainter {
 
@@ -247,13 +248,17 @@ final class TextPainter {
             for (int i = 0; i < w.text().length(); ) {
                 int cp = w.text().codePointAt(i);
                 i += Character.charCount(cp);
-                if (!Character.isWhitespace(cp)) {
+                if (!Character.isWhitespace(cp) && !invisible(cp, font)) {
                     drawGlyph(g, cp, font, w.italic(), left + starts[glyph], starts[glyph + 1] - starts[glyph],
                             baseline);
                 }
                 glyph++;
             }
         }
+    }
+
+    private static boolean invisible(int cp, Font font) {
+        return TextMeasurer.isDefaultIgnorable(cp) || TextMeasurer.isCombiningMark(cp) && !font.canDisplay(cp);
     }
 
     private static final int HEART = 0x2764;
