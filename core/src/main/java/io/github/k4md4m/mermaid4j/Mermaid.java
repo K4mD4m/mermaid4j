@@ -18,8 +18,9 @@ import java.util.Objects;
  * <p>Only flowcharts are supported: a definition starts with {@code flowchart} or {@code graph}
  * followed by a direction. A chart that asks for {@code layout: dagre} is laid out like Mermaid's
  * dagre layout, except when it has a self loop, an edge that ends at a subgraph, or a subgraph that
- * no edge crosses or that sets its own direction. Those charts, and most others, are placed on a
- * simple grid, so the picture follows Mermaid's structure but not yet its exact positions.
+ * no edge crosses or that sets its own direction. Those charts, and all others, are placed by the
+ * library's own approximation of Mermaid's default layout. It matches Mermaid's positions for many
+ * diagrams but not all, so a picture can differ from Mermaid's.
  *
  * <p>The methods are stateless and perform no I/O, so they are safe to call from several threads at
  * the same time.

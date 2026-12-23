@@ -482,4 +482,16 @@ class FlowchartSvgTest {
         Document doc = parse(svg("---\nconfig:\n  look: 'a\"><script>'\n---\nflowchart LR\n  A"));
         assertEquals(0, doc.getElementsByTagName("script").getLength());
     }
+
+    @Test
+    void writesLinkStyleOnThatEdgeAndItsArrowHeadOnly() throws Exception {
+        Document doc = parse(svg("flowchart LR\n  A-->|x|B\n  B-->C\n  linkStyle 0 stroke:#00f,stroke-width:4px,color:red"));
+        List<Element> paths = withClass(doc, "path", "flowchart-link");
+        assertEquals("stroke:#00f !important;stroke-width:4px !important", paths.get(0).getAttribute("style"));
+        assertFalse(paths.get(1).hasAttribute("style"));
+        assertTrue(paths.get(0).getAttribute("marker-end").endsWith("__00f)"));
+        assertFalse(paths.get(1).getAttribute("marker-end").contains("00f"));
+        assertEquals(13, doc.getElementsByTagName("marker").getLength());
+        assertEquals("color:red !important", withClass(doc, "span", "edgeLabel").get(0).getAttribute("style"));
+    }
 }
