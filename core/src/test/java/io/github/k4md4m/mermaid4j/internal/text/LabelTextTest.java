@@ -2,8 +2,13 @@
 package io.github.k4md4m.mermaid4j.internal.text;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class LabelTextTest {
@@ -12,6 +17,44 @@ class LabelTextTest {
     void decodesNumericAndNamedEntityCodes() {
         assertEquals("I ♥ \"flow\" & more", LabelText.parse("I #9829; #quot;flow#quot; #amp; more").plainText());
         assertEquals("&bogus;", LabelText.decodeEntities("#bogus;"));
+    }
+
+    @Test
+    void decodesHtmlNamesCaseSensitively() {
+        assertEquals("\u03B1 \u0391 \u2713 \u2717", LabelText.decodeEntities("#alpha; #Alpha; #check; #cross;"));
+        assertEquals("&ALPHA;", LabelText.decodeEntities("#ALPHA;"));
+    }
+
+    @Test
+    void decodesAmpersandFormInOnePass() {
+        assertEquals("& \u03B1", LabelText.parse("&amp; &alpha;").plainText());
+        assertEquals("&lt;", LabelText.decodeEntities("#amp;lt;"));
+        assertEquals("&lt;", LabelText.decodeEntities("&amp;lt;"));
+    }
+
+    @Test
+    void keepsUnknownNamesAndBareAmpersands() {
+        assertEquals("&bogus; a & b; c", LabelText.decodeEntities("&bogus; a & b; c"));
+    }
+
+    @Test
+    void entityNameResourceHoldsOneCodePointPerName() throws IOException {
+        Set<String> names = new HashSet<>();
+        try (var in = LabelText.class.getResourceAsStream("html-entity-names.txt")) {
+            for (String line : new String(in.readAllBytes(), StandardCharsets.US_ASCII).split("\n")) {
+                if (line.startsWith("#")) {
+                    continue;
+                }
+                assertTrue(line.matches("[A-Za-z0-9]+ [0-9A-F]+"), line);
+                String[] parts = line.split(" ");
+                int codePoint = Integer.parseInt(parts[1], 16);
+                assertTrue(Character.isValidCodePoint(codePoint) && codePoint != 0, line);
+                assertTrue(codePoint < Character.MIN_SURROGATE || codePoint > Character.MAX_SURROGATE, line);
+                assertTrue(names.add(parts[0]), line);
+                assertEquals(Character.toString(codePoint), LabelText.decodeEntities("&" + parts[0] + ";"), line);
+            }
+        }
+        assertEquals(255, names.size());
     }
 
     @Test
