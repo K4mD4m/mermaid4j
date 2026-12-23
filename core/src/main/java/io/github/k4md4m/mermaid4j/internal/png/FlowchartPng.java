@@ -93,6 +93,8 @@ public final class FlowchartPng {
         BufferedImage image = new BufferedImage(size[0], size[1], BufferedImage.TYPE_INT_RGB);
         Graphics2D g = image.createGraphics();
         try {
+            // Painters that draw on a layer size it by this clip.
+            g.setClip(0, 0, size[0], size[1]);
             g.setColor(Color.WHITE);
             g.fillRect(0, 0, size[0], size[1]);
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
