@@ -98,7 +98,8 @@ record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble str
 
     /**
      * Resolves the style of an element: the declarations of its classes in order, then its inline styles.
-     * A later declaration wins unless an earlier one for the same property is {@code !important}.
+     * A later declaration wins unless an earlier one for the same property is {@code !important}. This is the
+     * rule for edges, whose styles Mermaid writes as plain CSS; nodes follow {@link #resolveNode}.
      *
      * @param classDefs the class definitions of the diagram
      * @param classes the class names applied to the element
@@ -106,6 +107,11 @@ record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble str
      * @return the resolved style
      */
     static PngStyle resolve(Map<String, ClassDef> classDefs, List<String> classes, List<String> inline) {
+        return parse(declarations(classDefs, classes, inline));
+    }
+
+    private static List<String> declarations(Map<String, ClassDef> classDefs, List<String> classes,
+            List<String> inline) {
         List<String> all = new ArrayList<>();
         for (String name : classes) {
             ClassDef def = classDefs.get(name);
@@ -114,12 +120,14 @@ record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble str
             }
         }
         all.addAll(inline);
-        return parse(all);
+        return all;
     }
 
     /**
-     * Resolves the style of a node: as {@link #resolve}, with the classes {@code default} and {@code node}
-     * ahead of the node's own, as in the SVG output.
+     * Resolves the style of a node from the classes {@code default} and {@code node}, then the node's own
+     * classes and inline styles, as in the SVG output. Unlike {@link #resolve}, a later declaration always wins,
+     * even over an earlier {@code !important} one: Mermaid collects node styles in a map, where the later value
+     * replaces the earlier one.
      *
      * @param classDefs the class definitions of the diagram
      * @param classes the class names applied to the node
@@ -129,16 +137,20 @@ record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble str
     static PngStyle resolveNode(Map<String, ClassDef> classDefs, List<String> classes, List<String> inline) {
         List<String> all = new ArrayList<>(List.of("default", "node"));
         all.addAll(classes);
-        return resolve(classDefs, all, inline);
+        return parse(declarations(classDefs, all, inline), false);
     }
 
     /**
-     * Reads a list of declarations such as {@code fill:#f9f}.
+     * Reads a list of declarations such as {@code fill:#f9f}, with the precedence of {@link #resolve}.
      *
      * @param declarations the declarations, in source order
      * @return the style; unknown properties and invalid values are left out
      */
     static PngStyle parse(List<String> declarations) {
+        return parse(declarations, true);
+    }
+
+    private static PngStyle parse(List<String> declarations, boolean importantWins) {
         Slot<Color> fill = new Slot<>();
         Slot<Color> stroke = new Slot<>();
         Slot<Double> width = new Slot<>();
@@ -155,6 +167,7 @@ record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble str
             if (important) {
                 value = value.substring(0, value.length() - IMPORTANT.length()).strip();
             }
+            important &= importantWins;
             switch (key) {
                 case "fill" -> fill.offer(parseColor(value), important);
                 case "stroke" -> stroke.offer(parseColor(value), important);
