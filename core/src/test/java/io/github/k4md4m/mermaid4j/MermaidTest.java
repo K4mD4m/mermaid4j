@@ -138,4 +138,27 @@ class MermaidTest {
                 + "  subgraph S [\"" + text + "\"]\n    A\n  end");
         assertEquals(16_000, Pattern.compile(">\\s?ab</tspan>").matcher(subgraph).results().count());
     }
+
+    @Test
+    void keepsLongSubgraphTitlesInsideFrameAndViewBox() {
+        String title = "This is a very long subgraph title which is far wider than its only node inside the box";
+        String sub = "subgraph S [" + title + "]\n";
+        for (String source : new String[] {"flowchart TB\n" + sub + "A\nend",
+                "flowchart LR\n" + sub + "A-->B\nend",
+                "flowchart TB\nsubgraph O\n" + sub + "A\nend\nend"}) {
+            String svg = Mermaid.render(source);
+            double[] view = numbers(svg, "viewBox=\"(\\S+) \\S+ (\\S+) ");
+            double[] frame = numbers(svg, "id=\"my-svg-S\"[^>]*><rect[^>]*? x=\"([^\"]+)\"[^>]*? width=\"([^\"]+)\"");
+            double[] label = numbers(svg, "class=\"cluster-label\" transform=\"translate\\(([^,]+), [^>]*>"
+                    + "<foreignObject width=\"([^\"]+)\"[^>]*>(?:(?!</foreignObject>).)*far wider");
+            assertTrue(label[0] >= frame[0] && label[0] + label[1] <= frame[0] + frame[1], source);
+            assertTrue(label[0] >= view[0] && label[0] + label[1] <= view[0] + view[1], source);
+        }
+    }
+
+    private static double[] numbers(String svg, String pattern) {
+        Matcher m = Pattern.compile(pattern).matcher(svg);
+        assertTrue(m.find(), pattern);
+        return new double[] {Double.parseDouble(m.group(1)), Double.parseDouble(m.group(2))};
+    }
 }

@@ -391,7 +391,7 @@ class CrossedFramesTest {
     }
 
     @Test
-    void titleWiderThanFrameTakesFallback() {
+    void titleWiderThanMembersWidensFrame() {
         CrossedFrames result = frames("""
                 flowchart TB
                     c1-->a2
@@ -399,7 +399,7 @@ class CrossedFramesTest {
                     a1-->a2
                     end
                 """);
-        assertTrue(result.blocks().isEmpty());
+        assertTrue(result.blocks().get("one").width() > 400);
     }
 
     @Test
