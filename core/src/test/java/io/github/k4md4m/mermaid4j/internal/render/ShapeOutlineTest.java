@@ -69,6 +69,21 @@ class ShapeOutlineTest {
     }
 
     @Test
+    void stackedRectIsOuterAndInnerPath() {
+        List<String> d = data(NodeShape.STACKED_RECT, 172, 65);
+        assertEquals(List.of("M -86,-12.5 L -86,32.5 L 66,32.5 L 66,22.5 L 76,22.5 L 76,12.5 L 86,12.5 L 86,-32.5 "
+                + "L -66,-32.5 L -66,-22.5 L -76,-22.5 L -76,-12.5 Z",
+                "M -76,-12.5 L 66,-12.5 L 66,22.5 L 76,22.5 L 76,-22.5 L -76,-22.5 Z"), d);
+    }
+
+    @Test
+    void taggedRectIsTheBoxAndACornerTriangle() {
+        List<String> d = data(NodeShape.TAGGED_RECT, 161, 45);
+        assertEquals(List.of("M -80.5,-22.5 L 80.5,-22.5 L 80.5,22.5 L -80.5,22.5 Z",
+                "M 71.5,22.5 L 80.5,22.5 L 80.5,13.5 Z"), d);
+    }
+
+    @Test
     void diamondIsShiftedHalfPixelRight() {
         assertEquals("0.5,-20 50.5,0 0.5,20 -49.5,0", path(NodeShape.DIAMOND).points());
     }

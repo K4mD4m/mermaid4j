@@ -89,6 +89,16 @@ class NodeShapeSvgTest {
     }
 
     @Test
+    void stackedAndTaggedRectsUseGroupWithTwoPaths() throws Exception {
+        for (NodeShape s : new NodeShape[] {NodeShape.STACKED_RECT, NodeShape.TAGGED_RECT}) {
+            Element e = shape(s);
+            assertEquals("g", e.getTagName(), s.name());
+            assertTrue(e.getAttribute("class").contains("outer-path"));
+            assertEquals(2, e.getElementsByTagName("path").getLength());
+        }
+    }
+
+    @Test
     void everyShapeProducesAnElement() throws Exception {
         for (NodeShape s : NodeShape.values()) {
             assertTrue(shape(s) != null, s.name());

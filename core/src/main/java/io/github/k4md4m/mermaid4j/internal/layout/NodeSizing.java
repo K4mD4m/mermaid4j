@@ -86,6 +86,10 @@ final class NodeSizing {
             case LINED_RECT -> new double[] {lw + 40, lh + 24, lw, lh};
             // The strip above the dividing line adds a fifth of the padded height.
             case DIVIDED_RECT -> new double[] {lw + 16, 1.2 * (lh + 16), lw, lh};
+            // Two sheets 10 px apart around the padded label.
+            case STACKED_RECT -> new double[] {lw + 32 + 20, lh + 24 + 20, lw, lh};
+            // The tag is a fifth of the height and widens the box by as much.
+            case TAGGED_RECT -> new double[] {lw + 32 + 0.2 * (lh + 24), lh + 24, lw, lh};
             case TRIANGLE, FLIPPED_TRIANGLE -> triangle(lw, lh);
             case CYLINDER -> cylinder(lw, lh, 24, 24);
             case LINED_CYLINDER -> cylinder(lw, lh, 32, 48);
