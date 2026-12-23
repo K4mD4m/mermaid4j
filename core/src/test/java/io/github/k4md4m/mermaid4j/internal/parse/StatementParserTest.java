@@ -66,6 +66,40 @@ class StatementParserTest {
     }
 
     @Test
+    void readsPipeInsideQuotedEdgeLabel() {
+        assertEquals("q | r", edge("-->|\"q | r\"|").label());
+        assertEquals(LabelType.STRING, edge("-->| \"q | r\" |").labelType());
+        FlowEdge markdown = edge("-->|\"`a | b`\"|");
+        assertEquals("a | b", markdown.label());
+        assertEquals(LabelType.MARKDOWN, markdown.labelType());
+        assertEquals(List.of("a | b", "c"), labels("A-->|\"a | b\"|B -->|c| D"));
+        assertEquals("|x|", edge("--|x|-->").label());
+        assertThrows(ParseException.class, () -> FlowchartParser.parse("flowchart TD\nA -->|\"a | b| C"));
+    }
+
+    @Test
+    void readsOperatorInsideQuotedEdgeText() {
+        assertEquals("a --> b", edge("-- \"a --> b\" -->").label());
+        assertEquals("a ==> b", edge("== \"a ==> b\" ==>").label());
+        assertEquals("a .-> b", edge("-. \"a .-> b\" .->").label());
+        assertEquals("a --> b", edge("-- \"`a --> b`\" -->").label());
+        assertEquals(List.of("a --> b", "c ==> d"),
+                labels("A -- \"a --> b\" --> B -- \"c ==> d\" --> D"));
+        assertThrows(ParseException.class, () -> FlowchartParser.parse("flowchart TD\nA -- \"a --> b --> C"));
+    }
+
+    @Test
+    void readsManyQuotedLabelsOnOneLineQuickly() {
+        String source = "flowchart TD\nA" + " -->|\"a|b\"| A -- \"c --> d\" --> A".repeat(200);
+        assertTimeoutPreemptively(Duration.ofSeconds(5),
+                () -> assertEquals(400, FlowchartParser.parse(source).edges().size()));
+    }
+
+    private static List<String> labels(String statement) {
+        return FlowchartParser.parse("flowchart TD\n" + statement).edges().stream().map(FlowEdge::label).toList();
+    }
+
+    @Test
     void parsesInlineLabels() {
         assertEquals("some text", edge("-- some text -->").label());
         assertEquals(new FlowEdge("L_A_B_0", "A", "B", Stroke.NORMAL, ArrowHead.NONE, ArrowHead.NONE, 1, "text"),
