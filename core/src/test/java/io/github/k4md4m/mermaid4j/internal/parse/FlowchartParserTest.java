@@ -240,6 +240,42 @@ class FlowchartParserTest {
     }
 
     @Test
+    void readsFrontMatterConfigWithCommentsAndQuotedKeys() {
+        for (String head : List.of("config:\n  layout: dagre # x", "config:\n  \"layout\": dagre",
+                "config: # settings\n  layout: dagre", "\"config\":  \t# settings\n  'layout' : 'dagre'#x")) {
+            var c = FlowchartParser.parse("---\n" + head + "\n---\nflowchart LR\nA[x]").config();
+
+            assertEquals("dagre", c.layout(), head);
+        }
+    }
+
+    @Test
+    void readsQuotedLookAndNestedHtmlLabelsFollowedByComments() {
+        var c = FlowchartParser.parse("---\nconfig:\n  look: \"classic\" # old look\n"
+                + "  flowchart:  # options\n    htmlLabels: false # svg text\n---\nflowchart LR\nA[x]").config();
+
+        assertEquals("classic", c.look());
+        assertEquals(false, c.htmlLabels());
+    }
+
+    @Test
+    void readsFrontMatterTitleUpToItsComment() {
+        assertTitle("My title", "\"My title\" # draft");
+        assertTitle("My title", "My title # draft");
+        assertTitle("C# notes", "C# notes");
+        assertTitle("a # b", "\"a # b\"");
+        assertTitle("it''s", "'it''s' # x");
+        assertTitle("say \\\"hi\\\"", "\"say \\\"hi\\\"\"");
+        assertTitle("\"a\" b", "\"a\" b");
+    }
+
+    private static void assertTitle(String expected, String written) {
+        Flowchart chart = FlowchartParser.parse("---\ntitle: " + written + "\n---\nflowchart LR\nA[x]");
+
+        assertEquals(Optional.of(expected), chart.title(), written);
+    }
+
+    @Test
     void tellsWrittenDefaultThemeFromNoTheme() {
         assertEquals("redux-color", FlowchartParser.parse("flowchart LR\n A-->B").config().theme());
         assertEquals("default", FlowchartParser.parse("---\nconfig:\n  theme: default\n---\nflowchart LR\n A-->B")
