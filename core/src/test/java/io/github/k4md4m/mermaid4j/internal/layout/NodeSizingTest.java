@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
+import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -217,5 +218,27 @@ class NodeSizingTest {
         double[] expected = NodeSizing.measure(NodeShape.RECT, "a\nb");
         assertArrayEquals(expected, NodeSizing.measure(NodeShape.RECT, "a<br/>b"), 1e-9);
         assertArrayEquals(expected, NodeSizing.measure(NodeShape.RECT, "a\\nb"), 1e-9);
+    }
+
+    @Test
+    void circleWithExplicitBreaksKeepsItsTextWidth() {
+        for (String label : new String[] {"one<br>two", "one\\ntwo"}) {
+            assertEquals(97.7, NodeSizing.measure(NodeShape.CIRCLE, label)[0] + 16, 0.5, label);
+            assertEquals(121.7, NodeSizing.measure(NodeShape.DOUBLE_CIRCLE, label)[0] + 16, 0.5, label);
+        }
+    }
+
+    @Test
+    void wrappedCircleLabelFillsTheWrappingWidth() {
+        String label = "A long label that must wrap here ok";
+        assertEquals(183.5, NodeSizing.measure(NodeShape.CIRCLE, label)[0] + 16, 0.5);
+        assertEquals(194.5, NodeSizing.measure(NodeShape.CIRCLE, label + "<br>x")[0] + 16, 0.5);
+    }
+
+    @Test
+    void iconLabelWithExplicitBreaksKeepsItsTextWidth() {
+        double[] m = NodeSizing.measure(NodeShape.ICON, "one<br>two", Map.of("icon", "fa:user"));
+        assertEquals(Math.max(TextMeasurer.width("one", 14), TextMeasurer.width("two", 14)), m[2], 1e-9);
+        assertEquals(MediaBox.size(NodeShape.ICON, Map.of())[0], m[0], 1e-9);
     }
 }

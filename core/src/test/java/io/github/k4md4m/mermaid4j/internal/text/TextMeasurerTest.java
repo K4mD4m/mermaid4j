@@ -147,6 +147,29 @@ class TextMeasurerTest {
     }
 
     @Test
+    void invisibleCharactersHaveNoWidth() {
+        assertSameMeasure("cooperation", "co\u00ADope\u00ADra\u00ADtion");
+        assertSameMeasure("abc", "a\u200Cb\u200Cc");
+        assertSameMeasure("\u26A0".repeat(3), "\u26A0\uFE0F".repeat(3));
+    }
+
+    @Test
+    void combiningMarksHaveNoWidth() {
+        assertSameMeasure("\u304B".repeat(5), "\u304B\u3099".repeat(5));
+        assertSameMeasure("\u0E01".repeat(5), "\u0E01\u0E34".repeat(5));
+    }
+
+    /** The added characters change neither the width nor where either kind of layout ends. */
+    private static void assertSameMeasure(String plain, String added) {
+        assertEquals(TextMeasurer.width(plain, 14), TextMeasurer.width(added, 14), added);
+        double[] starts = TextMeasurer.glyphStarts(added, 14);
+        assertEquals(TextMeasurer.width(plain, 14), starts[starts.length - 1], added);
+        double[] expected = TextMeasurer.fractionalGlyphStarts(plain, 14);
+        double[] actual = TextMeasurer.fractionalGlyphStarts(added, 14);
+        assertEquals(expected[expected.length - 1], actual[actual.length - 1], 0.0001, added);
+    }
+
+    @Test
     void heartAdvancesTwelvePixels() {
         assertEquals(12, TextMeasurer.width("\u2764", 14));
     }

@@ -19,6 +19,8 @@ import java.util.function.ToDoubleFunction;
  * Recursive Variable font (SIL OFL 1.1, see NOTICE). Above U+00FF the advances of the bundled static font
  * are read from the resource {@code recursive-advances.txt}; full-width code points that the font lacks
  * use {@link #FULL_WIDTH_ADVANCE}, all others {@link #FALLBACK_ADVANCE}.
+ * Default-ignorable code points, and non-spacing or enclosing marks outside the tables, have no advance.
+ * Kerning applies between the neighbours of a default-ignorable code point.
  * Kerning pairs exist for printable ASCII only and are read from the bundled resource
  * {@code recursive-kerning.txt}.
  */
@@ -80,6 +82,34 @@ public final class TextMeasurer {
     }
 
     /**
+     * Tells whether a code point is default-ignorable: an invisible format character or variation selector
+     * that takes no room and leaves no ink.
+     *
+     * @param codePoint the code point
+     * @return whether it is ignored
+     */
+    public static boolean isDefaultIgnorable(int codePoint) {
+        return codePoint == 0x00AD || codePoint == 0x034F || codePoint == 0x061C
+                || codePoint >= 0x200B && codePoint <= 0x200F
+                || codePoint >= 0x202A && codePoint <= 0x202E
+                || codePoint >= 0x2060 && codePoint <= 0x206F
+                || codePoint >= 0xFE00 && codePoint <= 0xFE0F
+                || codePoint == 0xFEFF
+                || codePoint >= 0xE0000 && codePoint <= 0xE0FFF;
+    }
+
+    /**
+     * Tells whether a code point is a mark that sits on the preceding character.
+     *
+     * @param codePoint the code point
+     * @return whether it is a non-spacing or enclosing mark
+     */
+    public static boolean isCombiningMark(int codePoint) {
+        int type = Character.getType(codePoint);
+        return type == Character.NON_SPACING_MARK || type == Character.ENCLOSING_MARK;
+    }
+
+    /**
      * Returns the width of a single line of text.
      *
      * @param text the text, without line breaks
@@ -94,7 +124,7 @@ public final class TextMeasurer {
             i += Character.charCount(cp);
             sum += advancePx(cp, fontSizePx);
             sum += Math.round(kerning(previous, cp) * fontSizePx / 1000);
-            previous = cp;
+            previous = isDefaultIgnorable(cp) ? previous : cp;
         }
         return sum;
     }
@@ -118,7 +148,7 @@ public final class TextMeasurer {
             sum += Math.round(kerning(previous, cp) * fontSizePx / 1000);
             starts[n++] = sum;
             sum += advancePx(cp, fontSizePx);
-            previous = cp;
+            previous = isDefaultIgnorable(cp) ? previous : cp;
         }
         starts[n] = sum;
         return starts;
@@ -144,7 +174,7 @@ public final class TextMeasurer {
             starts[n++] = sum;
             sum += cp == LabelText.EMPTY_ICON || cp == LabelText.MISSING_ICON
                     ? 1.25 * fontSizePx : advance(cp) * fontSizePx / 1000;
-            previous = cp;
+            previous = isDefaultIgnorable(cp) ? previous : cp;
         }
         starts[n] = sum;
         return starts;
@@ -238,6 +268,9 @@ public final class TextMeasurer {
         if (codePoint == HEART) {
             return HEART_ADVANCE;
         }
+        if (isDefaultIgnorable(codePoint)) {
+            return 0;
+        }
         int index = codePoint - FIRST;
         if (index >= 0 && index < ADVANCES.length) {
             return ADVANCES[index];
@@ -257,6 +290,9 @@ public final class TextMeasurer {
             } else {
                 return EXTENDED[mid][2];
             }
+        }
+        if (isCombiningMark(codePoint)) {
+            return 0;
         }
         return isFullWidth(codePoint) ? FULL_WIDTH_ADVANCE : FALLBACK_ADVANCE;
     }

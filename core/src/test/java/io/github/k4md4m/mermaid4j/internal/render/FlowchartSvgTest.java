@@ -221,6 +221,15 @@ class FlowchartSvgTest {
     }
 
     @Test
+    void writesStyleStatementOnSubgraph() throws Exception {
+        Document doc = parse(svg("flowchart TD\nclassDef c fill:#00f,stroke-width:4px\nsubgraph s\nA --> B\n"
+                + "end\nclass s c\nB --> C\nstyle s fill:#f00,stroke:#0f0"));
+        Element cluster = withClass(doc, "g", "cluster").get(0);
+        assertEquals("fill:#f00 !important;stroke-width:4px !important;stroke:#0f0 !important",
+                ((Element) cluster.getFirstChild()).getAttribute("style"));
+    }
+
+    @Test
     void defaultClassDoesNotStyleSubgraph() throws Exception {
         Document doc = parse(svg("flowchart TD\nclassDef default fill:#f00,color:#00f\nsubgraph s\nA\nend"));
         Element cluster = withClass(doc, "g", "cluster").get(0);
