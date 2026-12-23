@@ -62,6 +62,17 @@ class CrossedLayersTest {
     }
 
     @Test
+    void keepsRoomForTheLabelOfALongEdge() {
+        List<Item> items = List.of(Item.node("a", 100), Item.node("b", 100), Item.node("c", 100));
+        List<Edge> edges = List.of(new Edge("a", "b", 50, 50), new Edge("b", "c", 50, 50), new Edge("a", "c", 80, 80));
+
+        Result result = CrossedLayers.place(items, edges, new double[] {0, 0, 60});
+
+        double middle = result.lines().get(2).get(1);
+        assertEquals(result.items().get("b").start() + 100 + 20 + 30, middle, 0.5);
+    }
+
+    @Test
     void ordersALayerByThePortsBeforeItThenByEdgeOrder() {
         List<Item> items = List.of(
                 Item.node("a", 100), Item.node("late", 50), Item.node("tie", 50), Item.node("early", 50));

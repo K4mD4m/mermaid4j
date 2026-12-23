@@ -124,6 +124,8 @@ public final class NaiveLayout {
         LongEdgeLayout lanes = root == null ? LongEdgeLayout.of(chart, rank, sizeById, room,
                 full.subgraphs().isEmpty()) : null;
         double[] gaps = labelGaps(chart, index, rank);
+        // how far before the next rank the labels of each gap sit
+        double[] depth = Arrays.stream(gaps).map(gap -> gap / 2).toArray();
         boolean[] open = new boolean[gaps.length];
         for (int r = 0; r < gaps.length; r++) {
             // the edges of a CrossedRoot are not sorted into channels
@@ -135,8 +137,14 @@ public final class NaiveLayout {
                 lanes);
         boolean widened = false;
         for (int r = 0; r < gaps.length; r++) {
-            if (channels.slots()[r] > 0 && ChannelRouter.gap(channels.slots()[r]) > gaps[r]) {
-                gaps[r] = ChannelRouter.gap(channels.slots()[r]);
+            if (channels.slots()[r] == 0) {
+                continue;
+            }
+            double needed = ChannelRouter.gap(channels.slots()[r]);
+            // in a gap with a label the slots stay above the label, so their room is added to it
+            double wide = open[r] ? Math.max(gaps[r], needed) : gaps[r] + needed - SPACING;
+            if (wide > gaps[r]) {
+                gaps[r] = wide;
                 widened = true;
             }
         }
@@ -162,7 +170,11 @@ public final class NaiveLayout {
         boolean vertical = chart.direction() == Direction.TB || chart.direction() == Direction.BT;
         boolean reversed = chart.direction() == Direction.BT || chart.direction() == Direction.RL;
         double[] ends = rankEnds(index, rank, byId, vertical ? 1 : 0, reversed, gaps.length);
-        List<EdgeRoute> routes = routes(full, byId, blocks, frames, channels, root, lanes, rows, ends);
+        double[] labelRows = new double[gaps.length];
+        for (int r = 0; r < gaps.length; r++) {
+            labelRows[r] = ends[r] + (reversed ? -1 : 1) * (gaps[r] - depth[r]);
+        }
+        List<EdgeRoute> routes = routes(full, byId, blocks, frames, channels, root, lanes, rows, ends, labelRows);
         List<ClusterBox> clusterBoxes = new ArrayList<>();
         for (FlowSubgraph sub : full.subgraphs()) {
             double[] r = byId.get(sub.id());
@@ -481,7 +493,7 @@ public final class NaiveLayout {
                 continue;
             }
             double[] size = rankLabelSize(e, chart.config().htmlLabels());
-            int gap = lo + (hi - lo - 1) / 2;
+            int gap = lo + CrossedLayers.labelGap(hi - lo);
             label[gap] = Math.max(label[gap], size[vertical ? 1 : 0]);
         }
         for (int r = 0; r < ranks; r++) {
@@ -523,7 +535,8 @@ public final class NaiveLayout {
     /**
      * Routes the unlabelled edges between adjacent ranks, and the parts of the edges placed by
      * {@link LongEdgeLayout}, gap by gap. Other edges that skip ranks, run backwards, loop, end in a subgraph
-     * or lie in a gap that holds a label keep a single jog behind the source box.
+     * or lie in a gap that holds a label keep a single jog behind the source box. Beside labelled lanes the
+     * edges between adjacent ranks are routed in gaps with labels too, above the labels.
      */
     private static Channels channels(Flowchart chart, Map<String, Integer> index, int[] rank, boolean[] open,
             Map<String, Double> ports, Map<String, double[]> boxes, LongEdgeLayout lanes) {
@@ -531,14 +544,15 @@ public final class NaiveLayout {
         for (int r = 0; r < open.length; r++) {
             byGap.add(new ArrayList<>());
         }
+        boolean labelledLanes = lanes != null && lanes.labelled();
         for (int i = 0; i < chart.edges().size(); i++) {
             FlowEdge edge = chart.edges().get(i);
             Integer from = index.get(edge.from());
             Integer to = index.get(edge.to());
             Double fp = ports.get(i + ":from");
             Double tp = ports.get(i + ":to");
-            if (from != null && to != null && rank[to] == rank[from] + 1 && open[rank[from]]
-                    && edge.label().isEmpty() && fp != null && tp != null) {
+            if (from != null && to != null && rank[to] == rank[from] + 1
+                    && (labelledLanes || open[rank[from]] && edge.label().isEmpty()) && fp != null && tp != null) {
                 byGap.get(rank[from]).add(new ChannelRouter.Segment(i, fp, tp));
             }
         }
@@ -763,7 +777,7 @@ public final class NaiveLayout {
 
     private static List<EdgeRoute> routes(Flowchart chart, Map<String, double[]> boxes,
             Map<String, SubgraphBlocks.Block> blocks, CrossedFrames frames, Channels channels, CrossedRoot root,
-            LongEdgeLayout lanes, LabelRows rows, double[] rankEnds) {
+            LongEdgeLayout lanes, LabelRows rows, double[] rankEnds, double[] labelRows) {
         Map<String, Double> ports = ports(chart, boxes, lanes);
         if (root != null) {
             root.overridePorts(ports, boxes);
@@ -828,7 +842,10 @@ public final class NaiveLayout {
                 mid = vertical ? new Point(b.x(), mid.y()) : new Point(mid.x(), b.y());
             }
             double[] label = rankLabelSize(edge, chart.config().htmlLabels());
-            if (ported && lane == null && !edge.label().isEmpty() && !insideBlock(edge, blocks)) {
+            Point onLane = lanes == null ? null : lanes.label(i, labelRows, ports, boxes);
+            if (onLane != null) {
+                mid = onRoute(points, vertical, onLane);
+            } else if (ported && lane == null && !edge.label().isEmpty() && !insideBlock(edge, blocks)) {
                 double[] source = framed ? frames.labelBox(i + ":from", from, boxes, vertical) : from;
                 double[] target = framed ? frames.labelBox(i + ":to", to, boxes, vertical) : to;
                 mid = labelNearTarget(source, target, vertical, mid, label);

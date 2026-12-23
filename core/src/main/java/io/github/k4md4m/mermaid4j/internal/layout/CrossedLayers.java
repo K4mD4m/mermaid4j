@@ -16,7 +16,8 @@ import java.util.Map;
  *
  * <p>Items are layered by longest path, and a long edge gets a dummy in every layer it passes. The
  * first layer keeps the order of the items; every other layer is ordered by the ports of the layer
- * before it, an item with several edges by the first of those ports, ties by edge order.
+ * before it, an item with several edges by the first of those ports, ties by edge order. The dummy of a
+ * labelled long edge in the layer below its label is as wide as the label, and the edge runs at its middle.
  * {@link BrandesKoepf} gives the cross-axis positions.
  */
 final class CrossedLayers {
@@ -34,7 +35,7 @@ final class CrossedLayers {
      *
      * @param items the spot of every item, by id
      * @param lines for every edge, in input order, the cross-axis position of its line in each layer
-     *     it passes, by layer; empty for an edge between adjacent layers
+     *     it passes, by layer (the middle of a label's dummy); empty for an edge between adjacent layers
      */
     record Result(Map<String, Spot> items, List<Map<Integer, Double>> lines) {}
 
@@ -61,6 +62,15 @@ final class CrossedLayers {
      *     edges form a cycle
      */
     static Result place(List<BrandesKoepf.Item> items, List<BrandesKoepf.Edge> edges) {
+        return place(items, edges, new double[edges.size()]);
+    }
+
+    /**
+     * Places the graph, keeping room for the labels of the long edges.
+     *
+     * @param labelWidths per edge, the cross-axis size of its label, 0 without one
+     */
+    static Result place(List<BrandesKoepf.Item> items, List<BrandesKoepf.Edge> edges, double[] labelWidths) {
         Map<String, Integer> layerOf = longestPaths(items, edges);
         List<List<BrandesKoepf.Item>> layers = new ArrayList<>();
         for (BrandesKoepf.Item item : items) {
@@ -70,7 +80,7 @@ final class CrossedLayers {
             }
             layers.get(layer).add(item);
         }
-        List<Segment> segments = split(edges, layerOf, layers);
+        List<Segment> segments = split(edges, labelWidths, layerOf, layers);
         order(layers, segments);
         List<BrandesKoepf.Edge> parts = segments.stream().map(Segment::ends).toList();
         Map<String, Double> positions = BrandesKoepf.place(layers, parts, SPACINGS).positions();
@@ -82,8 +92,11 @@ final class CrossedLayers {
         List<Map<Integer, Double>> lines = new ArrayList<>(edges.size());
         for (int e = 0; e < edges.size(); e++) {
             Map<Integer, Double> line = new LinkedHashMap<>();
-            for (int i = layerOf.get(edges.get(e).from()) + 1; i < layerOf.get(edges.get(e).to()); i++) {
-                line.put(i, positions.get(dummyId(e, i)));
+            int from = layerOf.get(edges.get(e).from());
+            int to = layerOf.get(edges.get(e).to());
+            for (int i = from + 1; i < to; i++) {
+                double half = i == from + 1 + labelGap(to - from) ? labelWidths[e] / 2 : 0;
+                line.put(i, positions.get(dummyId(e, i)) + half);
             }
             lines.add(Collections.unmodifiableMap(line));
         }
@@ -132,24 +145,34 @@ final class CrossedLayers {
         return layer;
     }
 
+    /** Which of the gaps an edge passes, counted from its upper end, holds its label: the middle one. */
+    static int labelGap(int span) {
+        return (span - 1) / 2;
+    }
+
     private static String dummyId(int edge, int layer) {
         return DUMMY + edge + ':' + layer;
     }
 
     /** Adds the dummies of the long edges to the layers and returns the parts of all edges. */
-    private static List<Segment> split(List<BrandesKoepf.Edge> edges, Map<String, Integer> layerOf,
-            List<List<BrandesKoepf.Item>> layers) {
+    private static List<Segment> split(List<BrandesKoepf.Edge> edges, double[] labelWidths,
+            Map<String, Integer> layerOf, List<List<BrandesKoepf.Item>> layers) {
         List<Segment> segments = new ArrayList<>();
         for (int e = 0; e < edges.size(); e++) {
             BrandesKoepf.Edge edge = edges.get(e);
             String from = edge.from();
             double offset = edge.fromOffset();
-            for (int i = layerOf.get(from) + 1; i < layerOf.get(edge.to()); i++) {
+            int top = layerOf.get(from);
+            int bottom = layerOf.get(edge.to());
+            for (int i = top + 1; i < bottom; i++) {
                 String dummy = dummyId(e, i);
-                layers.get(i).add(BrandesKoepf.Item.dummy(dummy));
-                segments.add(new Segment(new BrandesKoepf.Edge(from, dummy, offset, 0), e));
+                boolean labelled = labelWidths[e] > 0 && i == top + 1 + labelGap(bottom - top);
+                double middle = labelled ? labelWidths[e] / 2 : 0;
+                layers.get(i).add(labelled ? new BrandesKoepf.Item(dummy, labelWidths[e], true)
+                        : BrandesKoepf.Item.dummy(dummy));
+                segments.add(new Segment(new BrandesKoepf.Edge(from, dummy, offset, middle), e));
                 from = dummy;
-                offset = 0;
+                offset = middle;
             }
             segments.add(new Segment(new BrandesKoepf.Edge(from, edge.to(), offset, edge.toOffset()), e));
         }

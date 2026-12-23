@@ -14,7 +14,8 @@ import java.util.Map;
 
 /**
  * Places a chart whose ranks are the layers of {@link CrossedLayers}, so nodes sit under their neighbours.
- * An edge that skips a rank gets a lane through every rank it passes, so it runs around the nodes there.
+ * An edge that skips a rank gets a lane through every rank it passes, so it runs around the nodes there. Its
+ * label sits on that lane, in the gap reserved for it; in the rank below that gap the lane is as wide as the label.
  * Used for charts without subgraphs, and for reduced charts with such an edge.
  */
 final class LongEdgeLayout {
@@ -28,23 +29,28 @@ final class LongEdgeLayout {
      * An edge turned to run from the lower rank to the higher one.
      *
      * @param key the segment key of its first gap, when it skips a rank
+     * @param labelWidth the cross-axis size of its label, 0 without one
      */
-    private record Link(int edge, String upper, String lower, int span, boolean reversed, int key) {
+    private record Link(int edge, String upper, String lower, int span, boolean reversed, int key,
+            double labelWidth) {
     }
 
     private final int cross;
     private final Map<String, double[]> sizes;
     /** The room kept free {before, after} a node, across the direction, by id. */
-    private final Map<String, double[]> room;
+    private Map<String, double[]> room;
     private final List<Link> links;
     private final Map<Integer, Integer> longLinks = new LinkedHashMap<>();
+    /** The links whose label this class places, by edge: the long ones and the short back edges. */
+    private final Map<Integer, Integer> labelLinks = new HashMap<>();
+    private final boolean labelled;
     /** Per link, the port offsets from the start of the upper and of the lower box, without their room. */
     private final double[][] offsets;
     private CrossedLayers.Result placed;
 
     private LongEdgeLayout(Flowchart chart, Map<String, double[]> sizes, Map<String, double[]> room,
             List<Link> links) {
-        cross = chart.direction() == Direction.TB || chart.direction() == Direction.BT ? 0 : 1;
+        cross = crossAxis(chart);
         this.sizes = sizes;
         this.room = room;
         this.links = links;
@@ -58,7 +64,11 @@ final class LongEdgeLayout {
             if (link.span() > 1) {
                 longLinks.put(link.edge(), k);
             }
+            if (link.labelWidth() > 0 && (link.span() > 1 || link.reversed())) {
+                labelLinks.put(link.edge(), k);
+            }
         }
+        labelled = links.stream().anyMatch(link -> link.span() > 1 && link.labelWidth() > 0);
         // first with ports in edge order, then with each side sorted by where its edges go
         for (int pass = 0; pass < 2; pass++) {
             if (pass > 0) {
@@ -67,13 +77,17 @@ final class LongEdgeLayout {
             }
             assign(bottoms, 0);
             assign(tops, 1);
+            if (labelled) {
+                this.room = withShortLabels(room);
+            }
             place(chart);
         }
     }
 
     /**
-     * The placement, or null when the chart has subgraphs, a long edge that is labelled or too many lane
-     * cells; without a long edge, also null when {@code flat} is false or no edge joins two ranks.
+     * The placement, or null when the chart has subgraphs or too many lane cells, or when the full chart has
+     * subgraphs and a long edge is labelled; without a long edge, also null when {@code flat} is false or no
+     * edge joins two ranks.
      *
      * @param chart the reduced chart, whose subgraph blocks are nodes
      * @param room the room kept free {before, after} a node across the direction, by id
@@ -100,16 +114,23 @@ final class LongEdgeLayout {
             }
             int span = Math.abs(to - from);
             boolean reversed = from > to;
-            links.add(new Link(i, reversed ? e.to() : e.from(), reversed ? e.from() : e.to(), span, reversed, key));
+            double label = NaiveLayout.rankLabelSize(e, chart.config().htmlLabels())[crossAxis(chart)];
+            links.add(new Link(i, reversed ? e.to() : e.from(), reversed ? e.from() : e.to(), span, reversed, key,
+                    label));
             if (span > 1) {
                 dummies += span - 1;
-                if (!e.label().isEmpty() || dummies > MAX_DUMMIES) {
+                if (!flat && label > 0 || dummies > MAX_DUMMIES) {
                     return null;
                 }
                 key += span;
             }
         }
         return dummies == 0 && (!flat || links.isEmpty()) ? null : new LongEdgeLayout(chart, sizes, room, links);
+    }
+
+    /** The axis across the layout direction: 0 for x, 1 for y. */
+    private static int crossAxis(Flowchart chart) {
+        return chart.direction() == Direction.TB || chart.direction() == Direction.BT ? 0 : 1;
     }
 
     private void assign(Map<String, List<Integer>> sides, int end) {
@@ -119,6 +140,25 @@ final class LongEdgeLayout {
                 offsets[side.get(k)][end] = PORT_MARGIN + room * (k + 1) / (side.size() + 1);
             }
         });
+    }
+
+    /**
+     * The room widened so that the label of a short edge, which sits at its port on the lower node, keeps
+     * clear of the lanes beside that node and of their labels.
+     */
+    private Map<String, double[]> withShortLabels(Map<String, double[]> given) {
+        Map<String, double[]> wide = new HashMap<>(given);
+        for (int k = 0; k < links.size(); k++) {
+            Link link = links.get(k);
+            if (link.span() == 1 && link.labelWidth() > 0) {
+                double half = link.labelWidth() / 2;
+                double size = sizes.get(link.lower())[cross];
+                double[] old = wide.getOrDefault(link.lower(), new double[2]);
+                wide.put(link.lower(), new double[] {Math.max(old[0], half - offsets[k][1]),
+                    Math.max(old[1], half - (size - offsets[k][1]))});
+            }
+        }
+        return wide;
     }
 
     private void place(Flowchart chart) {
@@ -131,7 +171,8 @@ final class LongEdgeLayout {
             edges.add(new BrandesKoepf.Edge(link.upper(), link.lower(), room(link.upper(), 0) + offsets[k][0],
                     room(link.lower(), 0) + offsets[k][1]));
         }
-        placed = CrossedLayers.place(items, edges);
+        double[] labels = links.stream().mapToDouble(Link::labelWidth).toArray();
+        placed = CrossedLayers.place(items, edges, labels);
     }
 
     /** Where link {@code k} goes to from its upper (end 0) or lower (end 1) node. */
@@ -167,11 +208,37 @@ final class LongEdgeLayout {
     double[] leftmost() {
         double min = Double.MAX_VALUE;
         for (int k : longLinks.values()) {
-            for (double line : placed.lines().get(k).values()) {
-                min = Math.min(min, line);
+            Link link = links.get(k);
+            int top = placed.items().get(link.upper()).layer();
+            for (Map.Entry<Integer, Double> line : placed.lines().get(k).entrySet()) {
+                boolean atLabel = line.getKey() == top + 1 + CrossedLayers.labelGap(link.span());
+                min = Math.min(min, line.getValue() - (atLabel ? link.labelWidth() / 2 : 0));
             }
         }
         return cross == 0 ? new double[] {min, Double.MAX_VALUE} : new double[] {Double.MAX_VALUE, min};
+    }
+
+    /** Whether an edge that skips a rank has a label. */
+    boolean labelled() {
+        return labelled;
+    }
+
+    /**
+     * Where the label of an edge sits, on its lane or, for a short back edge beside such lanes, above its
+     * port on the lower node; null when the label is placed as usual.
+     *
+     * @param labelRows per gap, the main-axis coordinate of its labels
+     */
+    Point label(int edge, double[] labelRows, Map<String, Double> ports, Map<String, double[]> boxes) {
+        Integer k = labelled ? labelLinks.get(edge) : null;
+        if (k == null) {
+            return null;
+        }
+        Link link = links.get(k);
+        int gap = placed.items().get(link.upper()).layer() + CrossedLayers.labelGap(link.span());
+        // a short link here is a back edge, which starts at its lower node
+        double at = link.span() > 1 ? lane(k, gap + 1, boxes) : ports.get(edge + ":from");
+        return NaiveLayout.onAxes(at, labelRows[gap], cross == 0);
     }
 
     void overridePorts(Map<String, Double> ports, Map<String, double[]> boxes) {
