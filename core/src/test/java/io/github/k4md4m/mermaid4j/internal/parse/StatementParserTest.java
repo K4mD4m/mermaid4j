@@ -425,6 +425,26 @@ class StatementParserTest {
     }
 
     @Test
+    void singleQuotedMetadataValues() {
+        Flowchart view = FlowchartParser.parse("graph TD\nsubgraph S\nA\nend\nS@{ view: 'collapsed' }");
+        assertEquals(true, sub(view, "S").collapsed());
+        Flowchart animate = FlowchartParser.parse("graph TD\nA e1@--> B\ne1@{ animate: 'true' }");
+        assertEquals(true, animate.edges().get(0).animated(animate.classDefs()));
+        assertEquals("slow", edgeMetadata("animation: 'slow'").get("animation"));
+        assertEquals(Map.of("curve", "a, b: c", "animate", "true"),
+                edgeMetadata("curve: 'a, b: c', animate: true"));
+        assertEquals(Map.of("curve", "it's"), edgeMetadata("curve: 'it''s'"));
+        assertEquals(Map.of("curve", "it's", "animate", "true"), edgeMetadata("curve: it's, animate: true"));
+        assertEquals(Map.of("a", "x, 'y'", "b", "say \"hi\", ok", "c", "it's, so", "d", "z"),
+                edgeMetadata("a: \"x, 'y'\", b: 'say \"hi\", ok', c: \"it's, so\", d: z"));
+        assertEquals(Map.of("a", "", "b", "'"), edgeMetadata("a: '', b: ''''"));
+    }
+
+    private static Map<String, String> edgeMetadata(String body) {
+        return FlowchartParser.parse("graph TD\nA e1@--> B\ne1@{ " + body + " }").edges().get(0).metadata();
+    }
+
+    @Test
     void classStatementAppliesToEdgeById() {
         Flowchart chart = FlowchartParser.parse("graph TD\nA e1@--> B\nclass e1 animate");
         assertEquals(List.of("animate"), chart.edges().get(0).classes());

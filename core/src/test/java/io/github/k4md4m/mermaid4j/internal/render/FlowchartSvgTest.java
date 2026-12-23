@@ -321,6 +321,15 @@ class FlowchartSvgTest {
         assertTrue(group.getTextContent().contains("My <Group>"));
     }
 
+    @Test
+    void stylesCollapsedSubgraph() throws Exception {
+        Document doc = parse(svg("flowchart TD\nsubgraph S\nA[x]\nend\nS@{ view: collapsed }\n"
+                + "style S fill:#ff0000,stroke:#00ff00,color:#0000ff"));
+        assertEquals("fill:#ff0000 !important;stroke:#00ff00 !important",
+                withClass(doc, "rect", "collapsed-group").get(0).getAttribute("style"));
+        assertEquals("color:#0000ff !important", withClass(doc, "span", "nodeLabel").get(0).getAttribute("style"));
+    }
+
     /** Returns the transform of the label group of the first node. */
     private static String nodeLabelTransform(String source) throws Exception {
         Document doc = parse(svg(source));
