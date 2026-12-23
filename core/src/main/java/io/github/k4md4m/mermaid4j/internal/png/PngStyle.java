@@ -13,7 +13,7 @@ import java.util.OptionalDouble;
 
 /**
  * The few style properties the PNG renderer honours: {@code fill}, {@code stroke}, {@code stroke-width},
- * {@code stroke-dasharray}, {@code color}, and for edges {@code opacity} and {@code stroke-opacity}. Everything
+ * {@code stroke-dasharray}, {@code color}, {@code opacity} and {@code stroke-opacity}. Everything
  * else, and every value that does not parse, is ignored so that the theme default applies. Input is parsed by
  * hand, without regular expressions.
  *
@@ -22,8 +22,8 @@ import java.util.OptionalDouble;
  * @param strokeWidth the stroke width in pixels, at most {@link #MAX_STROKE_WIDTH}
  * @param dashes the dash pattern; an empty list means a solid line
  * @param color the text colour
- * @param opacity the opacity of a line and its markers, 0 to 1
- * @param strokeOpacity the further opacity of the line alone, 0 to 1
+ * @param opacity the opacity of a shape, or of a line and its markers, 0 to 1
+ * @param strokeOpacity the further opacity of the stroke or line alone, 0 to 1
  */
 record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble strokeWidth,
         Optional<List<Float>> dashes, Optional<Color> color, OptionalDouble opacity,
