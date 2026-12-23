@@ -4,6 +4,8 @@ package io.github.k4md4m.mermaid4j.internal.layout;
 import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
 import io.github.k4md4m.mermaid4j.internal.model.FlowSubgraph;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
+import io.github.k4md4m.mermaid4j.internal.text.LabelText;
+import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -21,6 +23,9 @@ final class SubgraphBlocks {
 
     /** Margin ELK leaves between the frames of a crossed subgraph and the crossed subgraph nested in it. */
     private static final double CROSSED_BORDER_LEVEL = 10;
+    private static final double TITLE_FONT_SIZE = 14;
+    /** Mermaid's group padding, which it adds to the title width to get the narrowest frame. */
+    private static final double TITLE_PADDING = 8;
 
     private SubgraphBlocks() {
     }
@@ -117,10 +122,12 @@ final class SubgraphBlocks {
         double[] f = ClusterFrame.of(List.of(new double[] {0, 0, block.width(), block.height()}),
                 chart.config().htmlLabels());
         Map<String, double[]> rects = new LinkedHashMap<>();
-        rects.put(sub.id(), new double[] {0, 0, f[2], f[3]});
+        double width = titledWidth(sub, f[2]);
+        double shift = shift(sub, direction, width - f[2]);
+        rects.put(sub.id(), new double[] {0, 0, width, f[3]});
         for (SubgraphBlockLayout.Item item : items) {
             Point c = block.centers().get(item.id());
-            double x = c.x() - item.width() / 2 - f[0];
+            double x = c.x() - item.width() / 2 - f[0] + shift;
             double y = c.y() - item.height() / 2 - f[1];
             Block child = children.get(item.id());
             if (child == null) {
@@ -132,7 +139,22 @@ final class SubgraphBlocks {
                 rects.put(e.getKey(), new double[] {x + r[0], y + r[1], r[2], r[3]});
             }
         }
-        return new Block(f[2], f[3], rects);
+        return new Block(width, f[3], rects);
+    }
+
+    /** The frame width, at least the unwrapped title width plus the group padding. */
+    private static double titledWidth(FlowSubgraph sub, double width) {
+        double title = TextMeasurer.width(LabelText.parse(sub.title()).plainText(), TITLE_FONT_SIZE);
+        return Math.max(width, title + TITLE_PADDING);
+    }
+
+    /**
+     * How far the members move right in a frame widened by {@code extra}. ELK's default content alignment keeps
+     * them at the start of the layout, which is the right side when an inherited direction is {@code RL}. A
+     * subgraph with its own direction is laid out separately and keeps them on the left.
+     */
+    private static double shift(FlowSubgraph sub, String direction, double extra) {
+        return direction.equals("RL") && sub.direction().isEmpty() ? extra : 0;
     }
 
     /**
@@ -254,10 +276,12 @@ final class SubgraphBlocks {
         double[] f = ClusterFrame.of(List.of(new double[] {0, 0, block.width(), block.height()}),
                 chart.config().htmlLabels());
         Map<String, double[]> rects = new LinkedHashMap<>();
-        rects.put(sub.id(), new double[] {0, 0, f[2], f[3]});
+        double width = titledWidth(sub, f[2]);
+        double shift = shift(sub, direction, width - f[2]);
+        rects.put(sub.id(), new double[] {0, 0, width, f[3]});
         for (SubgraphBlockLayout.Item item : items) {
             Point c = block.centers().get(item.id());
-            double x = c.x() - item.width() / 2 - f[0];
+            double x = c.x() - item.width() / 2 - f[0] + shift;
             double y = c.y() - item.height() / 2 - f[1];
             CrossedBlock child = children.get(item.id());
             if (child == null) {
@@ -273,11 +297,11 @@ final class SubgraphBlocks {
         }
         Map<Integer, Point> ports = new LinkedHashMap<>();
         for (int k = 0; k < crossings.size(); k++) {
-            double cross = placed.ports().get(k) - (vertical ? f[0] : f[1]);
+            double cross = placed.ports().get(k) + (vertical ? shift - f[0] : -f[1]);
             boolean start = crossings.get(k).entering() != reversed;
-            double border = start ? 0 : (vertical ? f[3] : f[2]);
+            double border = start ? 0 : (vertical ? f[3] : width);
             ports.put(edgeIndex.get(k), vertical ? new Point(cross, border) : new Point(border, cross));
         }
-        return new CrossedBlock(new Block(f[2], f[3], rects), ports);
+        return new CrossedBlock(new Block(width, f[3], rects), ports);
     }
 }

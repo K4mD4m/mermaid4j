@@ -6,8 +6,6 @@ import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.FlowSubgraph;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
-import io.github.k4md4m.mermaid4j.internal.text.LabelText;
-import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -25,8 +23,9 @@ import java.util.Set;
  * routed back in its own direction.
  *
  * <p>Nothing is framed, and the whole chart is left to the outer layout, when there is any other subgraph
- * feedback edge, a feedback edge would share its port line with another edge between the same frames, or a crossed subgraph is a member of another subgraph, contains a self-contained one, declares
- * a direction of its own that differs from the chart, or has a title too wide for its frame.
+ * feedback edge, a feedback edge would share its port line with another edge between the same frames, or a crossed
+ * subgraph is a member of another subgraph, contains a self-contained one or declares a direction of its own that
+ * differs from the chart.
  *
  * @param blocks the padded blocks by subgraph id
  * @param edges the edges of the outer layout: ends inside a block moved to the block, edges within one
@@ -50,9 +49,6 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
 
     /** Room ELK keeps outside a frame side that has a port. */
     private static final double PORT_BORDER = 10;
-    /** How much wider than its title a frame has to be. */
-    private static final double TITLE_MARGIN = 8;
-    private static final double TITLE_FONT_SIZE = 14;
     /** How far from its layer an edge inside a crossed frame bends, if the gap allows. */
     private static final double BEND = 30;
 
@@ -90,9 +86,6 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
                 continue;
             }
             SubgraphBlocks.CrossedBlock interior = SubgraphBlocks.crossedInterior(chart, sub, drawn);
-            if (titleWidth(sub) + TITLE_MARGIN > interior.block().rects().get(sub.id())[2]) {
-                return unchanged(chart);
-            }
             blocks.put(sub.id(), padded(interior, vertical));
             ports.put(sub.id(), interior.ports());
             for (String id : interior.block().rects().keySet()) {
@@ -412,10 +405,6 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
             }
         }
         return false;
-    }
-
-    private static double titleWidth(FlowSubgraph sub) {
-        return TextMeasurer.width(LabelText.parse(sub.title()).plainText(), TITLE_FONT_SIZE);
     }
 
     /** The interior with the port margins added; the frame and its members move inside the larger box. */

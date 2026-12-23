@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.parse.FlowchartParser;
+import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -309,5 +310,48 @@ class SubgraphBlocksTest {
         double[] n0 = result.block().rects().get("n0");
         double[] n1 = result.block().rects().get("n1");
         assertTrue(n1[1] >= n0[1] + n0[3] + 49.5 || n0[1] >= n1[1] + n1[3] + 49.5);
+    }
+
+    private static final String LONG_TITLE =
+            "This is a very long subgraph title which is far wider than its only node inside the box";
+
+    private static double floor(String title) {
+        return TextMeasurer.width(title, 14) + 8;
+    }
+
+    @Test
+    void widensFrameToItsTitle() {
+        for (String direction : new String[] {"TB", "LR", "RL"}) {
+            SubgraphBlocks.Block block = blocks("flowchart " + direction + "\nsubgraph S [" + LONG_TITLE
+                    + "]\nA-->B\nend").get("S");
+            assertEquals(floor(LONG_TITLE), block.width(), 1e-9);
+            assertEquals(block.width(), block.rects().get("S")[2]);
+            double[] a = block.rects().get("A");
+            double[] b = block.rects().get("B");
+            double left = Math.min(a[0], b[0]);
+            double right = Math.max(a[0] + a[2], b[0] + b[2]);
+            double gap = direction.equals("RL") ? block.width() - right : left;
+            assertEquals(ClusterFrame.PADDING, gap, 1e-9);
+        }
+    }
+
+    @Test
+    void outerFrameHoldsWidenedInnerFrame() {
+        String title = "A subgraph title much wider than its only node";
+        SubgraphBlocks.Block block = blocks("flowchart TB\nsubgraph O\nsubgraph I [" + title + "]\nA\nend\nend")
+                .get("O");
+        double[] inner = block.rects().get("I");
+        assertEquals(floor(title), inner[2], 1e-9);
+        assertTrue(inner[0] >= 0 && inner[0] + inner[2] <= block.width());
+    }
+
+    @Test
+    void widensCrossedFrameAndKeepsPortsOnItsMember() {
+        Flowchart chart = FlowchartParser.parse("flowchart TB\nx-->A\nsubgraph S [" + LONG_TITLE + "]\nA\nend");
+        Map<String, double[]> sizes = Map.of("A", new double[] {60, 30}, "x", new double[] {60, 30});
+        SubgraphBlocks.CrossedBlock crossed = SubgraphBlocks.crossedInterior(chart, chart.subgraphs().get(0), sizes);
+        assertEquals(floor(LONG_TITLE), crossed.block().width(), 1e-9);
+        double[] a = crossed.block().rects().get("A");
+        assertEquals(a[0] + a[2] / 2, crossed.ports().get(0).x(), 1e-9);
     }
 }
