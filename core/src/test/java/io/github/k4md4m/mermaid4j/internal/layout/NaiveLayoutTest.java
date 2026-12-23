@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.k4md4m.mermaid4j.internal.parse.FlowchartParser;
+import io.github.k4md4m.mermaid4j.internal.render.ViewBox;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class NaiveLayoutTest {
@@ -86,6 +88,101 @@ class NaiveLayoutTest {
         assertEquals(4, l.edges().size());
         assertTrue(node(l, "A").cy() < node(l, "B").cy());
         assertTrue(node(l, "B").cy() < node(l, "C").cy());
+    }
+
+    @Test
+    void drawsSelfLoopOnTheLeftInTopDown() {
+        Layout l = layout("flowchart TD\n A[Alpha] --> A\n A --> B[Beta]");
+        assertEquals(108, node(l, "A").cx(), 0.1);
+        assertEquals(108, node(l, "B").cx(), 0.1);
+        assertLoop(edge(l, 0), 32, 31, 12, 31, 12, 38, 32, 38);
+    }
+
+    @Test
+    void drawsSelfLoopOnTheTopInLeftRight() {
+        String source = "flowchart LR\n A[Alpha] --> A\n A --> B[Beta]";
+        Layout l = layout(source);
+        assertEquals(88, node(l, "A").cx(), 0.1);
+        assertEquals(54.5, node(l, "A").cy(), 0.1);
+        assertEquals(81, ViewBox.of(FlowchartParser.parse(source), l).height(), 0.1);
+        assertLoop(edge(l, 0), 66.7, 32, 66.7, 12, 109.3, 12, 109.3, 32);
+    }
+
+    @Test
+    void centresParentOnNodeShiftedByItsSelfLoop() {
+        Layout l = layout("flowchart TD\n A[Alpha] --> B[Beta]\n A --> C[Gamma]\n C --> C");
+        NodeBox c = node(l, "C");
+        assertEquals(194, node(l, "A").cx(), 0.1);
+        assertEquals(88, node(l, "B").cx(), 0.1);
+        assertEquals(300, c.cx(), 0.1);
+        assertLoop(edge(l, 2), 224, c.cy() - 3.5, 204, c.cy() - 3.5, 204, c.cy() + 3.5, 224, c.cy() + 3.5);
+    }
+
+    @Test
+    void nestsSecondSelfLoopAroundTheFirst() {
+        Layout l = layout("flowchart TD\n A[Alpha] --> A\n A --> A");
+        NodeBox a = node(l, "A");
+        assertEquals(128, a.cx(), 0.1);
+        assertLoop(edge(l, 0), 52, a.cy() - 2.1, 32, a.cy() - 2.1, 32, a.cy() + 2.1, 52, a.cy() + 2.1);
+        assertLoop(edge(l, 1), 52, a.cy() - 6.3, 12, a.cy() - 6.3, 12, a.cy() + 6.3, 52, a.cy() + 6.3);
+    }
+
+    @Test
+    void keepsNodePositionsWhenRankHasRoomForSelfLoop() {
+        Layout l = layout("flowchart TD\n S[Start] --> A[Alpha]\n A --> A\n A --> B[Beta]\n A --> C[Gamma]");
+        Layout plain = layout("flowchart TD\n S[Start] --> A[Alpha]\n A --> B[Beta]\n A --> C[Gamma]");
+        NodeBox a = node(l, "A");
+        assertEquals(184, a.cx(), 0.1);
+        for (NodeBox box : plain.nodes()) {
+            assertEquals(box.cx(), node(l, box.id()).cx(), 0.1, box.id());
+            assertEquals(box.cy(), node(l, box.id()).cy(), 0.1, box.id());
+        }
+        assertLoop(edge(l, 1), 108, a.cy() - 3.5, 88, a.cy() - 3.5, 88, a.cy() + 3.5, 108, a.cy() + 3.5);
+    }
+
+    @Test
+    void usesTheSameLoopSideInReversedDirections() {
+        for (String direction : new String[] {"BT", "RL"}) {
+            Layout l = layout("flowchart " + direction + "\n A[Alpha] --> A\n A --> B[Beta]");
+            NodeBox a = node(l, "A");
+            Point out = edge(l, 0).points().get(1);
+            if (direction.equals("BT")) {
+                assertEquals(a.cx() - a.width() / 2 - 20, out.x(), 0.1);
+            } else {
+                assertEquals(a.cy() - a.height() / 2 - 20, out.y(), 0.1);
+            }
+        }
+    }
+
+    @Test
+    void keepsLongEdgeLaneWhenItsSelfLoopFitsInFreeSpace() {
+        Layout l = layout("flowchart TD\n A --> B --> C\n A --> C\n A --> A");
+        Layout plain = layout("flowchart TD\n A --> B --> C\n A --> C");
+        List<Point> expected = edge(plain, 2).points();
+        List<Point> points = edge(l, 2).points();
+        assertEquals(expected.size(), points.size());
+        for (int i = 0; i < points.size(); i++) {
+            assertEquals(expected.get(i).x(), points.get(i).x(), 0.1, "x of point " + i);
+            assertEquals(expected.get(i).y(), points.get(i).y(), 0.1, "y of point " + i);
+        }
+    }
+
+    @Test
+    void usesTheWholeSideOfShapeTooSmallForLoopMargins() {
+        Layout l = layout("flowchart TD\n A@{ shape: sm-circ } --> A");
+        NodeBox a = node(l, "A");
+        List<Point> points = edge(l, 0).points();
+        assertEquals(a.cx() - a.width() / 2, points.get(0).x(), 0.1);
+        assertEquals(a.cy() - a.height() / 6, points.get(0).y(), 0.1);
+        assertEquals(a.cy() + a.height() / 6, points.get(3).y(), 0.1);
+    }
+
+    private static void assertLoop(EdgeRoute route, double... coordinates) {
+        assertEquals(coordinates.length / 2, route.points().size());
+        for (int i = 0; i < route.points().size(); i++) {
+            assertEquals(coordinates[2 * i], route.points().get(i).x(), 0.1, "x of point " + i);
+            assertEquals(coordinates[2 * i + 1], route.points().get(i).y(), 0.1, "y of point " + i);
+        }
     }
 
     @Test
