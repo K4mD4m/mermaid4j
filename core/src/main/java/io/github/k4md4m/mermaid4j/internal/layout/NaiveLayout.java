@@ -118,7 +118,9 @@ public final class NaiveLayout {
         }
         int[] rank = root == null ? ranks(chart, index) : root.ranks(chart);
         // a CrossedRoot places only blocks, so it reserves nothing for loops
-        Map<String, Double> room = root == null ? loopRoom(full, index.keySet()) : Map.of();
+        Map<String, double[]> room = root == null ? loopRoom(full, index.keySet()) : Map.of();
+        LabelRows rows = LabelRows.of(full, root == null ? index : Map.of(), rank);
+        rows.reserve(room, sizeById);
         LongEdgeLayout lanes = root == null ? LongEdgeLayout.of(chart, rank, sizeById, room,
                 full.subgraphs().isEmpty()) : null;
         double[] gaps = labelGaps(chart, index, rank);
@@ -157,7 +159,10 @@ public final class NaiveLayout {
             boxOver[i] = index.containsKey(node.id()) ? over[index.get(node.id())] : new double[] {0, 0};
         }
         // edges are routed on the frames of the layout, which are pulled in only afterwards
-        List<EdgeRoute> routes = routes(full, byId, blocks, frames, channels, root, lanes);
+        boolean vertical = chart.direction() == Direction.TB || chart.direction() == Direction.BT;
+        boolean reversed = chart.direction() == Direction.BT || chart.direction() == Direction.RL;
+        double[] ends = rankEnds(index, rank, byId, vertical ? 1 : 0, reversed, gaps.length);
+        List<EdgeRoute> routes = routes(full, byId, blocks, frames, channels, root, lanes, rows, ends);
         List<ClusterBox> clusterBoxes = new ArrayList<>();
         for (FlowSubgraph sub : full.subgraphs()) {
             double[] r = byId.get(sub.id());
@@ -211,18 +216,18 @@ public final class NaiveLayout {
     }
 
     /**
-     * The room to keep free before each placed node, across the direction, for its self-loops. Loops of
-     * subgraph members get none: the frames are not laid out around them.
+     * The room to keep free {before, after} each placed node, across the direction. Self-loops take room
+     * before their node. Loops of subgraph members get none: the frames are not laid out around them.
      */
-    private static Map<String, Double> loopRoom(Flowchart chart, Set<String> placed) {
+    private static Map<String, double[]> loopRoom(Flowchart chart, Set<String> placed) {
         Set<String> members = new HashSet<>();
         for (FlowSubgraph sub : chart.subgraphs()) {
             members.addAll(sub.members());
         }
-        Map<String, Double> room = new HashMap<>();
+        Map<String, double[]> room = new HashMap<>();
         loopCounts(chart).forEach((id, count) -> {
             if (placed.contains(id) && !members.contains(id)) {
-                room.put(id, count * LOOP_OFFSET);
+                room.put(id, new double[] {count * LOOP_OFFSET, 0});
             }
         });
         return room;
@@ -230,7 +235,7 @@ public final class NaiveLayout {
 
     /** Places the nodes with the given gaps, then the subgraphs and blocks, and moves the content to the origin. */
     private static Placement placeAll(Flowchart chart, Map<String, Integer> index, int[] rank, double[][] sizes,
-            Map<String, Double> room, Set<String> fixed, Map<String, SubgraphBlocks.Block> blocks, double[] gaps,
+            Map<String, double[]> room, Set<String> fixed, Map<String, SubgraphBlocks.Block> blocks, double[] gaps,
             List<double[]> offsets, CrossedRoot root, LongEdgeLayout lanes) {
         List<FlowNode> nodes = chart.nodes();
         double[][] centers = place(chart, index, rank, sizes, room, gaps);
@@ -633,11 +638,11 @@ public final class NaiveLayout {
     }
 
     /**
-     * Places the nodes on a grid, one rank per row (top-bottom) or column (left-right). The room of a node's
-     * self-loops widens its place in the rank, before the node.
+     * Places the nodes on a grid, one rank per row (top-bottom) or column (left-right). The room of a node
+     * widens its place in the rank.
      */
     private static double[][] place(Flowchart chart, Map<String, Integer> index, int[] rank, double[][] sizes,
-            Map<String, Double> room, double[] gaps) {
+            Map<String, double[]> room, double[] gaps) {
         int n = sizes.length;
         int[] in = new int[n];
         int[] out = new int[n];
@@ -657,10 +662,13 @@ public final class NaiveLayout {
         double[] bandSize = new double[ranks];
         double[] bandSpan = new double[ranks];
         double[] before = new double[n];
+        double[] after = new double[n];
         for (int i = 0; i < n; i++) {
-            before[i] = room.getOrDefault(chart.nodes().get(i).id(), 0.0);
+            double[] free = room.getOrDefault(chart.nodes().get(i).id(), new double[2]);
+            before[i] = free[0];
+            after[i] = free[1];
             double main = sizes[i][vertical ? 1 : 0];
-            double cross = sizes[i][vertical ? 0 : 1] + before[i];
+            double cross = sizes[i][vertical ? 0 : 1] + before[i] + after[i];
             bandSize[rank[i]] = Math.max(bandSize[rank[i]], main);
             bandSpan[rank[i]] += (bandSpan[rank[i]] > 0 ? SPACING : 0) + cross;
         }
@@ -679,7 +687,7 @@ public final class NaiveLayout {
             int r = rank[i];
             double cross = sizes[i][vertical ? 0 : 1];
             double start = (widest - bandSpan[r]) / 2 + cursor[r];
-            cursor[r] += before[i] + cross + SPACING;
+            cursor[r] += before[i] + cross + after[i] + SPACING;
             // ELK offsets a node along the layer axis by out / (in + out), so sources hug the band start
             double ratio = in[i] + out[i] == 0 ? 0.5 : (double) out[i] / (in[i] + out[i]);
             double main = bandStart[r] + (bandSize[r] - sizes[i][vertical ? 1 : 0]) * ratio
@@ -724,13 +732,13 @@ public final class NaiveLayout {
         return result;
     }
 
-    /** Per node, how far its shape and its self-loops reach before its box: {horizontal, vertical}. */
-    private static double[][] reachBefore(Flowchart chart, double[][] over, Map<String, Double> room) {
+    /** Per node, how far its shape and its room reach before its box: {horizontal, vertical}. */
+    private static double[][] reachBefore(Flowchart chart, double[][] over, Map<String, double[]> room) {
         int cross = chart.direction() == Direction.TB || chart.direction() == Direction.BT ? 0 : 1;
         double[][] reach = new double[over.length][];
         for (int i = 0; i < over.length; i++) {
             reach[i] = over[i].clone();
-            reach[i][cross] = Math.max(reach[i][cross], room.getOrDefault(chart.nodes().get(i).id(), 0.0));
+            reach[i][cross] = Math.max(reach[i][cross], room.getOrDefault(chart.nodes().get(i).id(), new double[2])[0]);
         }
         return reach;
     }
@@ -755,11 +763,12 @@ public final class NaiveLayout {
 
     private static List<EdgeRoute> routes(Flowchart chart, Map<String, double[]> boxes,
             Map<String, SubgraphBlocks.Block> blocks, CrossedFrames frames, Channels channels, CrossedRoot root,
-            LongEdgeLayout lanes) {
+            LongEdgeLayout lanes, LabelRows rows, double[] rankEnds) {
         Map<String, Double> ports = ports(chart, boxes, lanes);
         if (root != null) {
             root.overridePorts(ports, boxes);
         }
+        Map<Integer, LabelRows.Lane> labelLanes = rows.lanes(ports, boxes, rankEnds);
         Set<String> diamonds = new HashSet<>();
         for (FlowNode node : chart.nodes()) {
             if (node.shape() == NodeShape.DIAMOND) {
@@ -780,6 +789,7 @@ public final class NaiveLayout {
             List<Point> points;
             boolean ported = false;
             boolean framed = false;
+            LabelRows.Lane lane = labelLanes.get(i);
             if (edge.from().equals(edge.to())) {
                 int inside = drawnLoops.merge(edge.from(), 1, Integer::sum) - 1;
                 points = loop(from, vertical, inside, loops.get(edge.from()));
@@ -791,7 +801,7 @@ public final class NaiveLayout {
                         ? ported(from, to, fp, tp, vertical, diamonds.contains(edge.from()), diamonds.contains(edge.to()), channels.tracks().get(i))
                         : straight(from, to);
                 List<Point> crossing = null;
-                if (ported) {
+                if (ported && lane == null) {
                     Point start = points.get(0);
                     Point end = points.get(points.size() - 1);
                     crossing = root == null ? null : root.route(i, start, end, boxes);
@@ -806,6 +816,9 @@ public final class NaiveLayout {
                     points = crossing;
                     framed = true;
                 }
+                if (lane != null) {
+                    points = lane.route(points.get(0), points.get(points.size() - 1));
+                }
             }
             Point a = points.get(0);
             Point b = points.get(points.size() - 1);
@@ -815,13 +828,16 @@ public final class NaiveLayout {
                 mid = vertical ? new Point(b.x(), mid.y()) : new Point(mid.x(), b.y());
             }
             double[] label = rankLabelSize(edge, chart.config().htmlLabels());
-            if (ported && !edge.label().isEmpty() && !insideBlock(edge, blocks)) {
+            if (ported && lane == null && !edge.label().isEmpty() && !insideBlock(edge, blocks)) {
                 double[] source = framed ? frames.labelBox(i + ":from", from, boxes, vertical) : from;
                 double[] target = framed ? frames.labelBox(i + ":to", to, boxes, vertical) : to;
                 mid = labelNearTarget(source, target, vertical, mid, label);
             }
             if (framed && !edge.label().isEmpty()) {
                 mid = onRoute(points, vertical, mid);
+            }
+            if (lane != null) {
+                mid = lane.label();
             }
             if (!vertical && !edge.label().isEmpty()) {
                 // Mermaid's ELK layout of horizontal flows places the label box 0.5 px above the edge line.

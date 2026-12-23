@@ -34,15 +34,15 @@ final class LongEdgeLayout {
 
     private final int cross;
     private final Map<String, double[]> sizes;
-    /** The room kept free before a node, across the direction, by id. */
-    private final Map<String, Double> room;
+    /** The room kept free {before, after} a node, across the direction, by id. */
+    private final Map<String, double[]> room;
     private final List<Link> links;
     private final Map<Integer, Integer> longLinks = new LinkedHashMap<>();
     /** Per link, the port offsets from the start of the upper and of the lower box, without their room. */
     private final double[][] offsets;
     private CrossedLayers.Result placed;
 
-    private LongEdgeLayout(Flowchart chart, Map<String, double[]> sizes, Map<String, Double> room,
+    private LongEdgeLayout(Flowchart chart, Map<String, double[]> sizes, Map<String, double[]> room,
             List<Link> links) {
         cross = chart.direction() == Direction.TB || chart.direction() == Direction.BT ? 0 : 1;
         this.sizes = sizes;
@@ -76,10 +76,10 @@ final class LongEdgeLayout {
      * cells; without a long edge, also null when {@code flat} is false or no edge joins two ranks.
      *
      * @param chart the reduced chart, whose subgraph blocks are nodes
-     * @param room the room kept free before a node across the direction, by id
+     * @param room the room kept free {before, after} a node across the direction, by id
      * @param flat whether the full chart has no subgraphs
      */
-    static LongEdgeLayout of(Flowchart chart, int[] rank, Map<String, double[]> sizes, Map<String, Double> room,
+    static LongEdgeLayout of(Flowchart chart, int[] rank, Map<String, double[]> sizes, Map<String, double[]> room,
             boolean flat) {
         if (!chart.subgraphs().isEmpty()) {
             return null;
@@ -123,13 +123,13 @@ final class LongEdgeLayout {
 
     private void place(Flowchart chart) {
         List<BrandesKoepf.Item> items = chart.nodes().stream()
-                .map(n -> BrandesKoepf.Item.node(n.id(), room(n.id()) + sizes.get(n.id())[cross]))
+                .map(n -> BrandesKoepf.Item.node(n.id(), room(n.id(), 0) + sizes.get(n.id())[cross] + room(n.id(), 1)))
                 .toList();
         List<BrandesKoepf.Edge> edges = new ArrayList<>();
         for (int k = 0; k < links.size(); k++) {
             Link link = links.get(k);
-            edges.add(new BrandesKoepf.Edge(link.upper(), link.lower(), room(link.upper()) + offsets[k][0],
-                    room(link.lower()) + offsets[k][1]));
+            edges.add(new BrandesKoepf.Edge(link.upper(), link.lower(), room(link.upper(), 0) + offsets[k][0],
+                    room(link.lower(), 0) + offsets[k][1]));
         }
         placed = CrossedLayers.place(items, edges);
     }
@@ -145,13 +145,15 @@ final class LongEdgeLayout {
         return boxStart(other) + sizes.get(other)[cross] / 2;
     }
 
-    private double room(String id) {
-        return room.getOrDefault(id, 0.0);
+    /** The room before (side 0) or after (side 1) a node. */
+    private double room(String id, int side) {
+        double[] free = room.get(id);
+        return free == null ? 0 : free[side];
     }
 
     /** The placed cross-axis position of the start side of a node's box, which lies behind its room. */
     private double boxStart(String id) {
-        return placed.items().get(id).start() + room(id);
+        return placed.items().get(id).start() + room(id, 0);
     }
 
     /** Moves the nodes to their cross-axis positions. */
