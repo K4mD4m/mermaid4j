@@ -73,6 +73,47 @@ class NodeShapesTest {
         return FlowchartParser.parse("flowchart TD\n  " + body).nodes().get(0);
     }
 
+    private static void assertMatch(String source, NodeShape shape, String label) {
+        NodeShapes.Match match = NodeShapes.match(source, 1);
+        assertEquals(shape, match.shape(), source);
+        assertEquals(label, match.label(), source);
+        assertEquals(source.lastIndexOf('}') + 1, match.end(), source);
+    }
+
+    @Test
+    void readsMetadataAfterSpaceOrShape() {
+        assertMatch("A @{ shape: circle } --> B", NodeShape.CIRCLE, null);
+        assertMatch("A[x]@{ shape: circle }", NodeShape.CIRCLE, "x");
+        assertMatch("A[x] @{ shape: circle } --> B", NodeShape.CIRCLE, "x");
+        assertMatch("A[x]@{ label: \"y\" }", NodeShape.RECT, "y");
+        assertEquals(new FlowNode("A", NodeShape.CIRCLE, "x"), only("A[x] \t@{ shape: circle } --> B"));
+        assertEquals(4, NodeShapes.match("A[x] --> B", 1).end());
+    }
+
+    @Test
+    void readsQuotedMetadataKeysAndValues() {
+        assertMatch("A@{ shape: 'circle' }", NodeShape.CIRCLE, null);
+        assertMatch("A@{ shape: rounded, label: 'x y' }", NodeShape.ROUND, "x y");
+        assertMatch("A@{ \"shape\": \"circle\" }", NodeShape.CIRCLE, null);
+    }
+
+    @Test
+    void closesMetadataQuotesOnTheSameQuoteOnly() {
+        assertMatch("A@{ label: 'x, y' }", null, "x, y");
+        assertMatch("A@{ label: 'x}y' }", null, "x}y");
+        assertMatch("A@{ label: '5\" pipe' }", null, "5\" pipe");
+        assertMatch("A@{ label: it's, shape: circle }", NodeShape.CIRCLE, "it's");
+    }
+
+    @Test
+    void keepsEdgeAndSubgraphMetadata() {
+        var diagram = FlowchartParser.parse("flowchart TD\n  subgraph s\n  C\n  end\n  A e1@--> B\n"
+                + "  e1@{ animate: true }\n  s@{ view: collapsed }");
+        assertEquals(Map.of("animate", "true"), diagram.edges().get(0).metadata());
+        assertEquals(Map.of("view", "collapsed"), diagram.subgraphs().get(0).metadata());
+        assertEquals(3, diagram.nodes().size());
+    }
+
     @Test
     void parsesIconMetadataWithoutShape() {
         FlowNode node = only("A@{ icon: \"fa:user\", form: \"square\", label: \"User\", pos: \"t\", h: 60 }");

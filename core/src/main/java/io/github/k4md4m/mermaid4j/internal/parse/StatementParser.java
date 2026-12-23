@@ -235,9 +235,16 @@ final class StatementParser {
             openSubgraph(stripped.substring("subgraph".length()).strip());
             return;
         }
-        if (startsWithKeyword(stripped, "direction") && !open.isEmpty()) {
-            setDirection(stripped.substring("direction".length()).strip());
-            return;
+        if (startsWithKeyword(stripped, "direction")) {
+            String word = stripped.substring("direction".length()).strip();
+            if (!open.isEmpty()) {
+                setDirection(word);
+                return;
+            }
+            // Mermaid ignores it outside a subgraph; anything else is read as a node named "direction".
+            if (parseDirection(word).isPresent()) {
+                return;
+            }
         }
         if (startsWithKeyword(stripped, "classDef")) {
             classDef(stripped.substring("classDef".length()).strip());
@@ -633,14 +640,18 @@ final class StatementParser {
     }
 
     private void setDirection(String word) {
-        Direction d = switch (word) {
+        Direction d = parseDirection(word).orElseThrow(() -> error("unknown direction '" + word + "'"));
+        open.peek().direction = Optional.of(d);
+    }
+
+    private static Optional<Direction> parseDirection(String word) {
+        return Optional.ofNullable(switch (word) {
             case "TB", "TD" -> Direction.TB;
             case "BT" -> Direction.BT;
             case "LR" -> Direction.LR;
             case "RL" -> Direction.RL;
-            default -> throw error("unknown direction '" + word + "'");
-        };
-        open.peek().direction = Optional.of(d);
+            default -> null;
+        });
     }
 
     /** Closes the innermost subgraph; a node already placed in an earlier subgraph is skipped. */
@@ -771,7 +782,10 @@ final class StatementParser {
         if (c == '=') {
             return next != '=';
         }
-        return Character.isLetterOrDigit(c) || c == '_' || c == '.';
+        if (c == ':') {
+            return !text.startsWith(":::", i);
+        }
+        return Character.isLetterOrDigit(c) || "_./#*'+!?$%\\,".indexOf(c) >= 0;
     }
 
     private void skipSpaces() {

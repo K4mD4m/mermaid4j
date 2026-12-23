@@ -346,4 +346,19 @@ class NaiveLayoutTest {
         assertEquals(bandTop + (Math.max(b.height(), c.height()) - c.height()) / 3,
                 c.cy() - c.height() / 2, 1e-9);
     }
+
+    @Test
+    void measuresEntityCodesDecodedInMarkdownEdgeLabels() {
+        EdgeRoute coded = layout("flowchart LR\n  A -->|\"`x #35;#35;#35; y`\"| B").edges().get(0);
+        EdgeRoute plain = layout("flowchart LR\n  A -->|\"`x ### y`\"| B").edges().get(0);
+        assertEquals(plain.labelWidth(), coded.labelWidth(), 1e-9);
+        assertEquals(plain.labelHeight(), coded.labelHeight(), 1e-9);
+    }
+
+    @Test
+    void measuresIconsInEdgeLabels() {
+        double icon = layout("flowchart LR\n  A -->|fa:fa-ban no| B").edges().get(0).labelWidth();
+        double text = layout("flowchart LR\n  A -->|no| B").edges().get(0).labelWidth();
+        assertTrue(icon > text);
+    }
 }
