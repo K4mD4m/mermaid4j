@@ -5,9 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.k4md4m.mermaid4j.internal.layout.EdgeRoute;
 import io.github.k4md4m.mermaid4j.internal.layout.Point;
 import io.github.k4md4m.mermaid4j.internal.model.ArrowHead;
+import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
+import io.github.k4md4m.mermaid4j.internal.parse.FlowchartParser;
+import java.awt.Color;
+import java.awt.Graphics2D;
 import java.awt.geom.Path2D;
+import java.awt.image.BufferedImage;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -74,5 +80,44 @@ class EdgePainterTest {
     void svgLabelBackgroundIsHalfTransparent() {
         // #cccccc at alpha 128 over white.
         assertEquals(229, labelBackgroundRed(false), 1);
+    }
+
+    @Test
+    void opacityFadesLineAndHeadAsOneGroup() {
+        BufferedImage image = arrow(PngStyle.parse(List.of("opacity:0.3", "stroke-opacity:0.5")));
+        assertEquals(217, red(image, 20, 20), 3);
+        assertEquals(178, red(image, 53, 20), 3);
+        // Where the head overlaps the end of the line, the line does not show through.
+        assertEquals(178, red(image, 51, 20), 3);
+    }
+
+    @Test
+    void strokeOpacityFadesOnlyTheLine() {
+        BufferedImage image = arrow(PngStyle.parse(List.of("stroke-opacity:0.5")));
+        assertEquals(128, red(image, 20, 20), 3);
+        assertEquals(0, red(image, 53, 20), 3);
+    }
+
+    @Test
+    void unstyledEdgeStaysBlack() {
+        BufferedImage image = arrow(PngStyle.NONE);
+        assertEquals(0, red(image, 20, 20));
+        assertEquals(0, red(image, 53, 20));
+    }
+
+    private static BufferedImage arrow(PngStyle style) {
+        Flowchart chart = FlowchartParser.parse("flowchart LR\n A --> B");
+        BufferedImage image = new BufferedImage(70, 40, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = image.createGraphics();
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, 70, 40);
+        EdgePainter.paint(g, chart, chart.edges().get(0),
+                new EdgeRoute(0, List.of(new Point(0, 20), new Point(60, 20)), new Point(30, 20), 0, 0), style);
+        g.dispose();
+        return image;
+    }
+
+    private static int red(BufferedImage image, int x, int y) {
+        return (image.getRGB(x, y) >> 16) & 0xFF;
     }
 }

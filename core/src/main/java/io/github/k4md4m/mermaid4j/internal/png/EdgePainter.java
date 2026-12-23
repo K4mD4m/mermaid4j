@@ -14,6 +14,7 @@ import java.awt.Graphics2D;
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Arc2D;
+import java.awt.geom.Area;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.FlatteningPathIterator;
 import java.awt.geom.Path2D;
@@ -88,24 +89,54 @@ final class EdgePainter {
         List<Point> points = trim(route.points(), edge.startHead(), edge.endHead());
         Path2D path = dagre ? basis(points) : rounded(points, hops);
         Color ink = style.stroke().orElse(INK);
-        g.setColor(ink);
+        double opacity = style.opacity().orElse(1);
+        Color lineInk = faded(ink, opacity * style.strokeOpacity().orElse(1));
+        Color markerInk = faded(ink, opacity);
+        g.setColor(lineInk);
         double width = style.strokeWidth().orElse(edge.stroke() == Stroke.THICK ? THICK_WIDTH : WIDTH);
         double length = length(path);
         float[] dashes = style.dashes().isPresent() ? userDashes(style, length, budget)
                 : dashes(edge, plain, length, budget);
+        List<Point> tips = tips(path);
+        List<Placed> markers = new ArrayList<>(2);
+        if (tips.size() == 4) {
+            addMarker(markers, edge.startHead(), false, !plain, tips.get(0), tips.get(1));
+            addMarker(markers, edge.endHead(), true, !plain, tips.get(3), tips.get(2));
+        }
         if (dashes == null || dashes.length > 0) {
             BasicStroke stroke = dashes == null
                     ? new BasicStroke((float) width, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, MITER_LIMIT)
                     : new BasicStroke((float) width, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, MITER_LIMIT,
                             dashes, 0);
             g.setStroke(stroke);
+            Shape clip = g.getClip();
+            // A translucent marker must not show the line beneath it: the two fade as one group.
+            if (opacity < 1) {
+                Rectangle2D bounds = path.getBounds2D();
+                double pad = width * MITER_LIMIT;
+                Area outside = new Area(new Rectangle2D.Double(bounds.getX() - pad, bounds.getY() - pad,
+                        bounds.getWidth() + 2 * pad, bounds.getHeight() + 2 * pad));
+                for (Placed marker : markers) {
+                    outside.subtract(marker.area());
+                }
+                g.clip(outside);
+            }
             g.draw(path);
+            g.setClip(clip);
         }
-        List<Point> tips = tips(path);
-        if (tips.size() == 4) {
-            paintMarker(g, ink, edge.startHead(), false, !plain, tips.get(0), tips.get(1));
-            paintMarker(g, ink, edge.endHead(), true, !plain, tips.get(3), tips.get(2));
+        for (Placed marker : markers) {
+            if (opacity < 1) {
+                g.setColor(markerInk);
+                g.fill(marker.area());
+            } else {
+                paintMarker(g, markerInk, marker);
+            }
         }
+    }
+
+    private static Color faded(Color ink, double opacity) {
+        return opacity >= 1 ? ink
+                : new Color(ink.getRed(), ink.getGreen(), ink.getBlue(), (int) Math.round(ink.getAlpha() * opacity));
     }
 
     /**
@@ -363,13 +394,13 @@ final class EdgePainter {
     }
 
     /**
-     * Draws a marker with its reference point on {@code at}, turned along the line.
+     * Places a marker with its reference point on {@code at}, turned along the line.
      *
      * @param along a point further along the line from {@code at} for a start marker, or before it for an
      *        end marker: the direction of the line is {@code at - along} for an end marker and
      *        {@code along - at} for a start marker
      */
-    private static void paintMarker(Graphics2D g, Color ink, ArrowHead head, boolean end, boolean margin, Point at,
+    private static void addMarker(List<Placed> out, ArrowHead head, boolean end, boolean margin, Point at,
             Point along) {
         if (head == ArrowHead.NONE) {
             return;
@@ -377,20 +408,38 @@ final class EdgePainter {
         Marker m = Marker.of(head, end, margin);
         double dx = end ? at.x() - along.x() : along.x() - at.x();
         double dy = end ? at.y() - along.y() : along.y() - at.y();
-        AffineTransform saved = g.getTransform();
-        g.translate(at.x(), at.y());
-        g.rotate(Math.atan2(dy, dx));
+        AffineTransform place = AffineTransform.getTranslateInstance(at.x(), at.y());
+        place.rotate(Math.atan2(dy, dx));
         double scale = Math.min(m.width / m.viewWidth, m.height / m.viewHeight);
-        g.scale(scale, scale);
-        g.translate(-m.refX, -m.refY);
+        place.scale(scale, scale);
+        place.translate(-m.refX, -m.refY);
+        out.add(new Placed(m, place));
+    }
+
+    private static void paintMarker(Graphics2D g, Color ink, Placed placed) {
+        Marker m = placed.marker();
+        AffineTransform saved = g.getTransform();
+        g.transform(placed.place());
         g.setColor(ink);
         g.fill(m.shape);
         if (m.strokeWidth > 0) {
-            g.setStroke(new BasicStroke((float) m.strokeWidth, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER,
-                    MITER_LIMIT));
+            g.setStroke(m.pen());
             g.draw(m.shape);
         }
         g.setTransform(saved);
+    }
+
+    /** A marker and the transform that puts it on the line. */
+    private record Placed(Marker marker, AffineTransform place) {
+
+        /** Fill and stroke as one area, so that a translucent colour is laid once. */
+        Area area() {
+            Area area = new Area(marker.shape);
+            if (marker.strokeWidth > 0) {
+                area.add(new Area(marker.pen().createStrokedShape(marker.shape)));
+            }
+            return area.createTransformedArea(place);
+        }
     }
 
     /**
@@ -399,6 +448,10 @@ final class EdgePainter {
      */
     private record Marker(double viewWidth, double viewHeight, double refX, double refY, double width,
             double height, Shape shape, double strokeWidth) {
+
+        BasicStroke pen() {
+            return new BasicStroke((float) strokeWidth, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, MITER_LIMIT);
+        }
 
         static Marker of(ArrowHead head, boolean end, boolean margin) {
             return switch (head) {

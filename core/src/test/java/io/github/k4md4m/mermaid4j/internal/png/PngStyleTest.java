@@ -57,7 +57,7 @@ class PngStyleTest {
     void ignoresUnknownPropertiesAndBadValues() {
         PngStyle style = PngStyle.parse(List.of("animation: dash 1s", "fill:#12", "stroke:rgb(1,2)", "color:notacolor",
                 "stroke-width:-3", "stroke-width:abc", "stroke-dasharray:0 0", "stroke-dasharray:a b", "fill",
-                "opacity:0.5"));
+                "fill-opacity:0.5"));
         assertEquals(PngStyle.NONE, style);
         assertNull(PngStyle.parseColor("#ggg"));
         assertNull(PngStyle.parseColor("rgb(1,2,3"));
@@ -96,5 +96,17 @@ class PngStyleTest {
         assertEquals(Color.RED, PngStyle.parse(List.of("fill:red !important", "fill:blue")).fill().orElseThrow());
         assertEquals(Color.BLUE,
                 PngStyle.parse(List.of("fill:red !important", "fill:blue!important")).fill().orElseThrow());
+    }
+
+    @Test
+    void readsClampsAndIgnoresOpacities() {
+        PngStyle style = PngStyle.parse(List.of("opacity:0.3", "stroke-opacity:.5"));
+        assertEquals(0.3, style.opacity().orElseThrow());
+        assertEquals(0.5, style.strokeOpacity().orElseThrow());
+        assertEquals(1, PngStyle.parse(List.of("opacity:7")).opacity().orElseThrow());
+        assertEquals(0, PngStyle.parse(List.of("stroke-opacity:-2")).strokeOpacity().orElseThrow());
+        for (String bad : List.of("half", "50%", "", "-", "1e-1", "NaN")) {
+            assertTrue(PngStyle.parse(List.of("opacity:" + bad)).opacity().isEmpty(), bad);
+        }
     }
 }
