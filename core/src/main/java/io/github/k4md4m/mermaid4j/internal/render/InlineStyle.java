@@ -14,9 +14,10 @@ import java.util.Map;
 
 /**
  * The user styles of a node, an edge or a subgraph as they are written into {@code style} attributes. Only {@code fill},
- * {@code stroke}, {@code stroke-width}, {@code stroke-dasharray} and {@code color} are kept, and only with a
- * hex colour, a colour name, or numbers with an optional {@code px}. Everything else is dropped, so that no
- * text from the input can add further CSS.
+ * {@code stroke}, {@code stroke-width}, {@code stroke-dasharray}, {@code color}, {@code opacity} and
+ * {@code stroke-opacity} are kept, and only with a hex colour, a colour name, or numbers. A number may end in
+ * {@code px}, except as an opacity. Everything else is dropped, so that no text from the input can add further
+ * CSS.
  *
  * @param declarations the accepted values by property name, in the order the properties first appear
  */
@@ -117,6 +118,7 @@ record InlineStyle(Map<String, String> declarations) {
             case FILL, "stroke", COLOR -> isColor(value);
             case "stroke-width" -> isNumber(value);
             case "stroke-dasharray" -> value.equals("none") || isDashList(value);
+            case "opacity", "stroke-opacity" -> isPlainNumber(value);
             default -> false;
         };
         if (valid) {
@@ -135,9 +137,13 @@ record InlineStyle(Map<String, String> declarations) {
                 && value.chars().allMatch(c -> c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z');
     }
 
-    /** Digits with at most one dot and an optional {@code px}. */
+    /** A number with an optional {@code px}. */
     private static boolean isNumber(String value) {
-        String s = value.endsWith("px") ? value.substring(0, value.length() - 2) : value;
+        return isPlainNumber(value.endsWith("px") ? value.substring(0, value.length() - 2) : value);
+    }
+
+    /** Digits with at most one dot. */
+    private static boolean isPlainNumber(String s) {
         boolean digit = false;
         boolean dot = false;
         if (s.length() > MAX_NUMBER_LENGTH) {
