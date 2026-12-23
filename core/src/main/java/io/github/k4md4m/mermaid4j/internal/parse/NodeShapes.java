@@ -316,11 +316,15 @@ final class NodeShapes {
     /** Returns the label, unquoting it if needed, or null when the text is not a valid label. */
     private static Labels labelText(String raw) {
         String text = raw.strip();
+        if (text.isEmpty()) {
+            // Mermaid trims a label of only spaces to "", but rejects adjacent delimiters.
+            return raw.isEmpty() ? null : new Labels("", LabelType.TEXT);
+        }
         if (text.length() >= 2 && text.charAt(0) == '"' && text.charAt(text.length() - 1) == '"') {
             String inner = text.substring(1, text.length() - 1);
             return inner.indexOf('"') >= 0 ? null : Labels.ofInner(inner);
         }
-        return text.isEmpty() || text.indexOf('"') >= 0 || !balanced(text) ? null
+        return text.indexOf('"') >= 0 || !balanced(text) ? null
                 : new Labels(text, LabelType.TEXT);
     }
 
