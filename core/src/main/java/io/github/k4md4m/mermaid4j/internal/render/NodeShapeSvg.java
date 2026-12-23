@@ -48,7 +48,7 @@ final class NodeShapeSvg {
                     styled(style, "class", "state-start", "r", num(circle(parts, 0))));
             case DOUBLE_CIRCLE -> doubleCircle(w, circle(parts, 0), circle(parts, 1), style);
             case DOCUMENT, LINED_DOCUMENT, TAGGED_DOCUMENT, STACKED_DOCUMENT, FRAMED_CIRCLE, FILLED_CIRCLE,
-                    CROSSED_CIRCLE, FORK, HOURGLASS -> {
+                    CROSSED_CIRCLE, FORK, HOURGLASS, STACKED_RECT, TAGGED_RECT -> {
                 w.start("g", "class", OUTER_PATH);
                 for (int i = 0; i < parts.size(); i++) {
                     w.empty("path", styled(style, "d", path(parts, i).data()));

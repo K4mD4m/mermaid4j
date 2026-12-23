@@ -57,6 +57,11 @@ class LabelOffsetTest {
     }
 
     @Test
+    void stackedRectLabelFollowsTheFrontSheet() {
+        check(NodeShape.STACKED_RECT, 172, 65, 120, 21, -70, -0.5);
+    }
+
+    @Test
     void triangleDependsOnHtmlLabels() {
         NodeBox box = new NodeBox("A", 0, 0, 100, 60, 50, 21);
         assertArrayEquals(new double[] {-25, 1.5}, LabelOffset.topLeft(NodeShape.TRIANGLE, box, true), 1e-9);

@@ -198,6 +198,12 @@ class NodeSizingTest {
     }
 
     @Test
+    void stackedAndTaggedRectsMakeRoomForTheirExtraParts() {
+        assertArrayEquals(new double[] {172, 65, 120, 21}, NodeSizing.measure(NodeShape.STACKED_RECT, "Hello"), 0.01);
+        assertArrayEquals(new double[] {161, 45, 120, 21}, NodeSizing.measure(NodeShape.TAGGED_RECT, "Hello"), 0.01);
+    }
+
+    @Test
     void crossedCircleWidthIncludesCurveBulge() {
         double[] m = NodeSizing.measure(NodeShape.CROSSED_CIRCLE, "Summary");
         assertEquals(60.05698, m[0], 0.0005);
