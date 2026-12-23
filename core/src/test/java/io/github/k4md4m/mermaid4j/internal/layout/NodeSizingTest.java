@@ -164,6 +164,17 @@ class NodeSizingTest {
     }
 
     @Test
+    void sizesLeftBraceFromTheWiderOfItsOutlineAndItsStroke() {
+        double[] flat = NodeSizing.measure(NodeShape.BRACE_LEFT, "Hello");
+        assertEquals(1.1 * (flat[2] + 18), flat[0], 0.01);
+        assertEquals(flat[3] + 12 + 2 * 5, flat[1], 0.01);
+        double[] tall = NodeSizing.measure(NodeShape.BRACE_LEFT, "a<br>b<br>c<br>d<br>e");
+        double r = (tall[3] + 12) / 10;
+        assertEquals(tall[2] + 18 + 2 * r, tall[0], 0.01);
+        assertEquals(tall[3] + 12 + 2 * r, tall[1], 0.01);
+    }
+
+    @Test
     void sizesFlagWithWaveAmplitude() {
         double[] m = NodeSizing.measure(NodeShape.FLAG, "Paper tape");
         assertEquals(m[2] + 32, m[0], 0.01);

@@ -22,6 +22,8 @@ public final class LabelOffset {
     private static final double STACK_PADDING = 36;
     /** Half the width of the frame left of a lined rectangle, whose label is centred on the rest of the box. */
     private static final double LINED_SHIFT = 4;
+    /** Horizontal label padding of the left brace. */
+    private static final double BRACE_LEFT_PADDING = 18;
 
     private LabelOffset() {
     }
@@ -79,6 +81,8 @@ public final class LabelOffset {
                 x = -lw / 2 - STACK_OFFSET;
                 y = -lh / 2 + STACK_OFFSET - (lh + STACK_PADDING) / 4;
             }
+            // Against the right end of the padded label, which Mermaid leaves off centre in its wider box.
+            case BRACE_LEFT -> x = box.width() / 2 - (lw + BRACE_LEFT_PADDING);
             case ASYMMETRIC -> x = box.height() / 8 - lw / 2;
             case H_CYLINDER -> x = -lw / 2 - box.height() / 2 / (2.5 + box.height() / 50);
             default -> {

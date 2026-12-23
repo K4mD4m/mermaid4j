@@ -55,7 +55,7 @@ final class NodeShapeSvg {
                 }
                 w.end();
             }
-            case BRACE_RIGHT, BRACES -> {
+            case BRACE_LEFT, BRACE_RIGHT, BRACES -> {
                 // Like Mermaid, an invisible box around the strokes gives the group its full size.
                 w.start("g", "class", OUTER_PATH);
                 w.empty("path", "d", ShapeOutline.box(width, height).data(), "style", "fill:none;stroke-opacity:0");

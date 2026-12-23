@@ -103,6 +103,7 @@ final class NodeSizing {
             case DELAY -> delay(lw, lh);
             case CURVED_TRAPEZOID -> curvedTrapezoid(lw, lh);
             case BOW_RECT -> bowRect(lw, lh);
+            case BRACE_LEFT -> braceLeft(lw, lh);
             case BRACE_RIGHT -> braces(lw, lh, 2);
             case BRACES -> braces(lw, lh, 2.5);
             case CIRCLE -> circle(circleWidth, lh, 0);
@@ -227,6 +228,17 @@ final class NodeSizing {
         double h = lh + 24;
         double r = Math.max(5, h / 10);
         return new double[] {lw + 36 + radiusFactor * r, h + 2 * r, lw, lh};
+    }
+
+    /**
+     * Left brace: padding 18 by 12, half that of the other braces. The invisible outline Mermaid draws around it
+     * reaches a tenth of the padded width to the left, or two radii where the brace itself reaches further.
+     */
+    private static double[] braceLeft(double lw, double lh) {
+        double w = lw + 18;
+        double h = lh + 12;
+        double r = Math.max(5, h / 10);
+        return new double[] {Math.max(1.1 * w, w + 2 * r), h + 2 * r, lw, lh};
     }
 
     /** Triangles are as tall as they are wide: the label width plus 30, plus the label height. */
