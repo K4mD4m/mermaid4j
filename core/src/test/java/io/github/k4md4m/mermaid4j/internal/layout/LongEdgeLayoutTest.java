@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.parse.FlowchartParser;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -96,9 +97,38 @@ class LongEdgeLayoutTest {
     }
 
     @Test
+    void alignsUnconnectedPartsWithTheirNeighbours() {
+        for (String direction : new String[] {"TD", "LR"}) {
+            Layout layout = layout("flowchart " + direction + "\nA-->B\nC-->D\nE");
+            boolean vertical = direction.equals("TD");
+            for (int i = 0; i < 2; i++) {
+                NodeBox from = layout.nodes().get(2 * i);
+                NodeBox to = layout.nodes().get(2 * i + 1);
+                assertEquals(vertical ? from.cx() : from.cy(), vertical ? to.cx() : to.cy(), 0.5, to.id());
+                List<Point> points = layout.edges().get(i).points();
+                for (Point p : points) {
+                    assertEquals(vertical ? from.cx() : from.cy(), vertical ? p.x() : p.y(), 0.5, direction);
+                }
+            }
+        }
+    }
+
+    @Test
+    void centresChildrenOfAnUnevenTree() {
+        Layout layout = layout("flowchart TD\nA-->B & C\nB-->D & E\nC-->F");
+
+        assertEquals("C", layout.nodes().get(2).id());
+        assertEquals("F", layout.nodes().get(5).id());
+        assertEquals(layout.nodes().get(2).cx(), layout.nodes().get(5).cx(), 0.5);
+    }
+
+    @Test
     void leavesOtherChartsToTheGridLayout() {
         int[] skipping = {0, 1, 2};
-        assertNull(of("flowchart TB; A-->B-->C", skipping));
+        assertNull(of("flowchart TB\nsubgraph s\nA-->B-->C\nend", skipping));
+        assertNull(LongEdgeLayout.of(FlowchartParser.parse("flowchart TB; A-->B"), new int[] {0, 1},
+                Map.of("A", new double[] {152, 45}, "B", new double[] {152, 45}), false));
+        assertNull(of("flowchart TB; A; B; C-->C", new int[] {0, 0, 0}));
         assertNull(of("flowchart TB; A-->B-->C; A-->|x|C", skipping));
         assertNull(of("flowchart TB\nsubgraph s\nA-->B-->C\nA-->C\nend", skipping));
         assertNull(of("flowchart TB; A-->B-->C; A-->C", new int[] {0, 1, LongEdgeLayout.MAX_DUMMIES + 2}));
@@ -108,6 +138,6 @@ class LongEdgeLayoutTest {
         Flowchart chart = FlowchartParser.parse(source);
         Map<String, double[]> sizes = new HashMap<>();
         chart.nodes().forEach(n -> sizes.put(n.id(), new double[] {152, 45}));
-        return LongEdgeLayout.of(chart, rank, sizes);
+        return LongEdgeLayout.of(chart, rank, sizes, chart.subgraphs().isEmpty());
     }
 }
