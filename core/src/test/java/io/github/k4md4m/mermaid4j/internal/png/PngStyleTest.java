@@ -83,6 +83,14 @@ class PngStyleTest {
     }
 
     @Test
+    void laterNodeDeclarationWinsOverImportant() {
+        Map<String, ClassDef> defs = Map.of("k", new ClassDef("k", List.of("fill:red !important"), List.of()));
+        PngStyle node = PngStyle.resolveNode(defs, List.of("k"), List.of("fill:blue"));
+        assertEquals(Color.BLUE, node.fill().orElseThrow());
+        assertEquals(Color.RED, PngStyle.resolve(defs, List.of("k"), List.of("fill:blue")).fill().orElseThrow());
+    }
+
+    @Test
     void laterDeclarationWinsUnlessEarlierIsImportant() {
         assertEquals(Color.BLUE, PngStyle.parse(List.of("fill:red", "fill:blue")).fill().orElseThrow());
         assertEquals(Color.RED, PngStyle.parse(List.of("fill:red !important", "fill:blue")).fill().orElseThrow());

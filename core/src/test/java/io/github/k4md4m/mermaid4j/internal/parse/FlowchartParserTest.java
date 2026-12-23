@@ -320,4 +320,54 @@ class FlowchartParserTest {
         assertEquals(FlowchartConfig.defaults(), chart.config());
         assertEquals(1, chart.edges().size());
     }
+
+    @Test
+    void joinsLinesAtEdgeOperators() {
+        assertEdges("flowchart TD\nA -->\n B", "A>B:");
+        assertEdges("flowchart TD\nA[t]\n  -->|yes| B\n  --> C", "A>B:yes", "B>C:");
+        assertEdges("flowchart TD\nA -- t -->\n B", "A>B:t");
+        assertEdges("flowchart TD\nA\n-- t --> B", "A>B:t");
+        assertEdges("flowchart TD\nA -->\n\n B", "A>B:");
+        assertEdges("flowchart TD\nA -->\n%% note\n B", "A>B:");
+        assertEdges("flowchart TD\nA --> %% note\n B", "A>B:");
+        assertEdges("flowchart TD\nA ==>\nB\n-.->\nC", "A>B:", "B>C:");
+        assertEdges("flowchart TD\nA-->B\n~~~ C", "A>B:", "B>C:");
+        assertEdges("flowchart TD\nA e1@-->\nB", "A>B:");
+        assertEdges("flowchart TD\nA --x\nB\n<--> C", "A>B:", "B>C:");
+        assertEdges("flowchart TD; A\n--> B", "A>B:");
+        assertEdges("flowchart TD\nC; A -->\nB[\"x;\ny\"]\n--> D", "A>B:", "B>D:");
+        assertEdges("flowchart TD\nA\n--> B; C -->\nD; E\n--> F", "A>B:", "C>D:", "E>F:");
+        // Mermaid reads x--> as an operator; here x stays a node id.
+        assertEdges("flowchart TD\nA-->B\nx-->C", "A>B:", "x>C:");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '#', value = {
+            "A-->B;\\n--> C # 3",
+            "A -->;\\nB # 2",
+            "A --> # 2",
+            "A -->\\n\\n # 2",
+            "--> B # 2",
+            "subgraph s\\n--> B\\nend # 3",
+            "subgraph s\\nA\\nend\\n--> B # 5",
+            "classDef c fill:red\\n--> B # 3",
+            "A\\nstyle A fill:red\\n--> B # 4",
+            "A -->\\nsubgraph s\\nB\\nend # 2",
+            "subgraph s\\nA -->\\nend # 3",
+            "A\\n--> B; linkStyle 9 stroke:red # 3",
+            "A -->\\nB; C -->\\n; # 3",
+            "A\\n--> B; D[\\n--> E # 3",
+    })
+    void keepsErrorsForDanglingEdgeOperators(String body, int line) {
+        String source = "flowchart TD\n" + body.replace("\\n", "\n");
+
+        ParseException e = assertThrows(ParseException.class, () -> FlowchartParser.parse(source));
+
+        assertTrue(e.getMessage().startsWith("Line " + line + ":"), e.getMessage());
+    }
+
+    private static void assertEdges(String source, String... expected) {
+        assertEquals(List.of(expected), FlowchartParser.parse(source).edges().stream()
+                .map(edge -> edge.from() + ">" + edge.to() + ":" + edge.label()).toList(), source);
+    }
 }

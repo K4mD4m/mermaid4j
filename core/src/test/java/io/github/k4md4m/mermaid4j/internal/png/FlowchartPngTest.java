@@ -577,6 +577,15 @@ class FlowchartPngTest {
     }
 
     @Test
+    void inlineStyleOverridesImportantClassDef() throws IOException {
+        BufferedImage image = render("flowchart LR\nA:::k\nclassDef k fill:#ff0000 !important\n"
+                + "style A fill:#00ff00").image();
+        int[] pixels = image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
+        assertTrue(Arrays.stream(pixels).anyMatch(p -> (p & 0xFFFFFF) == 0x00FF00));
+        assertTrue(Arrays.stream(pixels).noneMatch(p -> (p & 0xFFFFFF) == 0xFF0000));
+    }
+
+    @Test
     void strokesOnlyTheShapesTheReferenceDrawsAsTwoPaths() {
         assertTrue(FlowchartPng.strokedTwice(NodeShape.STADIUM));
         assertTrue(FlowchartPng.strokedTwice(NodeShape.STACKED_DOCUMENT));

@@ -4,6 +4,7 @@ package io.github.k4md4m.mermaid4j.internal.render;
 import io.github.k4md4m.mermaid4j.internal.model.ClassDef;
 import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
+import io.github.k4md4m.mermaid4j.internal.model.FlowSubgraph;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -12,7 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * The user styles of a node or an edge as they are written into {@code style} attributes. Only {@code fill},
+ * The user styles of a node, an edge or a subgraph as they are written into {@code style} attributes. Only {@code fill},
  * {@code stroke}, {@code stroke-width}, {@code stroke-dasharray} and {@code color} are kept, and only with a
  * hex colour, a colour name, or numbers with an optional {@code px}. Everything else is dropped, so that no
  * text from the input can add further CSS.
@@ -45,6 +46,11 @@ record InlineStyle(Map<String, String> declarations) {
     /** Resolves the style of an edge: its classes, then its {@code linkStyle} declarations. */
     static InlineStyle of(Map<String, ClassDef> classDefs, FlowEdge edge) {
         return of(classDefs, edge.classes(), edge.styles());
+    }
+
+    /** Resolves the style of a subgraph: its own classes only, as Mermaid applies no {@code default} to it. */
+    static InlineStyle of(Map<String, ClassDef> classDefs, FlowSubgraph subgraph) {
+        return of(classDefs, subgraph.classes(), List.of());
     }
 
     private static InlineStyle of(Map<String, ClassDef> classDefs, List<String> classes, List<String> styles) {

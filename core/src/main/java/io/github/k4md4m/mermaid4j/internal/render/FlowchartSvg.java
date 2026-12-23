@@ -145,16 +145,19 @@ public final class FlowchartSvg {
         for (int i = layout.clusters().size() - 1; i >= 0; i--) {
             ClusterBox c = layout.clusters().get(i);
             FlowSubgraph sub = subgraph(chart, c.id());
+            InlineStyle style = InlineStyle.of(chart.classDefs(), sub);
+            String classes = sub.classes().isEmpty() ? "cluster" : "cluster " + String.join(" ", sub.classes());
             w.start("g", colored(colors, c.id(),
-                    "class", "cluster", "id", SVG_ID + "-" + c.id(), "data-look", chart.config().look()));
-            w.empty("rect", "x", num(c.x()), "y", num(c.y()), "width", num(c.width()), "height", num(c.height()));
+                    "class", classes, "id", SVG_ID + "-" + c.id(), "data-look", chart.config().look()));
+            w.empty("rect", styled(style.shape(),
+                    "x", num(c.x()), "y", num(c.y()), "width", num(c.width()), "height", num(c.height())));
             w.start("g", "class", "cluster-label",
                     "transform", "translate(" + num(c.x() + (c.width() - c.titleWidth()) / 2) + ", " + num(c.y()) + ")");
             if (chart.config().htmlLabels()) {
                 htmlLabel(w, c.titleWidth(), c.titleHeight(), "display: table-cell; white-space: nowrap; line-height: 1.5;",
-                        "nodeLabel", "", plain(sub.title()), sub.titleType() == LabelType.MARKDOWN, false);
+                        "nodeLabel", style.label(), plain(sub.title()), sub.titleType() == LabelType.MARKDOWN, false);
             } else {
-                textRows(w, plain(sub.title()), sub.titleType() == LabelType.MARKDOWN, false, Double.MAX_VALUE, "");
+                textRows(w, plain(sub.title()), sub.titleType() == LabelType.MARKDOWN, false, Double.MAX_VALUE, style.svgLabel());
             }
             w.end().end();
         }

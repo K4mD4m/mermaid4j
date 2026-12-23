@@ -87,7 +87,8 @@ public final class FlowchartParser {
         }
         StatementParser statements = new StatementParser(limits.maxNodes(), limits.maxEdges(), MAX_SUBGRAPHS,
                 limits.maxSubgraphDepth());
-        statements.read(rest, headerLine + 1);
+        // What follows the direction belongs to the body, so that it can be continued as well.
+        lines[headerLine] = rest;
         readBody(statements, lines, headerLine);
         statements.finish();
         return new Flowchart(direction, title, config, statements.nodes(), statements.edges(),
@@ -97,26 +98,114 @@ public final class FlowchartParser {
     /**
      * Feeds the body to the statement parser. A physical line that ends inside an open double-quoted
      * string is joined with the following lines, so strings may span lines; quote state is carried
-     * along, which keeps the scan linear.
+     * along. As Mermaid's link tokens take in the surrounding line breaks, a node or edge statement is
+     * also joined with the next one, across blank and comment lines, when it ends with an operator or
+     * the next one starts with an operator. Each line is scanned a bounded number of times.
      */
     private static void readBody(StatementParser statements, String[] lines, int headerLine) {
-        for (int i = headerLine + 1; i < lines.length; i++) {
+        StringBuilder pending = new StringBuilder();
+        int pendingLine = 0;
+        boolean joinable = false;
+        boolean awaitsNode = false;
+        for (int i = headerLine; i < lines.length; i++) {
             int start = i;
-            boolean quoted = endsQuoted(lines[i], false);
-            if (!quoted) {
-                statements.read(lines[i], start + 1);
+            String text = lines[i];
+            boolean quoted = endsQuoted(text, false);
+            if (quoted) {
+                StringBuilder joined = new StringBuilder(text);
+                while (quoted) {
+                    if (++i == lines.length) {
+                        throw new ParseException("Line " + (start + 1) + ": unterminated string");
+                    }
+                    joined.append('\n').append(lines[i]);
+                    quoted = endsQuoted(lines[i], true);
+                }
+                text = joined.toString();
+            }
+            String code = text.substring(0, codeEnd(text)).stripTrailing();
+            if (code.isEmpty()) {
                 continue;
             }
-            StringBuilder joined = new StringBuilder(lines[i]);
-            while (quoted) {
-                if (++i == lines.length) {
-                    throw new ParseException("Line " + (start + 1) + ": unterminated string");
+            int first = separator(code, false);
+            boolean continues = joinable && (awaitsNode
+                    ? StatementParser.isNodeStatement(first < 0 ? code : code.substring(0, first))
+                    : startsWithOperator(code.stripLeading()));
+            if (continues && first < 0) {
+                pending.append(' ').append(code);
+            } else {
+                String fresh = code;
+                if (continues) {
+                    // Only the text up to the first semicolon belongs to the statement begun earlier.
+                    pending.append(' ').append(code, 0, first);
+                    fresh = code.substring(first + 1);
                 }
-                joined.append('\n').append(lines[i]);
-                quoted = endsQuoted(lines[i], true);
+                statements.read(pending.toString(), pendingLine);
+                pending.setLength(0);
+                pending.append(fresh);
+                pendingLine = start + 1;
             }
-            statements.read(joined.toString(), start + 1);
+            int last = separator(code, true);
+            // A continuation without a semicolon is still the same node or edge statement.
+            joinable = continues && last < 0 || StatementParser.isNodeStatement(code.substring(last + 1));
+            awaitsNode = joinable && endsWithOperator(code);
         }
+        statements.read(pending.toString(), pendingLine);
+    }
+
+    /** Returns where the comment of a statement starts, or the length of the text. */
+    private static int codeEnd(String text) {
+        boolean quoted = false;
+        for (int k = 0; k < text.length(); k++) {
+            char c = text.charAt(k);
+            if (c == '"') {
+                quoted = !quoted;
+            } else if (!quoted && c == '%' && text.startsWith("%%", k)) {
+                return k;
+            }
+        }
+        return text.length();
+    }
+
+    /** Returns the index of the first or last semicolon outside double quotes, or -1. */
+    private static int separator(String code, boolean last) {
+        boolean quoted = false;
+        int found = -1;
+        for (int k = 0; k < code.length(); k++) {
+            char c = code.charAt(k);
+            if (c == '"') {
+                quoted = !quoted;
+            } else if (!quoted && c == ';') {
+                if (!last) {
+                    return k;
+                }
+                found = k;
+            }
+        }
+        return found;
+    }
+
+    /**
+     * Returns whether a continuation line starts with an operator. A leading {@code x} or {@code o}
+     * is read as a node id, not as the head of an operator.
+     */
+    private static boolean startsWithOperator(String s) {
+        return !s.startsWith("x") && !s.startsWith("o")
+                && (EdgeLink.matchLink(s, 0, null) >= 0 || EdgeLink.matchStart(s, 0) >= 0);
+    }
+
+    /** Returns whether the text ends with a complete operator. */
+    private static boolean endsWithOperator(String s) {
+        for (int k = 0; k < s.length(); k++) {
+            if (EdgeLink.matchLink(s, k, null) == s.length()) {
+                return true;
+            }
+            // A match that fails at the start of a run also fails inside it, which keeps this linear.
+            char c = s.charAt(k);
+            while ("-=.~".indexOf(c) >= 0 && k + 1 < s.length() && s.charAt(k + 1) == c) {
+                k++;
+            }
+        }
+        return false;
     }
 
     /** Returns the quote state after a line; {@code %%} outside a string starts a comment. */
