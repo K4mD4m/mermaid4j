@@ -5,6 +5,7 @@ import io.github.k4md4m.mermaid4j.internal.model.Direction;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.FlowchartConfig;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -97,10 +98,12 @@ public final class FlowchartParser {
 
     /**
      * Feeds the body to the statement parser. A physical line that ends inside an open double-quoted
-     * string is joined with the following lines, so strings may span lines; quote state is carried
-     * along. As Mermaid's link tokens take in the surrounding line breaks, a node or edge statement is
-     * also joined with the next one, across blank and comment lines, when it ends with an operator or
-     * the next one starts with an operator. Each line is scanned a bounded number of times.
+     * string, label bracket or {@code |...|} edge label is joined with the following lines, so these
+     * may span lines; the scan state is carried along. A semicolon on an appended line ends the joined
+     * text, so that what follows keeps its own line number. As Mermaid's link tokens take in the
+     * surrounding line breaks, a node or edge statement is also joined with the next one, across blank
+     * and comment lines, when it ends with an operator or the next one starts with an operator. Each
+     * line is scanned a bounded number of times.
      */
     private static void readBody(StatementParser statements, String[] lines, int headerLine) {
         StringBuilder pending = new StringBuilder();
@@ -110,15 +113,29 @@ public final class FlowchartParser {
         for (int i = headerLine; i < lines.length; i++) {
             int start = i;
             String text = lines[i];
-            boolean quoted = endsQuoted(text, false);
-            if (quoted) {
+            LineScan scan = new LineScan();
+            scan.feed(text);
+            if (scan.isOpen()) {
                 StringBuilder joined = new StringBuilder(text);
-                while (quoted) {
+                while (scan.isOpen()) {
                     if (++i == lines.length) {
-                        throw new ParseException("Line " + (start + 1) + ": unterminated string");
+                        throw new ParseException("Line " + (start + 1) + ": "
+                                + (scan.quoted ? "unterminated string" : "unclosed label"));
                     }
-                    joined.append('\n').append(lines[i]);
-                    quoted = endsQuoted(lines[i], true);
+                    // As in Mermaid, a comment line inside a label is dropped.
+                    if (!scan.quoted && lines[i].stripLeading().startsWith("%%")) {
+                        continue;
+                    }
+                    int cut = scan.feed(lines[i]);
+                    joined.append('\n');
+                    if (cut >= 0) {
+                        joined.append(lines[i], 0, cut);
+                        // The rest is read next, as a line of its own.
+                        lines[i] = lines[i].substring(cut);
+                        i--;
+                        break;
+                    }
+                    joined.append(lines[i]);
                 }
                 text = joined.toString();
             }
@@ -206,20 +223,6 @@ public final class FlowchartParser {
             }
         }
         return false;
-    }
-
-    /** Returns the quote state after a line; {@code %%} outside a string starts a comment. */
-    private static boolean endsQuoted(String line, boolean quoted) {
-        boolean inString = quoted;
-        for (int k = 0; k < line.length(); k++) {
-            char c = line.charAt(k);
-            if (c == '"') {
-                inString = !inString;
-            } else if (!inString && c == '%' && line.startsWith("%%", k)) {
-                return false;
-            }
-        }
-        return inString;
     }
 
     private static boolean isBlank(String line) {
@@ -373,5 +376,184 @@ public final class FlowchartParser {
             case "RL", "<" -> Direction.RL;
             default -> Direction.TB;
         };
+    }
+
+    /**
+     * Tracks what is still open at the end of a line: a double-quoted string, the brackets of a label
+     * or a pipe edge label. Brackets count only where {@link StatementParser} reads a label, so they are
+     * ignored in inline edge text, in {@code @{ }} metadata and in style and click statements.
+     */
+    private static final class LineScan {
+
+        /** What the current statement is, as far as joining lines is concerned. */
+        private enum Statement { UNKNOWN, NODES, SUBGRAPH, OTHER }
+
+        private static final List<String> UNJOINED = List.of("style", "classDef", "class", "linkStyle", "click");
+
+        boolean quoted;
+        private Statement statement = Statement.UNKNOWN;
+        private int depth;
+        private boolean pipe;
+        private boolean flag;
+        private EdgeLink.Kind inline;
+        private boolean metadata;
+        private char metadataQuote;
+        private char previous;
+        private boolean hasTitle;
+
+        boolean isOpen() {
+            return quoted || depth > 0 || pipe;
+        }
+
+        /** Scans one line; returns the index after its first statement separator, or -1. */
+        int feed(String line) {
+            int cut = -1;
+            for (int k = 0; k < line.length(); k++) {
+                char c = line.charAt(k);
+                if (c == '"') {
+                    quoted = !quoted;
+                    hasTitle = true;
+                } else if (quoted) {
+                    continue;
+                } else if (c == '%' && line.startsWith("%%", k)) {
+                    break;
+                } else if (c == ';') {
+                    cut = cut < 0 ? k + 1 : cut;
+                    reset();
+                } else {
+                    if (statement == Statement.UNKNOWN && !Character.isWhitespace(c)) {
+                        statement = classify(line, k);
+                        if (statement == Statement.SUBGRAPH) {
+                            k += "subgraph".length() - 1;
+                            continue;
+                        }
+                    }
+                    if (statement == Statement.NODES) {
+                        k = scanNodes(line, k);
+                    } else if (statement == Statement.SUBGRAPH) {
+                        scanSubgraph(c);
+                    }
+                }
+            }
+            return cut;
+        }
+
+        private void reset() {
+            statement = Statement.UNKNOWN;
+            depth = 0;
+            pipe = false;
+            flag = false;
+            inline = null;
+            metadata = false;
+            metadataQuote = 0;
+            hasTitle = false;
+        }
+
+        private static Statement classify(String line, int from) {
+            int end = from;
+            while (end < line.length() && !Character.isWhitespace(line.charAt(end))) {
+                end++;
+            }
+            String word = line.substring(from, end);
+            if (word.equals("subgraph")) {
+                return Statement.SUBGRAPH;
+            }
+            return end < line.length() && UNJOINED.contains(word) ? Statement.OTHER : Statement.NODES;
+        }
+
+        /** Only {@code id [title]} has a bracket; a bare title may hold any character. */
+        private void scanSubgraph(char c) {
+            if (c == '[' && hasTitle) {
+                depth++;
+            } else if (c == ']' && depth > 0) {
+                depth--;
+            } else if (!Character.isWhitespace(c)) {
+                hasTitle = true;
+            }
+        }
+
+        /** Handles the character at {@code k}; returns the last index consumed. */
+        private int scanNodes(String line, int k) {
+            char c = line.charAt(k);
+            if (metadata) {
+                scanMetadata(c);
+            } else if (flag) {
+                // Nothing in a flag label opens anything; a flag over several lines is not joined.
+                flag = c != ']';
+            } else if (pipe) {
+                pipe = c != '|';
+            } else if (depth > 0) {
+                scanBracket(c);
+            } else if (inline != null) {
+                int end = EdgeLink.matchLink(line, k, inline);
+                if (end < 0) {
+                    return lastOfRun(line, k);
+                }
+                inline = null;
+                return end - 1;
+            } else if (c == '@' && line.startsWith("@{", k)) {
+                metadata = true;
+                previous = '{';
+                return k + 1;
+            } else if (c == '>') {
+                // No operator starts with '>', so here it opens a flag shape.
+                flag = true;
+            } else if (c == '|') {
+                pipe = true;
+            } else if (c == '.' && k > 0 && isIdChar(line.charAt(k - 1))) {
+                // Part of an id such as "v1.", not the start of a dotted operator.
+                return k;
+            } else {
+                int end = EdgeLink.matchLink(line, k, null);
+                if (end >= 0) {
+                    return end - 1;
+                }
+                end = EdgeLink.matchStart(line, k);
+                if (end >= 0) {
+                    inline = EdgeLink.startKind(line, k);
+                    return end - 1;
+                }
+                scanBracket(c);
+                return lastOfRun(line, k);
+            }
+            return k;
+        }
+
+        /** The characters of a {@link StatementParser} id that cannot also start an operator. */
+        private static boolean isIdChar(char c) {
+            return Character.isLetterOrDigit(c) || "_./#*'+!?$%\\,".indexOf(c) >= 0;
+        }
+
+        private void scanBracket(char c) {
+            if (c == '[' || c == '(' || c == '{') {
+                depth++;
+            } else if ((c == ']' || c == ')' || c == '}') && depth > 0) {
+                depth--;
+            }
+        }
+
+        /** A single quote opens only at the start of a key or value, as in the metadata reader. */
+        private void scanMetadata(char c) {
+            if (metadataQuote != 0) {
+                metadataQuote = c == metadataQuote ? 0 : metadataQuote;
+            } else if (c == '}') {
+                metadata = false;
+            } else if (c == '\'' && (previous == '{' || previous == ':' || previous == ',')) {
+                metadataQuote = c;
+            }
+            if (!Character.isWhitespace(c)) {
+                previous = c;
+            }
+        }
+
+        /** As {@link StatementParser}, skips the rest of a run in which no operator can start. */
+        private static int lastOfRun(String line, int k) {
+            char c = line.charAt(k);
+            int r = k;
+            while ("-=.~".indexOf(c) >= 0 && r + 1 < line.length() && line.charAt(r + 1) == c) {
+                r++;
+            }
+            return r;
+        }
     }
 }

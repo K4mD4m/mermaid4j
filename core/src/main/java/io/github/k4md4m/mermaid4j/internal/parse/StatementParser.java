@@ -710,7 +710,7 @@ final class StatementParser {
 
     /** Finds the closing operator after inline text; returns its start and end indexes. */
     private int[] inlineTextEnd(int from, EdgeLink.Kind kind) {
-        for (int q = from; q < text.length(); q++) {
+        for (int q = afterQuoted(from, "unterminated edge text"); q < text.length(); q++) {
             int end = EdgeLink.matchLink(text, q, kind);
             if (end >= 0) {
                 return new int[] {q, end};
@@ -737,11 +737,31 @@ final class StatementParser {
         return r;
     }
 
+    /**
+     * Returns where to look for the delimiter that ends an edge label starting at {@code from}: after
+     * the closing quote if the label is quoted, because delimiters inside quotes belong to the text.
+     * As in Mermaid's grammar, only a quote at the start of the label opens such a string.
+     */
+    private int afterQuoted(int from, String unterminated) {
+        int q = from;
+        while (q < text.length() && Character.isWhitespace(text.charAt(q))) {
+            q++;
+        }
+        if (q >= text.length() || text.charAt(q) != '"') {
+            return from;
+        }
+        int close = text.indexOf('"', q + 1);
+        if (close < 0) {
+            throw error(unterminated);
+        }
+        return close + 1;
+    }
+
     private Labels pipeLabel() {
         if (pos >= text.length() || text.charAt(pos) != '|') {
             return new Labels("", LabelType.TEXT);
         }
-        int close = text.indexOf('|', pos + 1);
+        int close = text.indexOf('|', afterQuoted(pos + 1, "unterminated edge label"));
         if (close < 0) {
             throw error("unterminated edge label");
         }
