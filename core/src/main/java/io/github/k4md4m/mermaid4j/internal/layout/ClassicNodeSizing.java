@@ -10,8 +10,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Node sizes for the classic look. Rectangles, cylinders and the simple outline shapes follow the classic
- * rules; every other shape keeps the neo size of {@link NodeSizing}, including its font.
+ * Node sizes for the classic look. Rectangles, circles, triangles, cylinders and the other simple shapes follow
+ * the classic rules; every other shape, among them double circles, documents and the cylinder variants, keeps the
+ * neo size of {@link NodeSizing}, including its font.
  */
 final class ClassicNodeSizing {
 
@@ -21,11 +22,18 @@ final class ClassicNodeSizing {
     private static final double PADDING = 15;
     /** How far the frame lines of a subroutine stand out from its body. */
     private static final double FRAME_WIDTH = 8;
+    /** Side of the cut corner of a notched rectangle. */
+    private static final double NOTCH_SIZE = 12;
+    /** How far the back pane of a window reaches past the front one. */
+    private static final double PANE_OFFSET = 10;
     /** Points Mermaid samples on each end cap of a stadium. */
     private static final int ARC_POINTS = 50;
     private static final Set<NodeShape> CLASSIC = EnumSet.of(NodeShape.RECT, NodeShape.CYLINDER, NodeShape.ROUND,
             NodeShape.DIAMOND, NodeShape.STADIUM, NodeShape.ASYMMETRIC, NodeShape.HEXAGON, NodeShape.SUBROUTINE,
-            NodeShape.PARALLELOGRAM, NodeShape.PARALLELOGRAM_ALT, NodeShape.TRAPEZOID, NodeShape.INV_TRAPEZOID);
+            NodeShape.PARALLELOGRAM, NodeShape.PARALLELOGRAM_ALT, NodeShape.TRAPEZOID, NodeShape.INV_TRAPEZOID,
+            NodeShape.NOTCHED_RECT, NodeShape.TEXT, NodeShape.TRIANGLE, NodeShape.FLIPPED_TRIANGLE,
+            NodeShape.SLOPED_RECT, NodeShape.WINDOW_PANE, NodeShape.LINED_RECT, NodeShape.DIVIDED_RECT,
+            NodeShape.DATA_STORE, NodeShape.CIRCLE);
 
     private ClassicNodeSizing() {
     }
@@ -42,15 +50,21 @@ final class ClassicNodeSizing {
         if (!CLASSIC.contains(shape)) {
             return NodeSizing.measure(shape, label, metadata);
         }
-        List<String> lines = ClassicTextMetrics.lines(LabelText.parse(label).displayText(), WRAP_WIDTH, FONT_SIZE);
-        double lw = MIN_LABEL_WIDTH;
+        String text = LabelText.parse(label).displayText();
+        List<String> lines = ClassicTextMetrics.lines(text, WRAP_WIDTH, FONT_SIZE);
+        // A circle grows in both directions with its label, so Mermaid gives it no minimum width.
+        double lw = shape != NodeShape.CIRCLE || isWrapped(text, lines) ? MIN_LABEL_WIDTH : 0;
         for (String line : lines) {
-            // Only a single word wider than the wrapping width can widen the label.
+            // Only a single word wider than the wrapping width can widen a wrapped label.
             lw = Math.max(lw, ClassicTextMetrics.width(line, FONT_SIZE));
         }
         double lh = lines.size() * ClassicTextMetrics.lineHeight(FONT_SIZE);
         double[] box = box(shape, lw, lh);
         return new double[] {box[0], box[1], lw, lh};
+    }
+
+    private static boolean isWrapped(String text, List<String> lines) {
+        return lines.size() > ClassicTextMetrics.lines(text, Double.MAX_VALUE, FONT_SIZE).size();
     }
 
     /** Returns {width, height} of the drawn outline around a label of the given size. */
@@ -68,6 +82,21 @@ final class ClassicNodeSizing {
             case PARALLELOGRAM, PARALLELOGRAM_ALT, TRAPEZOID -> new double[] {w + h, h};
             // Unlike its mirror image, this one pads the label on every side.
             case INV_TRAPEZOID -> new double[] {w + PADDING + h + PADDING, h + PADDING};
+            case NOTCHED_RECT -> new double[] {w + NOTCH_SIZE, h};
+            case TEXT -> new double[] {w, h};
+            case TRIANGLE, FLIPPED_TRIANGLE -> new double[] {w + lh, w + lh};
+            // The slope adds half the padded height on top.
+            case SLOPED_RECT -> new double[] {lw + 2 * PADDING, 1.5 * (lh + 2 * PADDING)};
+            case WINDOW_PANE -> new double[] {lw + 2 * PADDING + PANE_OFFSET, lh + 2 * PADDING + PANE_OFFSET};
+            case LINED_RECT -> new double[] {lw + 2 * PADDING + 2 * FRAME_WIDTH, lh + 2 * PADDING};
+            // The strip above the dividing line adds a fifth of the padded height.
+            case DIVIDED_RECT -> new double[] {w, 1.2 * h};
+            case DATA_STORE -> new double[] {lw + 4 * PADDING, lh + 2 * PADDING};
+            // The radius is half the diagonal of the label box plus half the padding.
+            case CIRCLE -> {
+                double d = Math.hypot(lw, lh) + PADDING;
+                yield new double[] {d, d};
+            }
             // The cylinder box is the body plus both caps, three vertical radii in all.
             case CYLINDER -> new double[] {w, h + 3 * (w / 2 / (2.5 + w / 50))};
             default -> throw new IllegalStateException("No classic size for " + shape);

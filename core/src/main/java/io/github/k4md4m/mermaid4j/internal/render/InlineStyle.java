@@ -16,8 +16,9 @@ import java.util.Map;
  * The user styles of a node, an edge or a subgraph as they are written into {@code style} attributes. Only {@code fill},
  * {@code stroke}, {@code stroke-width}, {@code stroke-dasharray}, {@code color}, {@code opacity} and
  * {@code stroke-opacity} are kept, and only with a hex colour, a colour name, or numbers. A number may end in
- * {@code px}, except as an opacity. Everything else is dropped, so that no text from the input can add further
- * CSS.
+ * {@code px}, except as an opacity; a negative opacity is written as {@code 0}. {@code !important}, {@code px}
+ * and {@code none} are matched without regard to case and written in lower case. Everything else is dropped, so
+ * that no text from the input can add further CSS.
  *
  * @param declarations the accepted values by property name, in the order the properties first appear
  */
@@ -111,19 +112,48 @@ record InlineStyle(Map<String, String> declarations) {
         }
         String key = declaration.substring(0, colon).strip().toLowerCase(Locale.ROOT);
         String value = declaration.substring(colon + 1).strip();
-        if (value.endsWith(IMPORTANT)) {
-            value = value.substring(0, value.length() - IMPORTANT.length()).strip();
+        int end = value.length() - IMPORTANT.length();
+        if (value.regionMatches(true, end, IMPORTANT, 0, IMPORTANT.length())) {
+            value = value.substring(0, end).strip();
         }
-        boolean valid = switch (key) {
-            case FILL, "stroke", COLOR -> isColor(value);
-            case "stroke-width" -> isNumber(value);
-            case "stroke-dasharray" -> value.equals("none") || isDashList(value);
-            case "opacity", "stroke-opacity" -> isPlainNumber(value);
-            default -> false;
+        String normal = switch (key) {
+            case FILL, "stroke", COLOR -> color(value);
+            case "stroke-width" -> width(value);
+            case "stroke-dasharray" -> dashes(value);
+            case "opacity", "stroke-opacity" -> opacity(value);
+            default -> null;
         };
-        if (valid) {
-            result.put(key, value);
+        if (normal != null) {
+            result.put(key, normal);
         }
+    }
+
+    /** The colour as it is written, or {@code null} if the value is not one. */
+    private static String color(String value) {
+        if (!isColor(value)) {
+            return null;
+        }
+        return value.equalsIgnoreCase("none") ? "none" : value;
+    }
+
+    /** The width with a lower-case unit, or {@code null}. */
+    private static String width(String value) {
+        String lower = value.toLowerCase(Locale.ROOT);
+        return isNumber(lower) ? lower : null;
+    }
+
+    /** {@code none} or the dash list with single spaces, or {@code null}. */
+    private static String dashes(String value) {
+        String lower = value.toLowerCase(Locale.ROOT).replaceAll(" {2,}", " ");
+        return lower.equals("none") || isDashList(lower) ? lower : null;
+    }
+
+    /** A plain number, {@code 0} for a negative one, or {@code null}. */
+    private static String opacity(String value) {
+        if (value.startsWith("-")) {
+            return isPlainNumber(value.substring(1)) ? "0" : null;
+        }
+        return isPlainNumber(value) ? value : null;
     }
 
     /** A hex colour of 3, 4, 6 or 8 digits, or a word of ASCII letters. */
