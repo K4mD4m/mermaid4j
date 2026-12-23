@@ -83,6 +83,9 @@ final class NodeSizing {
             case ASYMMETRIC -> new double[] {lw + 42 + (lh + 24) / 4, lh + 24, lw, lh};
             case WINDOW_PANE -> new double[] {lw + 42, lh + 34, lw, lh};
             case SLOPED_RECT -> new double[] {lw + 32, (lh + 24) * 1.5, lw, lh};
+            case LINED_RECT -> new double[] {lw + 40, lh + 24, lw, lh};
+            // The strip above the dividing line adds a fifth of the padded height.
+            case DIVIDED_RECT -> new double[] {lw + 16, 1.2 * (lh + 16), lw, lh};
             case TRIANGLE, FLIPPED_TRIANGLE -> triangle(lw, lh);
             case CYLINDER -> cylinder(lw, lh, 24, 24);
             case LINED_CYLINDER -> cylinder(lw, lh, 32, 48);

@@ -191,6 +191,13 @@ class NodeSizingTest {
     }
 
     @Test
+    void linedAndDividedRectsMakeRoomForTheirInnerLine() {
+        assertArrayEquals(new double[] {160, 45, 120, 21}, NodeSizing.measure(NodeShape.LINED_RECT, "hello"), 1e-9);
+        assertArrayEquals(new double[] {136, 44.4, 120, 21},
+                NodeSizing.measure(NodeShape.DIVIDED_RECT, "hello"), 1e-9);
+    }
+
+    @Test
     void crossedCircleWidthIncludesCurveBulge() {
         double[] m = NodeSizing.measure(NodeShape.CROSSED_CIRCLE, "Summary");
         assertEquals(60.05698, m[0], 0.0005);

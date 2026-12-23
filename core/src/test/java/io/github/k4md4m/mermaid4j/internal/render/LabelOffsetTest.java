@@ -7,7 +7,7 @@ import io.github.k4md4m.mermaid4j.internal.layout.NodeBox;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import org.junit.jupiter.api.Test;
 
-/** Expected values are the label translations of the Mermaid reference renders. */
+/** Expected values are the label translations of Mermaid. */
 class LabelOffsetTest {
 
     private static void check(NodeShape shape, double w, double h, double lw, double lh, double x, double y) {
@@ -44,6 +44,16 @@ class LabelOffsetTest {
     @Test
     void horizontalCylinderMatchesReference() {
         check(NodeShape.H_CYLINDER, 154.6, 54, 120, 42, -67.54189944134077, -21);
+    }
+
+    @Test
+    void linedRectLabelIsCentredRightOfTheLine() {
+        check(NodeShape.LINED_RECT, 160, 45, 120, 21, -56, -10.5);
+    }
+
+    @Test
+    void dividedRectLabelSitsBelowTheLine() {
+        check(NodeShape.DIVIDED_RECT, 136, 44.4, 120, 21, -60.5, -7.3);
     }
 
     @Test

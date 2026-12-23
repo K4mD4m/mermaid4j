@@ -50,6 +50,7 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
     private static final double INNER_RING = 12;
     private static final double PANE_BAR = 10;
     private static final double FRAME_DOT = 2.5;
+    private static final double LINED_FRAME = 8;
 
     /**
      * Creates an outline.
@@ -99,6 +100,8 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
             case ASYMMETRIC -> List.of(asymmetric(width, height));
             case WINDOW_PANE -> List.of(windowPane(width, height));
             case SLOPED_RECT -> List.of(slopedRect(width, height));
+            case LINED_RECT -> List.of(linedRect(width, height));
+            case DIVIDED_RECT -> List.of(dividedRect(width, height));
             case TRIANGLE -> List.of(triangle(width, height, 1));
             case FLIPPED_TRIANGLE -> List.of(triangle(width, height, -1));
             case DOCUMENT, LINED_DOCUMENT, TAGGED_DOCUMENT, STACKED_DOCUMENT ->
@@ -242,12 +245,37 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
             default -> new double[] {l + SUBROUTINE_BAR, t, r - SUBROUTINE_BAR, t, r - SUBROUTINE_BAR, b,
                 l + SUBROUTINE_BAR, b, l + SUBROUTINE_BAR, t, l, t, r, t, r, b, l, b, l, t};
         };
+        return closed(p);
+    }
+
+    /** A closed path through the given x, y pairs. */
+    private static Path closed(double... p) {
         List<Segment> segments = new ArrayList<>();
         for (int i = 0; i < p.length; i += 2) {
             segments.add(i == 0 ? Segment.move(p[i], p[i + 1]) : Segment.line(p[i], p[i + 1]));
         }
         segments.add(Segment.close());
         return new Path(segments);
+    }
+
+    /** Rectangle with a second line 8px inside its left side; one path that runs back over itself. */
+    private static Path linedRect(double width, double height) {
+        double l = -width / 2;
+        double r = width / 2;
+        double t = -height / 2;
+        double b = height / 2;
+        double x = l + LINED_FRAME;
+        return closed(x, t, r, t, r, b, l, b, l, t, x, t, x, b);
+    }
+
+    /** Rectangle divided by a line a sixth of the box height below its top; one path, as Mermaid draws it. */
+    private static Path dividedRect(double width, double height) {
+        double l = -width / 2;
+        double r = width / 2;
+        double t = -height / 2;
+        double b = height / 2;
+        double divider = t + height / 6;
+        return closed(l, divider, r, divider, r, b, l, b, l, t, r, t, r, divider);
     }
 
     /** Upright cylinder; the caps are drawn above and below the layout box, the lined variant adds a second rim. */
