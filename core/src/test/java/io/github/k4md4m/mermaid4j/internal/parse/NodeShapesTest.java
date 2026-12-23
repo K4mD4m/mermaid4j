@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.k4md4m.mermaid4j.internal.parse;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import io.github.k4md4m.mermaid4j.Mermaid;
+import io.github.k4md4m.mermaid4j.MermaidSyntaxException;
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.LabelType;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
@@ -147,5 +150,39 @@ class NodeShapesTest {
         FlowNode node = FlowchartParser.parse("flowchart TD\n  A[Hello]\n  A@{ shape: tri }").nodes().get(0);
         assertEquals(new FlowNode("A", NodeShape.TRIANGLE, "Hello"), node);
         assertEquals(new FlowNode("B", NodeShape.TRIANGLE, "B"), only("B@{ shape: tri }"));
+    }
+
+    @Test
+    void readsBlankLabels() {
+        Map<String, NodeShape> forms = Map.ofEntries(
+                Map.entry("A[ ]", NodeShape.RECT),
+                Map.entry("A( )", NodeShape.ROUND),
+                Map.entry("A{ }", NodeShape.DIAMOND),
+                Map.entry("A>  ]", NodeShape.ASYMMETRIC),
+                Map.entry("A((  ))", NodeShape.CIRCLE),
+                Map.entry("A{{ }}", NodeShape.HEXAGON),
+                Map.entry("A([ ])", NodeShape.STADIUM),
+                Map.entry("A[[ ]]", NodeShape.SUBROUTINE),
+                Map.entry("A[( )]", NodeShape.CYLINDER),
+                Map.entry("A[/ /]", NodeShape.PARALLELOGRAM),
+                Map.entry("A((( )))", NodeShape.DOUBLE_CIRCLE));
+        forms.forEach((source, shape) -> {
+            FlowNode node = only(source);
+            assertEquals(shape, node.shape(), source);
+            assertEquals("", node.label(), source);
+        });
+        assertEquals("", only("A[ ]:::c --> B").label());
+    }
+
+    @Test
+    void rejectsEmptyBrackets() {
+        assertThrows(MermaidSyntaxException.class, () -> Mermaid.render("flowchart TD\n  A[]"));
+    }
+
+    @Test
+    void rendersBlankLabels() {
+        String source = "flowchart TD\nA[ ] --> B((  ))";
+        assertDoesNotThrow(() -> Mermaid.render(source));
+        assertDoesNotThrow(() -> Mermaid.renderPng(source));
     }
 }
