@@ -48,9 +48,12 @@ record InlineStyle(Map<String, String> declarations) {
         return of(classDefs, edge.classes(), edge.styles());
     }
 
-    /** Resolves the style of a subgraph: its own classes only, as Mermaid applies no {@code default} to it. */
+    /**
+     * Resolves the style of a subgraph: its classes, then its {@code style} declarations. As in Mermaid,
+     * the {@code default} class does not apply.
+     */
     static InlineStyle of(Map<String, ClassDef> classDefs, FlowSubgraph subgraph) {
-        return of(classDefs, subgraph.classes(), List.of());
+        return of(classDefs, subgraph.classes(), subgraph.styles());
     }
 
     private static InlineStyle of(Map<String, ClassDef> classDefs, List<String> classes, List<String> styles) {
