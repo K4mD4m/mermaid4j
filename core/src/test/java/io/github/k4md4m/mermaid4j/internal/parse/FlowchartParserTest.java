@@ -336,6 +336,7 @@ class FlowchartParserTest {
         assertEdges("flowchart TD\nA --x\nB\n<--> C", "A>B:", "B>C:");
         assertEdges("flowchart TD; A\n--> B", "A>B:");
         assertEdges("flowchart TD\nC; A -->\nB[\"x;\ny\"]\n--> D", "A>B:", "B>D:");
+        assertEdges("flowchart TD\nA\n--> B; C -->\nD; E\n--> F", "A>B:", "C>D:", "E>F:");
         // Mermaid reads x--> as an operator; here x stays a node id.
         assertEdges("flowchart TD\nA-->B\nx-->C", "A>B:", "x>C:");
     }
@@ -353,6 +354,9 @@ class FlowchartParserTest {
             "A\\nstyle A fill:red\\n--> B # 4",
             "A -->\\nsubgraph s\\nB\\nend # 2",
             "subgraph s\\nA -->\\nend # 3",
+            "A\\n--> B; linkStyle 9 stroke:red # 3",
+            "A -->\\nB; C -->\\n; # 3",
+            "A\\n--> B; D[\\n--> E # 3",
     })
     void keepsErrorsForDanglingEdgeOperators(String body, int line) {
         String source = "flowchart TD\n" + body.replace("\\n", "\n");
