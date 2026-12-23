@@ -15,25 +15,47 @@ final class InitDirective {
     /** Deepest object or array nesting that is read; deeper directives are ignored. */
     static final int MAX_DEPTH = 16;
 
+    /**
+     * Largest node or rank spacing that is used; larger values are cut to it, as the source is untrusted
+     * and the diagram grows with the spacing.
+     */
+    static final int MAX_SPACING = 10_000;
+
     private static final String OPEN = "%%{";
     private static final String CLOSE = "}%%";
 
-    /** The keys a source sets; {@code null} stands for a key that is not set. */
-    record Settings(String look, String layout, String theme, Boolean htmlLabels, Boolean flowchartHtmlLabels) {
+    /**
+     * The keys a source sets; {@code null} stands for a key that is not set. The spacings are whole numbers
+     * from 0 to {@link #MAX_SPACING}.
+     */
+    record Settings(String look, String layout, String theme, Boolean htmlLabels, Boolean flowchartHtmlLabels,
+            Integer nodeSpacing, Integer rankSpacing) {
 
         static final Settings NONE = new Settings(null, null, null, null, null);
+
+        /** Settings that leave the spacings unset. */
+        Settings(String look, String layout, String theme, Boolean htmlLabels, Boolean flowchartHtmlLabels) {
+            this(look, layout, theme, htmlLabels, flowchartHtmlLabels, null, null);
+        }
 
         /** Returns these settings with every key that {@code other} sets taken from it. */
         Settings overriddenBy(Settings other) {
             return new Settings(pick(other.look, look), pick(other.layout, layout), pick(other.theme, theme),
-                    pick(other.htmlLabels, htmlLabels), pick(other.flowchartHtmlLabels, flowchartHtmlLabels));
+                    pick(other.htmlLabels, htmlLabels), pick(other.flowchartHtmlLabels, flowchartHtmlLabels),
+                    pick(other.nodeSpacing, nodeSpacing), pick(other.rankSpacing, rankSpacing));
         }
 
         /** Fills in the defaults; the global {@code htmlLabels} wins over the flowchart one. */
         FlowchartConfig toConfig() {
             FlowchartConfig def = FlowchartConfig.defaults();
             return new FlowchartConfig(pick(look, def.look()), pick(layout, def.layout()), pick(theme, def.theme()),
-                    pick(htmlLabels, pick(flowchartHtmlLabels, def.htmlLabels())));
+                    pick(htmlLabels, pick(flowchartHtmlLabels, def.htmlLabels())),
+                    spacing(nodeSpacing, def.nodeSpacing()), spacing(rankSpacing, def.rankSpacing()));
+        }
+
+        /** As in Mermaid, 0 stands for the default too. */
+        private static int spacing(Integer value, int fallback) {
+            return value == null || value == 0 ? fallback : value;
         }
 
         private static <T> T pick(T first, T second) {
@@ -113,9 +135,10 @@ final class InitDirective {
             }
             // Mermaid moves a nested "config" object to "flowchart", replacing what is there.
             Object flowchart = map.get("config") != null ? map.get("config") : map.get("flowchart");
-            Object nested = flowchart instanceof Map<?, ?> m ? m.get("htmlLabels") : null;
+            Map<?, ?> nested = flowchart instanceof Map<?, ?> m ? m : Map.of();
             return new Settings(string(map.get("look")), string(map.get("layout")), string(map.get("theme")),
-                    bool(map.get("htmlLabels")), bool(nested));
+                    bool(map.get("htmlLabels")), bool(nested.get("htmlLabels")),
+                    spacing(nested.get("nodeSpacing")), spacing(nested.get("rankSpacing")));
         } catch (IllegalArgumentException malformed) {
             return Settings.NONE;
         }
@@ -132,7 +155,15 @@ final class InitDirective {
         return "false".equals(value) || Boolean.FALSE.equals(value) ? Boolean.FALSE : null;
     }
 
-    /** Reads one JSON value; numbers and {@code null} are read as {@code null}, as no key uses them. */
+    /** Returns a whole, non-negative number cut to {@link #MAX_SPACING}, or {@code null} for anything else. */
+    private static Integer spacing(Object value) {
+        if (value instanceof Double d && Double.isFinite(d) && d >= 0 && d == Math.floor(d)) {
+            return (int) Math.min(d, MAX_SPACING);
+        }
+        return null;
+    }
+
+    /** Reads one JSON value; {@code null} and arrays are read as {@code null}, as no key uses them. */
     private Object value(int depth) {
         skipSpace();
         char c = peek();
@@ -155,10 +186,22 @@ final class InitDirective {
         if (word.equals("true") || word.equals("false")) {
             return Boolean.valueOf(word);
         }
-        if (word.equals("null") || !word.isEmpty() && (c == '-' || Character.isDigit(c))) {
+        if (word.equals("null")) {
             return null;
         }
+        if (!word.isEmpty() && (c == '-' || Character.isDigit(c))) {
+            return number(word);
+        }
         throw new IllegalArgumentException("value expected");
+    }
+
+    /** A malformed number is read as {@code null} and leaves the rest of the directive readable. */
+    private static Double number(String word) {
+        try {
+            return Double.valueOf(word);
+        } catch (NumberFormatException malformed) {
+            return null;
+        }
     }
 
     private Map<String, Object> object(int depth) {
