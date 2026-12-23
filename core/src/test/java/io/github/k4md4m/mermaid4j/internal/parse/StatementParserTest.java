@@ -17,11 +17,14 @@ import io.github.k4md4m.mermaid4j.internal.model.FlowSubgraph;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.LabelType;
 import io.github.k4md4m.mermaid4j.internal.model.Stroke;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -81,6 +84,44 @@ class StatementParserTest {
         assertThrows(ParseException.class, () -> FlowchartParser.parse("graph TD\nA -- text"));
         assertThrows(ParseException.class, () -> FlowchartParser.parse("graph TD\nA -->|text B"));
         assertThrows(ParseException.class, () -> FlowchartParser.parse("graph TD\nA -->"));
+    }
+
+    @Test
+    void acceptsPunctuationInNodeIds() {
+        for (String id : List.of("src/main.ts", "A#b", "A*", "A'b", "A+b!", "A?", "A$x", "A\\b", "A:b", "A,b")) {
+            var chart = FlowchartParser.parse("graph TD\n" + id + "-->C");
+            assertEquals(List.of(new FlowNode(id), new FlowNode("C")), chart.nodes(), id);
+            assertEquals("L_" + id + "_C_0", chart.edges().get(0).id());
+        }
+        assertEquals("C%y", FlowchartParser.parse("graph TD\nA$x-->C%y").edges().get(0).to());
+        var classed = FlowchartParser.parse("graph TD\nA:::k-->B");
+        assertEquals(List.of("A", "B"), classed.nodes().stream().map(FlowNode::id).toList());
+        assertEquals(List.of("k"), classed.nodes().get(0).classes());
+        assertEquals(List.of("L_A_C_0", "L_B_C_0"),
+                FlowchartParser.parse("graph TD\nA & B --> C").edges().stream().map(FlowEdge::id).toList());
+        assertEquals(ArrowHead.CROSS, edge("--x").endHead());
+        for (String op : List.of("--x", "-.->", "==>")) {
+            assertEquals("L_A_B_0", FlowchartParser.parse("graph TD\nA" + op + "B").edges().get(0).id(), op);
+        }
+        assertEquals(List.of(new FlowNode("A"), new FlowNode("B")),
+                FlowchartParser.parse("graph TD\nA-->B %% note").nodes());
+    }
+
+    @Test
+    void ignoresTopLevelDirection() {
+        var chart = FlowchartParser.parse("flowchart TB\ndirection LR");
+        assertEquals(Direction.TB, chart.direction());
+        assertEquals(List.of(), chart.nodes());
+        assertThrows(ParseException.class, () -> FlowchartParser.parse("flowchart TB\ndirection XY"));
+        assertEquals("direction", FlowchartParser.parse("flowchart TB\ndirection --> B").edges().get(0).from());
+    }
+
+    @Test
+    void rendersPunctuatedIdsAsWellFormedXml() throws Exception {
+        String svg = Mermaid.render("flowchart TB\nA'b/c --> D");
+        var document = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(new ByteArrayInputStream(svg.getBytes(StandardCharsets.UTF_8)));
+        assertEquals("svg", document.getDocumentElement().getTagName());
     }
 
     @Test
