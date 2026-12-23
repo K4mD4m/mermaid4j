@@ -1,4 +1,4 @@
-# HTML 4.01 character entity names plus apos, check and cross: name, code point in hex
+# HTML 4.01 character entity names plus apos, check and cross, with HTML5 code points: name, code point in hex
 AElig C6
 Aacute C1
 Acirc C2
@@ -138,7 +138,7 @@ iuml EF
 kappa 3BA
 lArr 21D0
 lambda 3BB
-lang 2329
+lang 27E8
 laquo AB
 larr 2190
 lceil 2308
@@ -198,7 +198,7 @@ psi 3C8
 quot 22
 rArr 21D2
 radic 221A
-rang 232A
+rang 27E9
 raquo BB
 rarr 2192
 rceil 2309

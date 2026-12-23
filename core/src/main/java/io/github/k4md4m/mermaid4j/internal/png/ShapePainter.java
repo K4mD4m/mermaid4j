@@ -20,7 +20,7 @@ import java.util.List;
 final class ShapePainter {
 
     /** The reference drop shadow: black at 6% opacity, moved right and down, not blurred. */
-    private static final Color SHADOW = new Color(0f, 0f, 0f, 0.06f);
+    private static final float SHADOW_OPACITY = 0.06f;
     // SVG's default miter limit; java.awt's own is 10.
     private static final float MITER_LIMIT = 4;
     /** Control point distance of a cubic quarter circle, as a fraction of the radius. */
@@ -88,17 +88,8 @@ final class ShapePainter {
                 : shapes;
         BasicStroke pen = stroke(strokeWidth, style, outline, strokes, budget);
         if (shadow != Shadow.NONE) {
-            // The reference shadow is cast by the whole painted node, so the stroke widens it too.
-            Area union = new Area();
-            for (Shape s : shapes) {
-                union.add(new Area(s));
-            }
-            for (Shape s : strokes) {
-                union.add(new Area(pen.createStrokedShape(s)));
-            }
-            g.setColor(SHADOW);
-            g.fill(AffineTransform.getTranslateInstance(shadow.offset, shadow.offset)
-                    .createTransformedShape(union));
+            int strokeAlpha = strokeWidth > 0 ? stroke.getAlpha() : 0;
+            paintShadow(g, shadow, shapes, fill.getAlpha(), strokes, pen, strokeAlpha);
         }
         g.setColor(fill);
         for (Shape s : shapes) {
@@ -119,6 +110,42 @@ final class ShapePainter {
             snapped.forEach(g::fill);
         }
         g.setTransform(toDevice);
+    }
+
+    /**
+     * Draws the shadow of what is painted: like the CSS drop shadow it scales with the alpha of what casts it.
+     * Where the fill and the stroke overlap, the stronger of the two counts.
+     */
+    private static void paintShadow(Graphics2D g, Shadow shadow, List<Shape> fills, int fillAlpha,
+            List<Shape> strokes, BasicStroke pen, int strokeAlpha) {
+        Area fillArea = new Area();
+        if (fillAlpha > 0) {
+            fills.forEach(s -> fillArea.add(new Area(s)));
+        }
+        Area strokeArea = new Area();
+        if (strokeAlpha > 0) {
+            strokes.forEach(s -> strokeArea.add(new Area(pen.createStrokedShape(s))));
+        }
+        boolean fillStronger = fillAlpha >= strokeAlpha;
+        Area strong = fillStronger ? fillArea : strokeArea;
+        Area weak = fillStronger ? strokeArea : fillArea;
+        if (fillAlpha == strokeAlpha) {
+            // One silhouette, so that no antialiasing seam shows between the two.
+            strong.add(weak);
+            weak.reset();
+        } else {
+            weak.subtract(strong);
+        }
+        castShadow(g, shadow, strong, Math.max(fillAlpha, strokeAlpha));
+        castShadow(g, shadow, weak, Math.min(fillAlpha, strokeAlpha));
+    }
+
+    private static void castShadow(Graphics2D g, Shadow shadow, Area area, int alpha) {
+        if (area.isEmpty()) {
+            return;
+        }
+        g.setColor(new Color(0f, 0f, 0f, SHADOW_OPACITY * alpha / 255f));
+        g.fill(AffineTransform.getTranslateInstance(shadow.offset, shadow.offset).createTransformedShape(area));
     }
 
     /**
