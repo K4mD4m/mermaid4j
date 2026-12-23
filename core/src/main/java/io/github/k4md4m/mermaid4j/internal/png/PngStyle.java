@@ -13,7 +13,7 @@ import java.util.OptionalDouble;
 
 /**
  * The few style properties the PNG renderer honours: {@code fill}, {@code stroke}, {@code stroke-width},
- * {@code stroke-dasharray} and {@code color}. Everything else, and every value that does not parse, is
+ * {@code stroke-dasharray}, {@code color}, and for edges {@code opacity} and {@code stroke-opacity}. Everything else, and every value that does not parse, is
  * ignored so that the theme default applies. Input is parsed by hand, without regular expressions.
  *
  * @param fill the fill colour
@@ -21,9 +21,12 @@ import java.util.OptionalDouble;
  * @param strokeWidth the stroke width in pixels, at most {@link #MAX_STROKE_WIDTH}
  * @param dashes the dash pattern; an empty list means a solid line
  * @param color the text colour
+ * @param opacity the opacity of a line and its markers, 0 to 1
+ * @param strokeOpacity the further opacity of the line alone, 0 to 1
  */
 record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble strokeWidth,
-        Optional<List<Float>> dashes, Optional<Color> color) {
+        Optional<List<Float>> dashes, Optional<Color> color, OptionalDouble opacity,
+        OptionalDouble strokeOpacity) {
 
     /** The widest stroke that is drawn. */
     static final double MAX_STROKE_WIDTH = 20;
@@ -65,7 +68,7 @@ record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble str
 
     /** A style that sets nothing. */
     static final PngStyle NONE = new PngStyle(Optional.empty(), Optional.empty(), OptionalDouble.empty(),
-            Optional.empty(), Optional.empty());
+            Optional.empty(), Optional.empty(), OptionalDouble.empty(), OptionalDouble.empty());
 
     PngStyle {
         dashes = dashes.map(List::copyOf);
@@ -73,13 +76,15 @@ record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble str
 
     /** This style with {@code fallback} as the text colour if it sets none. */
     PngStyle withColor(Color fallback) {
-        return new PngStyle(fill, stroke, strokeWidth, dashes, color.or(() -> Optional.of(fallback)));
+        return new PngStyle(fill, stroke, strokeWidth, dashes, color.or(() -> Optional.of(fallback)),
+                opacity, strokeOpacity);
     }
 
     /** This style with the given line colour and width where it sets none. */
     PngStyle withStroke(Color fallback, double fallbackWidth) {
         return new PngStyle(fill, stroke.or(() -> Optional.of(fallback)),
-                OptionalDouble.of(strokeWidth.orElse(fallbackWidth)), dashes, color);
+                OptionalDouble.of(strokeWidth.orElse(fallbackWidth)), dashes, color,
+                opacity, strokeOpacity);
     }
 
     /**
@@ -156,6 +161,8 @@ record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble str
         Slot<Double> width = new Slot<>();
         Slot<List<Float>> dashes = new Slot<>();
         Slot<Color> color = new Slot<>();
+        Slot<Double> opacity = new Slot<>();
+        Slot<Double> strokeOpacity = new Slot<>();
         for (String declaration : declarations) {
             int colon = declaration.indexOf(':');
             if (colon <= 0) {
@@ -174,12 +181,28 @@ record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble str
                 case "color" -> color.offer(parseColor(value), important);
                 case "stroke-width" -> width.offer(parseWidth(value), important);
                 case "stroke-dasharray" -> dashes.offer(parseDashes(value), important);
+                case "opacity" -> opacity.offer(parseOpacity(value), important);
+                case "stroke-opacity" -> strokeOpacity.offer(parseOpacity(value), important);
                 default -> { }
             }
         }
         return new PngStyle(Optional.ofNullable(fill.value), Optional.ofNullable(stroke.value),
-                width.value == null ? OptionalDouble.empty() : OptionalDouble.of(width.value),
-                Optional.ofNullable(dashes.value), Optional.ofNullable(color.value));
+                optional(width.value), Optional.ofNullable(dashes.value), Optional.ofNullable(color.value),
+                optional(opacity.value), optional(strokeOpacity.value));
+    }
+
+    private static OptionalDouble optional(Double value) {
+        return value == null ? OptionalDouble.empty() : OptionalDouble.of(value);
+    }
+
+    /** A plain number clamped to 0..1, or {@code null}. */
+    private static Double parseOpacity(String value) {
+        boolean negative = value.startsWith("-");
+        double v = number(negative ? value.substring(1) : value);
+        if (Double.isNaN(v)) {
+            return null;
+        }
+        return negative ? 0 : Math.min(v, 1);
     }
 
     /** A property value with the rule that an {@code !important} value is only replaced by another one. */
