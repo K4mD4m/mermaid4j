@@ -8,18 +8,20 @@ import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.Stroke;
 import io.github.k4md4m.mermaid4j.internal.render.EdgeHops;
+import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Arc2D;
-import java.awt.geom.Area;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.FlatteningPathIterator;
 import java.awt.geom.Path2D;
 import java.awt.geom.PathIterator;
 import java.awt.geom.Rectangle2D;
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -90,9 +92,7 @@ final class EdgePainter {
         Path2D path = dagre ? basis(points) : rounded(points, hops);
         Color ink = style.stroke().orElse(INK);
         double opacity = style.opacity().orElse(1);
-        Color lineInk = faded(ink, opacity * style.strokeOpacity().orElse(1));
-        Color markerInk = faded(ink, opacity);
-        g.setColor(lineInk);
+        Color lineInk = faded(ink, style.strokeOpacity().orElse(1));
         double width = style.strokeWidth().orElse(edge.stroke() == Stroke.THICK ? THICK_WIDTH : WIDTH);
         double length = length(path);
         float[] dashes = style.dashes().isPresent() ? userDashes(style, length, budget)
@@ -103,34 +103,55 @@ final class EdgePainter {
             addMarker(markers, edge.startHead(), false, !plain, tips.get(0), tips.get(1));
             addMarker(markers, edge.endHead(), true, !plain, tips.get(3), tips.get(2));
         }
+        BasicStroke stroke = null;
         if (dashes == null || dashes.length > 0) {
-            BasicStroke stroke = dashes == null
+            stroke = dashes == null
                     ? new BasicStroke((float) width, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, MITER_LIMIT)
                     : new BasicStroke((float) width, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, MITER_LIMIT,
                             dashes, 0);
+        }
+        if (opacity >= 1) {
+            draw(g, path, stroke, lineInk, markers, ink);
+            return;
+        }
+        // The line and its markers fade as one group, so they are drawn opaque on a layer first.
+        Rectangle2D bounds = path.getBounds2D();
+        for (Placed marker : markers) {
+            bounds.add(marker.place().createTransformedShape(marker.marker().shape).getBounds2D());
+        }
+        double pad = Math.max(width, THICK_WIDTH) * MITER_LIMIT;
+        Rectangle area = g.getTransform()
+                .createTransformedShape(new Rectangle2D.Double(bounds.getX() - pad, bounds.getY() - pad,
+                        bounds.getWidth() + 2 * pad, bounds.getHeight() + 2 * pad))
+                .getBounds()
+                .intersection(g.getDeviceConfiguration().getBounds());
+        if (area.isEmpty()) {
+            return;
+        }
+        BufferedImage layer = new BufferedImage(area.width, area.height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D over = layer.createGraphics();
+        over.setRenderingHints(g.getRenderingHints());
+        over.translate(-area.x, -area.y);
+        over.transform(g.getTransform());
+        draw(over, path, stroke, lineInk, markers, ink);
+        over.dispose();
+        Graphics2D flat = (Graphics2D) g.create();
+        flat.setTransform(new AffineTransform());
+        flat.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) opacity));
+        flat.drawImage(layer, area.x, area.y, null);
+        flat.dispose();
+    }
+
+    /** Draws the line, unless {@code stroke} is null, and then the markers over it. */
+    private static void draw(Graphics2D g, Path2D path, BasicStroke stroke, Color lineInk, List<Placed> markers,
+            Color markerInk) {
+        if (stroke != null) {
+            g.setColor(lineInk);
             g.setStroke(stroke);
-            Shape clip = g.getClip();
-            // A translucent marker must not show the line beneath it: the two fade as one group.
-            if (opacity < 1) {
-                Rectangle2D bounds = path.getBounds2D();
-                double pad = width * MITER_LIMIT;
-                Area outside = new Area(new Rectangle2D.Double(bounds.getX() - pad, bounds.getY() - pad,
-                        bounds.getWidth() + 2 * pad, bounds.getHeight() + 2 * pad));
-                for (Placed marker : markers) {
-                    outside.subtract(marker.area());
-                }
-                g.clip(outside);
-            }
             g.draw(path);
-            g.setClip(clip);
         }
         for (Placed marker : markers) {
-            if (opacity < 1) {
-                g.setColor(markerInk);
-                g.fill(marker.area());
-            } else {
-                paintMarker(g, markerInk, marker);
-            }
+            paintMarker(g, markerInk, marker);
         }
     }
 
@@ -431,15 +452,6 @@ final class EdgePainter {
 
     /** A marker and the transform that puts it on the line. */
     private record Placed(Marker marker, AffineTransform place) {
-
-        /** Fill and stroke as one area, so that a translucent colour is laid once. */
-        Area area() {
-            Area area = new Area(marker.shape);
-            if (marker.strokeWidth > 0) {
-                area.add(new Area(marker.pen().createStrokedShape(marker.shape)));
-            }
-            return area.createTransformedArea(place);
-        }
     }
 
     /**

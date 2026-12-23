@@ -92,6 +92,14 @@ class EdgePainterTest {
     }
 
     @Test
+    void translucentWideLineHasNoSeamAtTheHead() {
+        BufferedImage image = arrow(PngStyle.parse(List.of("opacity:0.5", "stroke-width:4px")));
+        for (int x = 5; x <= 55; x++) {
+            assertEquals(127, red(image, x, 20), 3, "x=" + x);
+        }
+    }
+
+    @Test
     void strokeOpacityFadesOnlyTheLine() {
         BufferedImage image = arrow(PngStyle.parse(List.of("stroke-opacity:0.5")));
         assertEquals(128, red(image, 20, 20), 3);
