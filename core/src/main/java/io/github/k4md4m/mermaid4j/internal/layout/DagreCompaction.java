@@ -30,7 +30,6 @@ import java.util.Set;
  */
 final class DagreCompaction {
 
-    private static final double NODE_SEPARATION = 50;
     private static final double EDGE_SEPARATION = 20;
 
     private DagreCompaction() {}
@@ -41,9 +40,12 @@ final class DagreCompaction {
      *
      * @param graph the graph with its dummy and border nodes
      * @param borders the left and right border nodes of each subgraph
+     * @param nodeSeparation the distance between two neighboring nodes of a layer
      */
     static void positionX(
-            DagreGraph<NodeData, EdgeData> graph, Map<String, DagreNormalize.Borders> borders) {
+            DagreGraph<NodeData, EdgeData> graph,
+            Map<String, DagreNormalize.Borders> borders,
+            double nodeSeparation) {
         List<List<String>> layers = layers(graph);
         Set<Conflict> conflicts =
                 new LinkedHashSet<>(DagreAlignment.findType1Conflicts(graph, layers));
@@ -68,7 +70,8 @@ final class DagreCompaction {
                     graph,
                     right ? mirrored : layers,
                     alignment,
-                    right ? leftBorders : rightBorders);
+                    right ? leftBorders : rightBorders,
+                    nodeSeparation);
             if (right) {
                 xs.replaceAll((id, x) -> -x);
             }
@@ -106,7 +109,8 @@ final class DagreCompaction {
             DagreGraph<NodeData, EdgeData> graph,
             List<List<String>> layers,
             Alignment alignment,
-            Set<String> fixed) {
+            Set<String> fixed,
+            double nodeSeparation) {
         Map<String, String> root = alignment.root();
         // The block graph: the least distance from each block to the blocks right after it.
         Map<String, Map<String, Double>> before = new LinkedHashMap<>();
@@ -119,7 +123,7 @@ final class DagreCompaction {
                 after.computeIfAbsent(block, key -> new LinkedHashMap<>());
                 if (i > 0) {
                     String u = layer.get(i - 1);
-                    double separation = separation(graph, u, v);
+                    double separation = separation(graph, u, v, nodeSeparation);
                     before.get(block).merge(root.get(u), separation, Math::max);
                     after.get(root.get(u)).merge(block, separation, Math::max);
                 }
@@ -178,14 +182,14 @@ final class DagreCompaction {
 
     /** Returns the least distance between the centers of two neighbors in a layer. */
     private static double separation(
-            DagreGraph<NodeData, EdgeData> graph, String u, String v) {
+            DagreGraph<NodeData, EdgeData> graph, String u, String v, double nodeSeparation) {
         NodeData first = graph.nodeAttributes(u);
         NodeData second = graph.nodeAttributes(v);
-        return first.width / 2 + margin(first) + margin(second) + second.width / 2;
+        return first.width / 2 + margin(first, nodeSeparation) + margin(second, nodeSeparation) + second.width / 2;
     }
 
-    private static double margin(NodeData node) {
-        return (node.dummy == Dummy.NONE ? NODE_SEPARATION : EDGE_SEPARATION) / 2;
+    private static double margin(NodeData node, double nodeSeparation) {
+        return (node.dummy == Dummy.NONE ? nodeSeparation : EDGE_SEPARATION) / 2;
     }
 
     /** Returns the first of the alignments that spans the least, node widths included. */
