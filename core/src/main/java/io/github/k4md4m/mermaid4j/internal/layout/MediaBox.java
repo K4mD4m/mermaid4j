@@ -12,6 +12,7 @@ public final class MediaBox {
 
     private static final double DEFAULT_SIZE = 48;
     private static final double ICON_PADDING = 15;
+    private static final double CIRCLE_PADDING = 20;
     private static final double MAX_SIZE = 10_000;
 
     private MediaBox() {
@@ -31,9 +32,11 @@ public final class MediaBox {
     }
 
     /**
-     * Computes the size of the icon or image itself, without its label. An icon is a square of the larger of
-     * {@code h} and {@code w} (48 by default) plus 15; an image is {@code w} by {@code h}, square if {@code w}
-     * is missing. The image file is never read.
+     * Computes the size of the icon or image itself, without its label. The size of an icon is the larger of
+     * {@code h} and {@code w}, each 48 by default. An icon without a form is a square of that size; the square
+     * and rounded forms add 15; the circle form is as wide and high as its diameter, the size times the square
+     * root of 2 plus 40. An image is {@code w} by {@code h}, square if {@code w} is missing. The image file is
+     * never read.
      *
      * @param shape an icon or image shape
      * @param metadata the node metadata
@@ -47,7 +50,12 @@ public final class MediaBox {
             return new double[] {Double.isNaN(w) ? height : w, height};
         }
         double icon = Math.max(Double.isNaN(h) ? DEFAULT_SIZE : h, Double.isNaN(w) ? DEFAULT_SIZE : w);
-        return new double[] {icon + ICON_PADDING, icon + ICON_PADDING};
+        double side = switch (shape) {
+            case ICON_SQUARE, ICON_ROUNDED -> icon + ICON_PADDING;
+            case ICON_CIRCLE -> icon * Math.sqrt(2) + 2 * CIRCLE_PADDING;
+            default -> icon;
+        };
+        return new double[] {side, side};
     }
 
     private static double value(Map<String, String> metadata, String key) {
