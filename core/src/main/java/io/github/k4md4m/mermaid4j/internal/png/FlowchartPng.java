@@ -273,12 +273,13 @@ public final class FlowchartPng {
             g.translate(box.cx(), box.cy());
             AffineTransform centred = g.getTransform();
             g.translate(0, mediaShift(node, box));
-            PngStyle style = node == null ? PngStyle.NONE
+            // A box without a node is a collapsed subgraph.
+            PngStyle style = node == null ? style(chart, subgraphs.get(box.id()))
                     : PngStyle.resolveNode(chart.classDefs(), node.classes(), node.styles());
             // The reference draws the text shape as a bare rect without frame, fill or shadow.
             FlowSubgraph collapsed = node == null ? subgraphs.get(box.id()) : null;
             if (collapsed != null && collapsed.collapsed()) {
-                drawCollapsedGroup(g, box, clusterColors(chart, indices, box.id()), nodeStrokeWidth, budget);
+                drawCollapsedGroup(g, box, style, clusterColors(chart, indices, box.id()), nodeStrokeWidth, budget);
             } else if (node != null && MediaBox.isMedia(node.shape())) {
                 boolean icon = MediaPainter.isIcon(node.shape());
                 ShapePainter.paint(g, outline(node, box), style, NODE_FILL,
@@ -302,11 +303,11 @@ public final class FlowchartPng {
     }
 
     /** A collapsed group: rounded box, dashed separator below the title and three indicator dots. */
-    private static void drawCollapsedGroup(Graphics2D g, NodeBox box, ClusterPalette.Pair colors,
+    private static void drawCollapsedGroup(Graphics2D g, NodeBox box, PngStyle style, ClusterPalette.Pair colors,
             double strokeWidth, DashBudget budget) {
         ShapeOutline rect = new ShapeOutline(List.of(new ShapeOutline.Rect(-box.width() / 2, -box.height() / 2,
                 box.width(), box.height(), COLLAPSED_RADIUS)));
-        ShapePainter.paint(g, rect, PngStyle.NONE, colors.fill(), colors.stroke(), strokeWidth,
+        ShapePainter.paint(g, rect, style, colors.fill(), colors.stroke(), strokeWidth,
                 ShapePainter.Shadow.NONE, false, budget);
         double labelBottom = -(COLLAPSED_SEPARATOR_GAP + COLLAPSED_INDICATOR_ROW) / 2 + box.labelHeight() / 2;
         double separatorY = labelBottom + COLLAPSED_SEPARATOR_GAP;
@@ -335,7 +336,7 @@ public final class FlowchartPng {
                 TextPainter.paintBlock(g, TextPainter.plainRows(sub.title(), NODE_WRAP_WIDTH, LABEL_FONT_SIZE),
                         LABEL_FONT_SIZE, TextPainter.Rows.html(LABEL_FONT_SIZE), 0,
                         -(COLLAPSED_SEPARATOR_GAP + COLLAPSED_INDICATOR_ROW) / 2,
-                        PngStyle.NONE.withColor(labelInk(chart)));
+                        style.withColor(labelInk(chart)));
             }
             return;
         }

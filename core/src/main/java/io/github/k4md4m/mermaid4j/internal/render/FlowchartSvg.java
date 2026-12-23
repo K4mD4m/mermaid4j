@@ -316,7 +316,7 @@ public final class FlowchartSvg {
         for (NodeBox box : layout.nodes()) {
             FlowSubgraph collapsed = collapsedSubgraph(chart, box.id());
             if (collapsed != null) {
-                collapsedGroup(w, collapsed, box, look, colors);
+                collapsedGroup(w, collapsed, box, look, colors, InlineStyle.of(chart.classDefs(), collapsed));
                 continue;
             }
             for (int i = 0; i < chart.nodes().size(); i++) {
@@ -341,21 +341,21 @@ public final class FlowchartSvg {
 
     /** Writes a collapsed subgraph: rounded box, title, dashed separator and three indicator dots. */
     private static void collapsedGroup(SvgWriter w, FlowSubgraph sub, NodeBox box, String look,
-            Map<String, Integer> colors) {
+            Map<String, Integer> colors, InlineStyle style) {
         double x = -box.width() / 2;
         double y = -box.height() / 2;
         double labelShift = -(COLLAPSED_SEPARATOR_GAP + COLLAPSED_INDICATOR_ROW) / 2;
         double separatorY = y + PADDING + box.labelHeight() + COLLAPSED_SEPARATOR_GAP;
         w.start("g", colored(colors, sub.id(), "class", "node", "id", SVG_ID + "-" + sub.id(), "data-look", look,
                 "transform", "translate(" + num(box.cx()) + ", " + num(box.cy()) + ")"));
-        w.empty("rect", "class", "basic label-container collapsed-group", "rx", "8", "ry", "8", "x", num(x),
-                "y", num(y), "width", num(box.width()), "height", num(box.height()));
-        w.start("g", "class", "label", "transform",
-                "translate(" + num(-box.labelWidth() / 2) + ", " + num(-box.labelHeight() / 2 + labelShift) + ")");
+        w.empty("rect", styled(style.shape(), "class", "basic label-container collapsed-group", "rx", "8", "ry", "8",
+                "x", num(x), "y", num(y), "width", num(box.width()), "height", num(box.height())));
+        w.start("g", styled(style.label(), "class", "label", "transform",
+                "translate(" + num(-box.labelWidth() / 2) + ", " + num(-box.labelHeight() / 2 + labelShift) + ")"));
         htmlLabel(w, box.labelWidth(), box.labelHeight(),
                 "display: table-cell; white-space: nowrap; line-height: 1.5; max-width: " + num(NODE_WRAP_WIDTH)
                         + "px; text-align: center;",
-                "nodeLabel", "", plain(sub.title()), sub.titleType() == LabelType.MARKDOWN, false);
+                "nodeLabel", style.label(), plain(sub.title()), sub.titleType() == LabelType.MARKDOWN, false);
         w.end();
         w.empty("line", "class", "collapsed-separator", "x1", num(x + PADDING), "y1", num(separatorY),
                 "x2", num(x + box.width() - PADDING), "y2", num(separatorY), "stroke-dasharray", "3, 3");
