@@ -28,6 +28,9 @@ final class StatementParser {
     /** Declarations per {@code linkStyle}; default styles are copied to edges, so this bounds that. */
     static final int MAX_LINK_STYLES = 100;
 
+    private static final List<String> KEYWORDS =
+            List.of("subgraph", "direction", "classDef", "class", "style", "linkStyle", "click");
+
     private final int maxNodes;
     private final int maxEdges;
     private final int maxSubgraphs;
@@ -219,6 +222,20 @@ final class StatementParser {
         }
         parts.add(cur.toString());
         return parts;
+    }
+
+    /** Returns whether a statement declares nodes or edges: it is not blank and has no leading keyword. */
+    static boolean isNodeStatement(String statement) {
+        String s = statement.strip();
+        if (s.isEmpty() || s.equals("end") || s.equals("subgraph")) {
+            return false;
+        }
+        for (String keyword : KEYWORDS) {
+            if (startsWithKeyword(s, keyword)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void statement() {
