@@ -86,6 +86,27 @@ class LabelTextTest {
     }
 
     @Test
+    void mapsWindows1252NumericCodes() {
+        assertEquals("\u20AC \u2013 \u0178", LabelText.decodeEntities("#128; #150; #159;"));
+        assertEquals("\u0081\u008D\u008F\u0090\u009D", LabelText.decodeEntities("#129;#141;#143;#144;#157;"));
+        assertEquals("\u007F\u00A0", LabelText.decodeEntities("#127;#160;"));
+    }
+
+    @Test
+    void replacesInvalidNumericCodes() {
+        for (String code : new String[] {"0", "55296", "57343", "1114112", "99999999999"}) {
+            assertEquals("\uFFFD", LabelText.decodeEntities("#" + code + ";"), code);
+        }
+        assertEquals("\uD7FF\uE000", LabelText.decodeEntities("#55295;#57344;"));
+        assertEquals(Character.toString(0x10FFFF), LabelText.decodeEntities("#1114111;"));
+    }
+
+    @Test
+    void decodesAngleBracketNamesLikeHtml5() {
+        assertEquals("\u27E8x\u27E9 \u27E8\u27E9", LabelText.decodeEntities("#lang;x#rang; &lang;&rang;"));
+    }
+
+    @Test
     void readsLineBreakTags() {
         for (String source : new String[] {"a<br>b", "a<br/>b", "a<BR />b", "a\\nb"}) {
             assertEquals("a\nb", LabelText.parse(source).plainText(), source);

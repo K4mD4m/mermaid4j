@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.k4md4m.mermaid4j.internal.png;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -70,6 +71,18 @@ class TextPainterTest {
 
     private static List<MarkdownRows.Word> row(String text, boolean bold, boolean italic) {
         return List.of(new MarkdownRows.Word(text, bold, italic));
+    }
+
+    @Test
+    void drawsNothingForInvisibleCharacters() {
+        int[] expected = pixels("ab");
+        assertArrayEquals(expected, pixels("a\uFE0Fb"));
+        assertArrayEquals(expected, pixels("a\u00ADb"));
+    }
+
+    private static int[] pixels(String text) {
+        BufferedImage image = paint(List.of(row(text, false, false)), TextPainter.Rows.html(14));
+        return image.getRGB(0, 0, SIZE, SIZE, null, 0, SIZE);
     }
 
     @Test

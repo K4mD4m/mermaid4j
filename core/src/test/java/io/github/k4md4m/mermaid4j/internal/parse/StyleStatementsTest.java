@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.github.k4md4m.mermaid4j.internal.model.ClassDef;
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
+import io.github.k4md4m.mermaid4j.internal.model.FlowSubgraph;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import java.util.List;
@@ -42,6 +43,21 @@ class StyleStatementsTest {
     void repeatedClassDefAppends() {
         Flowchart chart = parse("classDef a fill:red\nclassDef a stroke:blue");
         assertEquals(List.of("fill:red", "stroke:blue"), chart.classDefs().get("a").styles());
+    }
+
+    @Test
+    void stylesSubgraphBeforeAndAfterItsDeclaration() {
+        Flowchart chart = parse("style s fill:#f00\nsubgraph s\nA\nend\nstyle s stroke:#0f0,color:#00f");
+        assertEquals(List.of("fill:#f00", "stroke:#0f0", "color:#00f"), chart.subgraphs().get(0).styles());
+        assertEquals(List.of("A"), chart.nodes().stream().map(FlowNode::id).toList());
+    }
+
+    @Test
+    void stylesOnlyTheNamedNestedSubgraphEvenWhenReopened() {
+        Flowchart chart = parse("subgraph o\nsubgraph i\nA\nend\nend\nstyle i fill:red\nsubgraph i\nB\nend");
+        for (FlowSubgraph sub : chart.subgraphs()) {
+            assertEquals("i".equals(sub.id()) ? List.of("fill:red") : List.of(), sub.styles());
+        }
     }
 
     @Test
