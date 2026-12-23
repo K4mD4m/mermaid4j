@@ -2,6 +2,7 @@
 package io.github.k4md4m.mermaid4j.internal.layout;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -68,6 +69,25 @@ class LongEdgeLayoutTest {
     }
 
     @Test
+    void putsTheLabelOfALongEdgeOnItsLaneInTheGapItWidens() {
+        Layout layout = layout("flowchart TB; A-->B-->C; A-->|skip|C");
+
+        EdgeRoute skip = layout.edges().get(2);
+        NodeBox b = layout.nodes().get(1);
+        assertEquals(107.5, skip.label().y(), 0.5);
+        assertTrue(skip.label().x() - skip.labelWidth() / 2 >= b.cx() + b.width() / 2 + 20 - 0.5, skip.toString());
+        assertTrue(skip.points().stream().filter(p -> Math.abs(p.x() - skip.label().x()) <= 0.5).count() == 2,
+                skip.toString());
+    }
+
+    @Test
+    void putsTheLabelOfAnEdgeAcrossThreeRanksInTheMiddleGap() {
+        Layout layout = layout("flowchart TB; A-->B-->C-->D; A-->|skip|D");
+
+        assertEquals(192.5, layout.edges().get(3).label().y(), 0.5);
+    }
+
+    @Test
     void noEdgeCrossesANodeItDoesNotEndAt() {
         for (String source : new String[] {"flowchart TB; A-->B-->C; A-->C", "flowchart LR; A-->B-->C; A-->C",
                 "flowchart BT; A-->B-->C; A-->C", "flowchart RL; A-->B-->C-->A", "flowchart TB; A-->C; A-->B-->C",
@@ -129,7 +149,10 @@ class LongEdgeLayoutTest {
         assertNull(LongEdgeLayout.of(FlowchartParser.parse("flowchart TB; A-->B"), new int[] {0, 1},
                 Map.of("A", new double[] {152, 45}, "B", new double[] {152, 45}), Map.of(), false));
         assertNull(of("flowchart TB; A; B; C-->C", new int[] {0, 0, 0}));
-        assertNull(of("flowchart TB; A-->B-->C; A-->|x|C", skipping));
+        assertNotNull(of("flowchart TB; A-->B-->C; A-->|x|C", skipping));
+        assertNull(LongEdgeLayout.of(FlowchartParser.parse("flowchart TB; A-->B-->C; A-->|x|C"), skipping,
+                Map.of("A", new double[] {152, 45}, "B", new double[] {152, 45}, "C", new double[] {152, 45}),
+                Map.of(), false));
         assertNull(of("flowchart TB\nsubgraph s\nA-->B-->C\nA-->C\nend", skipping));
         assertNull(of("flowchart TB; A-->B-->C; A-->C", new int[] {0, 1, LongEdgeLayout.MAX_DUMMIES + 2}));
     }

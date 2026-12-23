@@ -33,7 +33,10 @@ final class BrandesKoepf {
     /** The position of the leftmost item, the padding of an ELK graph. */
     private static final double MARGIN = 12;
 
-    /** A node, or a dummy where a long edge passes a layer; the edge runs at its left side. */
+    /**
+     * A node, or a dummy where a long edge passes a layer. The edge runs at the left side of a dummy, or at
+     * the middle of one that is widened to the edge's label.
+     */
     record Item(String id, double width, boolean dummy) {
         static Item node(String id, double width) {
             return new Item(id, width, false);

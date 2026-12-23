@@ -4,6 +4,8 @@ package io.github.k4md4m.mermaid4j.internal.layout;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
+import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.parse.FlowchartParser;
 import io.github.k4md4m.mermaid4j.internal.render.ViewBox;
 import java.util.List;
@@ -498,6 +500,53 @@ class NaiveLayoutTest {
                     && e.label().x() + e.labelWidth() / 2 <= l.x() + l.width()
                     && e.label().y() - e.labelHeight() / 2 >= l.y()
                     && e.label().y() + e.labelHeight() / 2 <= l.y() + l.height(), "label outside: " + e);
+        }
+    }
+
+    @Test
+    void labelledLongEdgesGoAroundNodes() {
+        for (String direction : new String[] {"TB", "BT", "LR", "RL"}) {
+            for (String edges : new String[] {
+                    "A-->B-->C; A-->|skip|C",
+                    "A{ok?}-->|yes|B-->C; A-->|no|C",
+                    "A-->B-->C-->D; A-->|skip|D",
+                    "A-->B-->C; C-->|retry|A",
+                    // a short label wider than its lower node, beside the lane
+                    "A-->|a label that is much wider than its node|B-->C; A-->|skip|C",
+                    "A-->B-->C; A-->|the first way round|C; A-->|the second way round|C"}) {
+                String source = "flowchart " + direction + "; " + edges;
+                assertEdgesAroundNodes(source, direction.equals("LR") || direction.equals("RL") ? 0.51 : 0.01);
+            }
+        }
+    }
+
+    private static void assertEdgesAroundNodes(String source, double off) {
+        Flowchart chart = FlowchartParser.parse(source);
+        Layout l = NaiveLayout.layout(chart);
+        for (EdgeRoute e : l.edges()) {
+            FlowEdge edge = chart.edges().get(e.index());
+            for (NodeBox n : l.nodes()) {
+                for (int i = 1; i < e.points().size(); i++) {
+                    Point p = e.points().get(i - 1);
+                    Point q = e.points().get(i);
+                    boolean apart = Math.max(p.x(), q.x()) <= n.cx() - n.width() / 2
+                            || Math.min(p.x(), q.x()) >= n.cx() + n.width() / 2
+                            || Math.max(p.y(), q.y()) <= n.cy() - n.height() / 2
+                            || Math.min(p.y(), q.y()) >= n.cy() + n.height() / 2;
+                    assertTrue(apart || n.id().equals(edge.from()) || n.id().equals(edge.to()),
+                            source + ": edge " + e.index() + " crosses " + n.id());
+                }
+                assertTrue(e.labelWidth() == 0 || clearance(e, n.cx(), n.cy(), n.width(), n.height()) >= 0,
+                        source + ": label of edge " + e.index() + " on " + n.id());
+            }
+            if (e.labelWidth() > 0) {
+                assertTrue(onPath(e) <= off, source + ": label off its route: " + e);
+                for (EdgeRoute o : l.edges()) {
+                    assertTrue(o.index() <= e.index() || o.labelWidth() == 0
+                            || clearance(e, o.label().x(), o.label().y(), o.labelWidth(), o.labelHeight()) >= 0,
+                            source + ": labels " + e.index() + " and " + o.index());
+                }
+            }
         }
     }
 
