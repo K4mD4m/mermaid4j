@@ -223,7 +223,7 @@ public final class FlowchartPng {
         int position = 0;
         for (EdgeRoute route : layout.edges()) {
             FlowEdge edge = chart.edges().get(route.index());
-            PngStyle style = PngStyle.resolve(chart.classDefs(), edge.classes(), List.of());
+            PngStyle style = PngStyle.resolve(chart.classDefs(), edge.classes(), edge.styles());
             if (defaultTheme(chart)) {
                 style = style.withStroke(DEFAULT_INK,
                         edge.stroke() == Stroke.THICK ? EdgePainter.THICK_WIDTH : DEFAULT_STROKE_WIDTH);
@@ -247,7 +247,7 @@ public final class FlowchartPng {
                 TextPainter.paintBlock(g, TextPainter.edgeRows(edge.label(), edge.labelType() == LabelType.MARKDOWN,
                         EDGE_WRAP_WIDTH, LABEL_FONT_SIZE), LABEL_FONT_SIZE, rows(chart), route.label().x(),
                         route.label().y(),
-                        PngStyle.resolve(chart.classDefs(), edge.classes(), List.of()).withColor(labelInk(chart)));
+                        PngStyle.resolve(chart.classDefs(), edge.classes(), edge.styles()).withColor(labelInk(chart)));
             }
         }
     }

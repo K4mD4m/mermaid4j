@@ -41,6 +41,33 @@ class FlowchartParserTest {
         assertThrows(ParseException.class, () -> FlowchartParser.parse("flowchart XY"));
     }
 
+    @ParameterizedTest
+    @CsvSource({">, LR", "<, RL", "^, BT", "v, TB"})
+    void readsSymbolDirections(String symbol, Direction expected) {
+        for (String keyword : List.of("flowchart", "graph")) {
+            Flowchart chart = FlowchartParser.parse(keyword + " " + symbol + "\n  A-->B");
+            assertEquals(expected, chart.direction());
+            assertEquals(List.of("A", "B"), chart.nodes().stream().map(FlowNode::id).toList());
+            assertEquals(expected, FlowchartParser.parse(keyword + " " + symbol + ";").direction());
+        }
+    }
+
+    @Test
+    void readsFlowchartElkHeader() {
+        Flowchart chart = FlowchartParser.parse(
+                "---\nconfig:\n  layout: dagre\n---\nflowchart-elk LR\n  A-->B");
+        assertEquals(Direction.LR, chart.direction());
+        assertEquals("elk", chart.config().layout());
+        assertEquals(List.of("A", "B"), chart.nodes().stream().map(FlowNode::id).toList());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"flowchart XY", "flowchart-foo TD", "flowchartelk TD", "flowchart-elkx TD"})
+    void rejectsMalformedHeaderNamingLineOne(String header) {
+        ParseException e = assertThrows(ParseException.class, () -> FlowchartParser.parse(header));
+        assertTrue(e.getMessage().contains("Line 1:"), e.getMessage());
+    }
+
     @Test
     void rejectsMissingHeader() {
         assertThrows(ParseException.class, () -> FlowchartParser.parse("  \n%% only a comment"));
