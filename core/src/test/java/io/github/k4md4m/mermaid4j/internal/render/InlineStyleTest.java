@@ -5,9 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.k4md4m.mermaid4j.internal.model.ClassDef;
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
+import io.github.k4md4m.mermaid4j.internal.model.FlowSubgraph;
+import io.github.k4md4m.mermaid4j.internal.model.LabelType;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -43,6 +46,14 @@ class InlineStyleTest {
         InlineStyle style = of(defs, List.of("c", "missing"), "color:#000");
         assertEquals("fill:red !important;stroke:green !important", style.shape());
         assertEquals("color:#000 !important", style.label());
+    }
+
+    @Test
+    void appliesOnlyOwnClassesToSubgraph() {
+        Map<String, ClassDef> defs = Map.of("default", def("default", "stroke:red"), "c", def("c", "fill:red"));
+        FlowSubgraph subgraph = new FlowSubgraph("s", "s", List.of(), Optional.empty(), Map.of(), LabelType.TEXT,
+                List.of("c"));
+        assertEquals("fill:red !important", InlineStyle.of(defs, subgraph).shape());
     }
 
     @Test
