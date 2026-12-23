@@ -2,6 +2,7 @@
 package io.github.k4md4m.mermaid4j.internal.text;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -15,7 +16,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Display text of a label: line break tags and {@code \n} become line breaks, entity codes such as {@code #9829;} or {@code #quot;} are decoded and Font Awesome
+ * Display text of a label: line break tags and {@code \n} become line breaks, entity codes such as {@code #9829;}, {@code #quot;} or {@code &amp;} are decoded and Font Awesome
  * references such as {@code fa:fa-car} are split out as icon segments.
  *
  * @param segments the text and icon segments in order
@@ -46,18 +47,12 @@ public record LabelText(List<Segment> segments) {
     public static final char MISSING_ICON = '\uE001';
 
     private static final Set<String> BRAND_ONLY = loadBrandNames();
-    private static final Pattern ENTITY = Pattern.compile("#(\\w+);");
+    private static final Map<String, String> NAMED = loadEntityNames();
+    /** {@code #code;} (group 1) or {@code &name;} (group 2). */
+    private static final Pattern ENTITY = Pattern.compile("#(\\w+);|&(\\w+);");
     private static final Pattern ICON = Pattern.compile("(fa[bklrs]?):fa-([\\w-]+)");
     /** A {@code <br>} tag, or a backslash followed by an n. */
     private static final Pattern LINE_BREAK = Pattern.compile("(?i:<br\\s*/?>)|\\\\n");
-    private static final Map<String, String> NAMED = Map.ofEntries(
-            Map.entry("amp", "&"), Map.entry("lt", "<"), Map.entry("gt", ">"),
-            Map.entry("quot", "\""), Map.entry("apos", "'"), Map.entry("nbsp", " "),
-            Map.entry("copy", "©"), Map.entry("reg", "®"), Map.entry("hellip", "…"),
-            Map.entry("mdash", "—"), Map.entry("ndash", "–"), Map.entry("euro", "€"),
-            Map.entry("infin", "∞"), Map.entry("hearts", "♥"), Map.entry("deg", "°"),
-            Map.entry("times", "×"), Map.entry("larr", "←"), Map.entry("rarr", "→"));
-
     /**
      * Creates a label text.
      *
@@ -93,8 +88,10 @@ public record LabelText(List<Segment> segments) {
     }
 
     /**
-     * Replaces entity codes ({@code #35;}, {@code #quot;}) by the characters they stand for. Unknown names
-     * become {@code &name;}, as Mermaid leaves them for the browser.
+     * Replaces entity codes by the characters they stand for, in one pass, so a decoded {@code &} starts no
+     * new entity. The codes are {@code #35;}, {@code #name;} and {@code &name;}, with the case-sensitive
+     * names of HTML 4.01 plus {@code apos}, {@code check} and {@code cross}. An unknown {@code #name;}
+     * becomes {@code &name;}, as Mermaid leaves it for the browser; an unknown {@code &name;} stays as it is.
      *
      * @param text text with entity codes
      * @return the decoded text
@@ -103,7 +100,10 @@ public record LabelText(List<Segment> segments) {
         Matcher m = ENTITY.matcher(text);
         StringBuilder sb = new StringBuilder();
         while (m.find()) {
-            m.appendReplacement(sb, Matcher.quoteReplacement(decodeOne(m.group(1))));
+            String decoded = m.group(1) != null
+                    ? decodeOne(m.group(1))
+                    : NAMED.getOrDefault(m.group(2), m.group());
+            m.appendReplacement(sb, Matcher.quoteReplacement(decoded));
         }
         m.appendTail(sb);
         return sb.toString();
@@ -163,20 +163,35 @@ public record LabelText(List<Segment> segments) {
     }
 
     private static Set<String> loadBrandNames() {
-        Set<String> names = new TreeSet<>();
-        try (var in = LabelText.class.getResourceAsStream("fa-brand-names.txt")) {
+        return new TreeSet<>(resourceLines("fa-brand-names.txt"));
+    }
+
+    private static Map<String, String> loadEntityNames() {
+        Map<String, String> names = new HashMap<>();
+        for (String line : resourceLines("html-entity-names.txt")) {
+            int space = line.indexOf(' ');
+            int codePoint = Integer.parseInt(line.substring(space + 1), 16);
+            names.put(line.substring(0, space), Character.toString(codePoint));
+        }
+        return Map.copyOf(names);
+    }
+
+    /** The lines of a resource next to this class, without empty lines and {@code #} comments. */
+    private static List<String> resourceLines(String resource) {
+        List<String> lines = new ArrayList<>();
+        try (var in = LabelText.class.getResourceAsStream(resource)) {
             if (in == null) {
-                throw new IllegalStateException("missing resource fa-brand-names.txt");
+                throw new IllegalStateException("missing resource " + resource);
             }
             BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
             for (String line = reader.readLine(); line != null; line = reader.readLine()) {
                 if (!line.isEmpty() && line.charAt(0) != '#') {
-                    names.add(line);
+                    lines.add(line);
                 }
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        return names;
+        return lines;
     }
 }
