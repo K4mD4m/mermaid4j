@@ -458,4 +458,93 @@ class NaiveLayoutTest {
         double text = layout("flowchart LR\n  A -->|no| B").edges().get(0).labelWidth();
         assertTrue(icon > text);
     }
+
+    private static double onPath(EdgeRoute e) {
+        double best = Double.MAX_VALUE;
+        for (int i = 1; i < e.points().size(); i++) {
+            Point p = e.points().get(i - 1);
+            Point q = e.points().get(i);
+            double dx = q.x() - p.x();
+            double dy = q.y() - p.y();
+            double length = dx * dx + dy * dy;
+            double t = length == 0 ? 0 : ((e.label().x() - p.x()) * dx + (e.label().y() - p.y()) * dy) / length;
+            t = Math.max(0, Math.min(1, t));
+            best = Math.min(best, Math.hypot(p.x() + t * dx - e.label().x(), p.y() + t * dy - e.label().y()));
+        }
+        return best;
+    }
+
+    /** The free space between a label box and a box around (cx, cy); negative when they intersect. */
+    private static double clearance(EdgeRoute e, double cx, double cy, double width, double height) {
+        return Math.max(Math.abs(e.label().x() - cx) - (e.labelWidth() + width) / 2,
+                Math.abs(e.label().y() - cy) - (e.labelHeight() + height) / 2);
+    }
+
+    private static void assertLabelsApart(String source) {
+        Layout l = layout(source);
+        for (EdgeRoute e : l.edges()) {
+            assertTrue(onPath(e) <= 1, "label off its route: " + e);
+            for (EdgeRoute other : l.edges()) {
+                if (other.index() > e.index()) {
+                    double free = clearance(e, other.label().x(), other.label().y(), other.labelWidth(),
+                            other.labelHeight());
+                    assertTrue(free >= 4, "labels too close: " + e + " and " + other);
+                }
+            }
+            for (NodeBox n : l.nodes()) {
+                assertTrue(clearance(e, n.cx(), n.cy(), n.width(), n.height()) >= 0, "label on node " + n.id());
+            }
+            assertTrue(e.label().x() - e.labelWidth() / 2 >= l.x()
+                    && e.label().x() + e.labelWidth() / 2 <= l.x() + l.width()
+                    && e.label().y() - e.labelHeight() / 2 >= l.y()
+                    && e.label().y() + e.labelHeight() / 2 <= l.y() + l.height(), "label outside: " + e);
+        }
+    }
+
+    @Test
+    void keepsLabelsOfOppositeEdgesApartLeftToRight() {
+        assertLabelsApart("flowchart LR\nA[x] -- go --> B[y]\nB -- back --> A");
+    }
+
+    @Test
+    void keepsLabelsOfOppositeEdgesApartTopToBottom() {
+        assertLabelsApart("flowchart TB\nA[x] -- go --> B[y]\nB -- back --> A");
+    }
+
+    @Test
+    void keepsLabelsOfThreeParallelEdgesApartLeftToRight() {
+        assertLabelsApart("flowchart LR\nA[x] -- first label --> B[y]\nA -- second label --> B\n"
+                + "A -- third label --> B");
+    }
+
+    @Test
+    void keepsLabelsOfThreeParallelEdgesApartRightToLeft() {
+        assertLabelsApart("flowchart RL\nA[x] -- first label --> B[y]\nA -- second label --> B\n"
+                + "A -- third label --> B");
+    }
+
+    @Test
+    void keepsLabelsOfParallelEdgesApartTopToBottom() {
+        assertLabelsApart("flowchart TB\nA[x] -- first label --> B[y]\nA -- second label --> B");
+    }
+
+    @Test
+    void keepsLabelsApartWhenTwoPairsShareTheirLowerNode() {
+        assertLabelsApart("flowchart TB\nA -- a --> B\nA -- b --> B\nD -- c --> B\nD -- d --> B");
+    }
+
+    @Test
+    void makesRoomForParallelLabelsNextToANeighbor() {
+        assertLabelsApart("flowchart TB\nA -- a --> B\nA -- b --> B\nA -- c --> C");
+    }
+
+    @Test
+    void spacesLabelsOfParallelEdgesByTheEdgeSpacing() {
+        List<EdgeRoute> edges =
+                layout("flowchart TB\nA[x] -- first label --> B[y]\nA -- second label --> B").edges();
+        EdgeRoute first = edges.get(0);
+        EdgeRoute second = edges.get(1);
+        assertEquals(20, second.label().x() - first.label().x()
+                - (first.labelWidth() + second.labelWidth()) / 2, 0.01);
+    }
 }
