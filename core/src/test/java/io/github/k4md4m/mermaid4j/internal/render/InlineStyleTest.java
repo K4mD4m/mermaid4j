@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class InlineStyleTest {
@@ -65,10 +66,25 @@ class InlineStyleTest {
     }
 
     @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "fill:#ff0000 !IMPORTANT | fill:#ff0000",
+        "fill:NONE | fill:none",
+        "opacity:-0.5 | opacity:0",
+        "stroke-opacity:-2 !Important | stroke-opacity:0",
+        "stroke-width:6PX | stroke-width:6px",
+        "stroke-dasharray:5  5 | stroke-dasharray:5 5",
+        "stroke-dasharray:5PX    3Px | stroke-dasharray:5px 3px",
+        "stroke-dasharray:NONE | stroke-dasharray:none"
+    })
+    void writesValuesInNormalForm(String declaration, String written) {
+        assertEquals(written + " !important", of(declaration).shape());
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {
         "fill:url(#a)", "fill:rgb(1,2,3)", "fill:red;x:y", "fill:red\"", "fill:red'", "fill:expression(x)",
-        "fill:\\75rl", "fill:#ff", "fill:#ggg", "fill:", "stroke-width:4em", "stroke-width:-1", "stroke-width:.",
-        "stroke-dasharray:5  5", "stroke-dasharray:5 x", "fill-opacity:0", "background:red", "nocolon"
+        "fill:\\75rl", "fill:#ff", "fill:#ggg", "fill:", "stroke-width:4em", "stroke-width:-1", "opacity:-x", "opacity:--1", "stroke-dasharray:5 -1", "stroke-width:.",
+        "stroke-dasharray:5 ,  5", "stroke-dasharray:5 x", "fill-opacity:0", "background:red", "nocolon"
     })
     void dropsEverythingOutsideTheAllowList(String declaration) {
         assertEquals("", of(declaration).shape());
@@ -91,7 +107,7 @@ class InlineStyleTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"0.5px", "-1", "url(x)", "0.5;fill:red", "", "+1", "50%", "1e3", "0000000000001"})
+    @ValueSource(strings = {"0.5px", "-0.5px", "- 1", "url(x)", "0.5;fill:red", "", "+1", "50%", "1e3", "0000000000001"})
     void rejectsInvalidOpacity(String value) {
         assertEquals("", of("opacity:" + value, "stroke-opacity:" + value).shape());
     }
