@@ -394,6 +394,7 @@ public final class FlowchartParser {
         private Statement statement = Statement.UNKNOWN;
         private int depth;
         private boolean pipe;
+        private boolean flag;
         private EdgeLink.Kind inline;
         private boolean metadata;
         private char metadataQuote;
@@ -441,6 +442,7 @@ public final class FlowchartParser {
             statement = Statement.UNKNOWN;
             depth = 0;
             pipe = false;
+            flag = false;
             inline = null;
             metadata = false;
             metadataQuote = 0;
@@ -475,6 +477,9 @@ public final class FlowchartParser {
             char c = line.charAt(k);
             if (metadata) {
                 scanMetadata(c);
+            } else if (flag) {
+                // Nothing in a flag label opens anything; a flag over several lines is not joined.
+                flag = c != ']';
             } else if (pipe) {
                 pipe = c != '|';
             } else if (depth > 0) {
@@ -490,8 +495,14 @@ public final class FlowchartParser {
                 metadata = true;
                 previous = '{';
                 return k + 1;
+            } else if (c == '>') {
+                // No operator starts with '>', so here it opens a flag shape.
+                flag = true;
             } else if (c == '|') {
                 pipe = true;
+            } else if (c == '.' && k > 0 && isIdChar(line.charAt(k - 1))) {
+                // Part of an id such as "v1.", not the start of a dotted operator.
+                return k;
             } else {
                 int end = EdgeLink.matchLink(line, k, null);
                 if (end >= 0) {
@@ -506,6 +517,11 @@ public final class FlowchartParser {
                 return lastOfRun(line, k);
             }
             return k;
+        }
+
+        /** The characters of a {@link StatementParser} id that cannot also start an operator. */
+        private static boolean isIdChar(char c) {
+            return Character.isLetterOrDigit(c) || "_./#*'+!?$%\\,".indexOf(c) >= 0;
         }
 
         private void scanBracket(char c) {

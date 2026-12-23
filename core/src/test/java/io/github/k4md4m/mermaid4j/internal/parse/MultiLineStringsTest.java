@@ -108,16 +108,25 @@ class MultiLineStringsTest {
     void doesNotJoinAfterOpenersThatStartNoLabel() {
         String[] lines = {"A -- smile :( --> B", "A == [x ==> B", "A -. {x .-> B", "A -->|:(| B",
             "A[\"(\"] --> B", "subgraph Phase (1\nend", "A@{ label: a[ }", "A@{ label: 'a}[' }",
-            "A --> B %% see A[", "A>x] --> B"};
+            "A --> B %% see A[", "A>x] --> B", "A>a|b]", "A>yes | no]", "A --> B>x|y] --> C",
+            "v1.-- a[ --> B"};
         for (String line : lines) {
             Flowchart chart = parse(line + "\nZ");
             assertTrue(chart.nodes().stream().anyMatch(n -> n.id().equals("Z")), line);
         }
         for (String line : new String[] {"style A fill:url(", "classDef c fill:(", "class A c(",
             "A; linkStyle default stroke:("}) {
-            assertTrue(parse("A --> B\n" + line + "\nZ").nodes().stream().anyMatch(n -> n.id().equals("Z"))
-                    || line.startsWith("class A"), line);
+            assertTrue(parse("A --> B\n" + line + "\nZ").nodes().stream().anyMatch(n -> n.id().equals("Z")),
+                    line);
         }
+    }
+
+    @Test
+    void readsFlagLabelsAsOpaque() {
+        assertEquals("x|y", parse("A>a|b]\nC[x|y]").nodes().get(1).label());
+        assertEquals(3, parse("A --> B>x|y] --> C\nD[d]").nodes().stream()
+                .filter(n -> !n.id().equals("D")).count());
+        assertEquals("c\nd", parse("A>x--y] & B[c\nd]").nodes().get(1).label());
     }
 
     @Test
