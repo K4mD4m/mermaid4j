@@ -404,29 +404,54 @@ final class StatementParser {
         return false;
     }
 
-    /** Splits {@code key: value, key: value} outside double quotes. */
+    /**
+     * Splits {@code key: value, key: value} outside quotes. As in YAML, a single quote opens a
+     * string only at the start of a value, so that of {@code it's} is literal.
+     */
     private static Map<String, String> metadataPairs(String body) {
         Map<String, String> result = new LinkedHashMap<>();
         StringBuilder cur = new StringBuilder();
-        boolean quoted = false;
+        char quote = 0;
+        boolean inValue = false;
+        boolean valueStart = false;
         for (int k = 0; k <= body.length(); k++) {
             char c = k < body.length() ? body.charAt(k) : ',';
-            if (c == '"') {
-                quoted = !quoted;
-            }
-            if (c == ',' && !quoted) {
-                String pair = cur.toString();
-                int colon = pair.indexOf(':');
-                if (colon > 0) {
-                    result.put(pair.substring(0, colon).strip(),
-                            Labels.of(pair.substring(colon + 1).strip()).text());
-                }
+            if (c == ',' && quote == 0) {
+                putPair(result, cur.toString());
                 cur.setLength(0);
-            } else {
-                cur.append(c);
+                inValue = false;
+                valueStart = false;
+                continue;
+            }
+            cur.append(c);
+            if (quote == '\'' && body.startsWith("''", k)) {
+                cur.append('\'');
+                k++;
+            } else if (quote != 0) {
+                quote = c == quote ? 0 : quote;
+            } else if (c == '"' || c == '\'' && valueStart) {
+                quote = c;
+                valueStart = false;
+            } else if (c == ':' && !inValue) {
+                inValue = true;
+                valueStart = true;
+            } else if (!Character.isWhitespace(c)) {
+                valueStart = false;
             }
         }
         return result;
+    }
+
+    private static void putPair(Map<String, String> result, String pair) {
+        int colon = pair.indexOf(':');
+        if (colon <= 0) {
+            return;
+        }
+        String value = pair.substring(colon + 1).strip();
+        boolean singleQuoted = value.length() >= 2 && value.startsWith("'") && value.endsWith("'");
+        result.put(pair.substring(0, colon).strip(), singleQuoted
+                ? value.substring(1, value.length() - 1).replace("''", "'")
+                : Labels.of(value).text());
     }
 
     /** Handles {@code classDef a,b fill:#f9f,stroke:#333}; {@code \,} keeps a comma in a value. */
