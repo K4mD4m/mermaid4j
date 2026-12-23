@@ -10,7 +10,9 @@ import java.util.List;
  *
  * <p>The advance table (units per 2048 em, Regular face) covers printable ASCII and was derived from
  * Liberation Sans (SIL OFL 1.1, see NOTICE). The icon markers of {@link LabelText#displayText()} are
- * 1.25 em wide; other code points use {@link #FALLBACK_ADVANCE}.
+ * 1.25 em wide. Default-ignorable code points and combining marks, as told by
+ * {@link TextMeasurer#isDefaultIgnorable} and {@link TextMeasurer#isCombiningMark}, have no width;
+ * other code points outside the table use {@link #FALLBACK_ADVANCE}.
  */
 public final class ClassicTextMetrics {
 
@@ -79,6 +81,9 @@ public final class ClassicTextMetrics {
     private static int advance(int codePoint) {
         if (codePoint == LabelText.EMPTY_ICON || codePoint == LabelText.MISSING_ICON) {
             return ICON_ADVANCE;
+        }
+        if (TextMeasurer.isDefaultIgnorable(codePoint) || TextMeasurer.isCombiningMark(codePoint)) {
+            return 0;
         }
         int index = codePoint - FIRST;
         return index >= 0 && index < ADVANCES.length ? ADVANCES[index] : FALLBACK_ADVANCE;
