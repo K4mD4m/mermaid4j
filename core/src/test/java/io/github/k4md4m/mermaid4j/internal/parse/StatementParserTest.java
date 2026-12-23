@@ -100,6 +100,19 @@ class StatementParserTest {
     }
 
     @Test
+    void trimsEdgeLabels() {
+        assertEquals("", edge("-->|\" \"|").label());
+        assertEquals("", edge("--\" \"-->").label());
+        assertEquals("yes", edge("-->|\" yes \"|").label());
+        FlowEdge markdown = edge("-->|\"` **a** `\"|");
+        assertEquals("**a**", markdown.label());
+        assertEquals(LabelType.MARKDOWN, markdown.labelType());
+        assertEquals("x", edge("-->|\"\u00a0x\u00a0\"|").label());
+        assertEquals("x", edge("-- \u00a0x\u00a0 -->").label());
+        assertEquals("&nbsp;", edge("-->|\"&nbsp;\"|").label());
+    }
+
+    @Test
     void parsesInlineLabels() {
         assertEquals("some text", edge("-- some text -->").label());
         assertEquals(new FlowEdge("L_A_B_0", "A", "B", Stroke.NORMAL, ArrowHead.NONE, ArrowHead.NONE, 1, "text"),
