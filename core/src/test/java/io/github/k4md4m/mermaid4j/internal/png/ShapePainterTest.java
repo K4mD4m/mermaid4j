@@ -144,6 +144,43 @@ class ShapePainterTest {
         assertEquals(0xFFFFFFFF, small, "the small shadow reaches only 2 pixels");
     }
 
+    @Test
+    void transparentFillCastsOnlyTheStrokeShadow() {
+        BufferedImage img = paintColoured(new Color(0, true), Color.RED);
+        assertEquals(0xFFFFFFFF, img.getRGB(30, 30), "middle");
+        assertEquals(0xFFF0F0F0, img.getRGB(43, 30), "right of the right stroke");
+        assertEquals(0xFFF0F0F0, img.getRGB(30, 43), "below the bottom stroke");
+    }
+
+    @Test
+    void invisibleShapeCastsNoShadow() {
+        BufferedImage img = paintColoured(new Color(0, true), new Color(0, true));
+        for (int y = 0; y < 60; y++) {
+            for (int x = 0; x < 60; x++) {
+                assertEquals(0xFFFFFFFF, img.getRGB(x, y), x + "," + y);
+            }
+        }
+    }
+
+    @Test
+    void halfTransparentFillCastsHalfTheShadow() {
+        BufferedImage img = paintColoured(new Color(255, 0, 0, 128), new Color(0, true));
+        assertEquals(0xFFF7F7F7, img.getRGB(30, 42), "shadow strip below the fill");
+    }
+
+    /** Paints a 20 by 20 box with a stroke of width 2 and the normal shadow on white. */
+    private static BufferedImage paintColoured(Color fill, Color stroke) {
+        BufferedImage img = new BufferedImage(60, 60, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, 60, 60);
+        g.translate(30, 30);
+        ShapePainter.paint(g, new ShapeOutline(List.of(new ShapeOutline.Rect(-10, -10, 20, 20, 0))), PngStyle.NONE,
+                fill, stroke, 2, ShapePainter.Shadow.NORMAL, false, new DashBudget());
+        g.dispose();
+        return img;
+    }
+
     /** Returns the pixel 3 pixels right of and below the top right corner of a 20 by 20 box with no stroke width. */
     private static int shadowPixel(ShapePainter.Shadow shadow) {
         BufferedImage img = new BufferedImage(60, 60, BufferedImage.TYPE_INT_ARGB);
