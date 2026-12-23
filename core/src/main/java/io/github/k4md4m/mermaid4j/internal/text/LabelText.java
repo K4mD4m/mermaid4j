@@ -48,6 +48,13 @@ public record LabelText(List<Segment> segments) {
 
     private static final Set<String> BRAND_ONLY = loadBrandNames();
     private static final Map<String, String> NAMED = loadEntityNames();
+    /**
+     * What the HTML standard reads for the numeric references 128 to 159: the windows-1252 character, or the
+     * code itself where windows-1252 has none.
+     */
+    private static final String WINDOWS_1252 =
+            "\u20AC\u0081\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\u008D\u017D\u008F"
+            + "\u0090\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\u009D\u017E\u0178";
     /** {@code #code;} (group 1) or {@code &name;} (group 2). */
     private static final Pattern ENTITY = Pattern.compile("#(\\w+);|&(\\w+);");
     private static final Pattern ICON = Pattern.compile("(fa[bklrs]?):fa-([\\w-]+)");
@@ -90,7 +97,9 @@ public record LabelText(List<Segment> segments) {
     /**
      * Replaces entity codes by the characters they stand for, in one pass, so a decoded {@code &} starts no
      * new entity. The codes are {@code #35;}, {@code #name;} and {@code &name;}, with the case-sensitive
-     * names of HTML 4.01 plus {@code apos}, {@code check} and {@code cross}. An unknown {@code #name;}
+     * names of HTML 4.01 (with the HTML5 code points) plus {@code apos}, {@code check} and {@code cross}. Numeric
+     * codes are read as the HTML standard reads character references: 128 to 159 stand for windows-1252
+     * characters, and 0, surrogates and codes above 1114111 become U+FFFD. An unknown {@code #name;}
      * becomes {@code &name;}, as Mermaid leaves it for the browser; an unknown {@code &name;} stays as it is.
      *
      * @param text text with entity codes
@@ -111,18 +120,24 @@ public record LabelText(List<Segment> segments) {
 
     private static String decodeOne(String code) {
         if (code.chars().allMatch(c -> c >= '0' && c <= '9')) {
-            try {
-                int cp = Integer.parseInt(code);
-                if (Character.isValidCodePoint(cp) && cp != 0) {
-                    return new String(Character.toChars(cp));
-                }
-            } catch (NumberFormatException e) {
-                // fall through to the literal form
-            }
-            return "&#" + code + ";";
+            return decodeNumber(code);
         }
         String named = NAMED.get(code);
         return named != null ? named : "&" + code + ";";
+    }
+
+    /** The character for the decimal digits of a numeric code. */
+    private static String decodeNumber(String digits) {
+        int cp = 0;
+        // Stops once past the last code point, so a long number cannot overflow.
+        for (int i = 0; i < digits.length() && cp <= Character.MAX_CODE_POINT; i++) {
+            cp = cp * 10 + digits.charAt(i) - '0';
+        }
+        if (cp >= 0x80 && cp <= 0x9F) {
+            return String.valueOf(WINDOWS_1252.charAt(cp - 0x80));
+        }
+        boolean surrogate = cp >= Character.MIN_SURROGATE && cp <= Character.MAX_SURROGATE;
+        return cp == 0 || surrogate || cp > Character.MAX_CODE_POINT ? "\uFFFD" : Character.toString(cp);
     }
 
     /**

@@ -110,6 +110,19 @@ final class StatementParser {
         }
         checkDepth(breakContainmentCycles());
         applyLinkStyles();
+        applySubgraphStyles();
+    }
+
+    /** {@code style} may name a subgraph before it is declared, so its styles are collected on a node first. */
+    private void applySubgraphStyles() {
+        for (int k = 0; k < subgraphs.size(); k++) {
+            FlowSubgraph sg = subgraphs.get(k);
+            FlowNode node = nodes.get(sg.id());
+            if (node != null && !node.styles().isEmpty()) {
+                subgraphs.set(k, new FlowSubgraph(sg.id(), sg.title(), sg.members(), sg.direction(), sg.metadata(),
+                        sg.titleType(), sg.classes(), node.styles()));
+            }
+        }
     }
 
     /** As in Mermaid, the default styles reach every edge, also later ones, and precede its own. */

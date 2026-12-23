@@ -180,6 +180,24 @@ class NodeShapesTest {
     }
 
     @Test
+    void rejectsEmptyMultiCharacterBrackets() {
+        for (String node : List.of("A(())", "A[[]]", "A((()))", "A([])", "A[()]", "A{{}}")) {
+            assertThrows(MermaidSyntaxException.class,
+                    () -> Mermaid.render("flowchart TD\n" + node), node);
+        }
+    }
+
+    @Test
+    void readsRectangleWithProperty() {
+        assertEquals(new FlowNode("A", NodeShape.RECT, "text"), only("A[|borders:lt|text] --> B"));
+        assertEquals("q | r", only("A[|a:b|\"q | r\"]").label());
+        for (String node : List.of("A[|a:b|]", "A[|a|text]")) {
+            assertThrows(MermaidSyntaxException.class,
+                    () -> Mermaid.render("flowchart TD\n" + node), node);
+        }
+    }
+
+    @Test
     void rendersBlankLabels() {
         String source = "flowchart TD\nA[ ] --> B((  ))";
         assertDoesNotThrow(() -> Mermaid.render(source));

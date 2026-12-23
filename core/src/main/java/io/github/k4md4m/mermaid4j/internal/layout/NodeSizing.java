@@ -63,17 +63,14 @@ final class NodeSizing {
         if (fixed != null) {
             return fixed;
         }
-        List<String> lines = TextMeasurer.lines(LabelText.parse(label).displayText(), WRAP_WIDTH, FONT_SIZE);
-        double natural = 0;
-        for (String line : lines) {
-            natural = Math.max(natural, TextMeasurer.width(line, FONT_SIZE));
-        }
+        String text = LabelText.parse(label).displayText();
+        List<String> lines = TextMeasurer.lines(text, WRAP_WIDTH, FONT_SIZE);
+        double natural = widest(lines);
         double lh = htmlLabels
                 ? lines.size() * TextMeasurer.lineHeight(FONT_SIZE)
                 : TextMeasurer.svgTextHeight(lines.size(), FONT_SIZE);
         double lw = Math.max(natural, MIN_LABEL_WIDTH);
-        // Wrapped text fills its wrapping width; a single short line keeps its natural width.
-        double circleWidth = lines.size() > 1 ? WRAP_WIDTH : natural;
+        double circleWidth = textWidth(text, lines);
         return switch (shape) {
             case ROUND -> new double[] {lw + 30, lh + 30, lw, lh};
             case DIAMOND -> new double[] {lw + lh + 30, lw + lh + 30, lw, lh};
@@ -114,14 +111,25 @@ final class NodeSizing {
      */
     private static double[] media(NodeShape shape, String label, Map<String, String> metadata) {
         double[] box = MediaBox.size(shape, metadata);
-        List<String> lines = TextMeasurer.lines(LabelText.parse(label).displayText(), WRAP_WIDTH, FONT_SIZE);
-        double natural = 0;
-        for (String line : lines) {
-            natural = Math.max(natural, TextMeasurer.width(line, FONT_SIZE));
-        }
-        double lw = lines.size() > 1 ? WRAP_WIDTH : natural;
+        String text = LabelText.parse(label).displayText();
+        List<String> lines = TextMeasurer.lines(text, WRAP_WIDTH, FONT_SIZE);
+        double lw = textWidth(text, lines);
         double lh = lines.size() * TextMeasurer.lineHeight(FONT_SIZE) + MEDIA_LABEL_EXTRA;
         return new double[] {Math.max(box[0], lw), box[1] + lh + MediaBox.LABEL_GAP, lw, lh};
+    }
+
+    /** Wrapped text fills its wrapping width; otherwise, explicit breaks included, the widest line counts. */
+    private static double textWidth(String text, List<String> lines) {
+        boolean wrapped = lines.size() > TextMeasurer.lines(text, Double.MAX_VALUE, FONT_SIZE).size();
+        return wrapped ? WRAP_WIDTH : widest(lines);
+    }
+
+    private static double widest(List<String> lines) {
+        double widest = 0;
+        for (String line : lines) {
+            widest = Math.max(widest, TextMeasurer.width(line, FONT_SIZE));
+        }
+        return widest;
     }
 
     /**

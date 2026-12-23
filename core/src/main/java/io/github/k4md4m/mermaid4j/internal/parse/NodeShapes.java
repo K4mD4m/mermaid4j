@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Recognises the shape delimiters and label text that follow a node id. */
 final class NodeShapes {
@@ -28,6 +30,10 @@ final class NodeShapes {
 
     private record Syntax(String open, String close, NodeShape shape) {
     }
+
+    /** The {@code [|key:value|} opening of Mermaid's rectangle with a property (flow.jison). */
+    private static final Pattern PROPERTY = Pattern.compile(
+            "\\[\\|[A-Za-z0-9!\"#$%&'*+.`?\\\\_/=-]++:[A-Za-z0-9!\"#$%&'*+.`?\\\\_/=-]++\\|");
 
     /** Longest openers first, so that {@code (((} wins over {@code ((} and {@code (}. */
     private static final List<Syntax> SHAPES = List.of(
@@ -283,12 +289,18 @@ final class NodeShapes {
 
     /** Of several candidates the one that closes first wins. */
     private static Match bracketed(String text, int pos) {
+        if (text.startsWith("[|", pos)) {
+            return withProperty(text, pos);
+        }
+        if (emptyPair(text, pos)) {
+            return null;
+        }
         Match best = null;
         for (Syntax syn : SHAPES) {
             if (!text.startsWith(syn.open(), pos)) {
                 continue;
             }
-            Match m = close(text, pos, syn);
+            Match m = close(text, pos + syn.open().length(), syn);
             if (m != null && (best == null || m.end() < best.end())) {
                 best = m;
             }
@@ -296,8 +308,40 @@ final class NodeShapes {
         return best;
     }
 
-    private static Match close(String text, int pos, Syntax syn) {
-        int from = pos + syn.open().length();
+    /**
+     * Whether the longest opener at {@code pos} is directly followed by its closer. Mermaid rejects
+     * that, so a shorter opener must not turn the inner brackets into a label.
+     */
+    private static boolean emptyPair(String text, int pos) {
+        int longest = 0;
+        for (Syntax syn : SHAPES) {
+            int length = syn.open().length();
+            if (length >= longest && text.startsWith(syn.open(), pos)) {
+                longest = length;
+                if (text.startsWith(syn.close(), pos + length)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** A rectangle whose property is ignored; a bare {@code |} may not appear in its label. */
+    private static Match withProperty(String text, int pos) {
+        Matcher property = PROPERTY.matcher(text).region(pos, text.length());
+        if (!property.lookingAt()) {
+            return null;
+        }
+        int from = property.end();
+        Match m = close(text, from, new Syntax("[|", "]", NodeShape.RECT));
+        if (m == null) {
+            return null;
+        }
+        String raw = text.substring(from, m.end() - 1).strip();
+        return raw.startsWith("\"") || raw.indexOf('|') < 0 ? m : null;
+    }
+
+    private static Match close(String text, int from, Syntax syn) {
         boolean quoted = false;
         for (int k = from; k < text.length(); k++) {
             if (text.charAt(k) == '"') {
