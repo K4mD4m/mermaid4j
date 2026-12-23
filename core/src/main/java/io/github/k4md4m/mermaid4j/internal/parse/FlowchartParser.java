@@ -231,14 +231,9 @@ public final class FlowchartParser {
 
     private static Optional<String> frontMatterTitle(String[] lines, int from, int to) {
         for (int k = from; k < to; k++) {
-            String line = lines[k];
-            if (line.startsWith("title:")) {
-                String value = line.substring("title:".length()).strip();
-                if (value.length() >= 2 && (value.charAt(0) == '"' || value.charAt(0) == '\'')
-                        && value.charAt(value.length() - 1) == value.charAt(0)) {
-                    value = value.substring(1, value.length() - 1);
-                }
-                return value.isEmpty() ? Optional.empty() : Optional.of(value);
+            Optional<YamlEntry> entry = topLevelEntry(lines[k]);
+            if (entry.isPresent() && entry.get().key().equals("title")) {
+                return entry.map(YamlEntry::value).filter(value -> !value.isEmpty());
             }
         }
         return Optional.empty();
@@ -252,7 +247,7 @@ public final class FlowchartParser {
         Boolean top = null;
         Boolean nested = null;
         int k = from;
-        while (k < to && !lines[k].equals("config:")) {
+        while (k < to && !opensConfig(lines[k])) {
             k++;
         }
         boolean inFlowchart = false;
@@ -270,12 +265,12 @@ public final class FlowchartParser {
             if (inFlowchart && indent <= flowchartIndent) {
                 inFlowchart = false;
             }
-            int colon = text.indexOf(':');
-            if (colon < 0) {
+            Optional<YamlEntry> entry = yamlEntry(text);
+            if (entry.isEmpty()) {
                 continue;
             }
-            String key = text.substring(0, colon).strip();
-            String value = unquote(text.substring(colon + 1).strip());
+            String key = entry.get().key();
+            String value = entry.get().value();
             if (key.equals("flowchart") && value.isEmpty()) {
                 inFlowchart = true;
                 flowchartIndent = indent;
@@ -303,12 +298,65 @@ public final class FlowchartParser {
         return value.equals("false") ? Boolean.FALSE : null;
     }
 
-    private static String unquote(String value) {
-        if (value.length() >= 2 && (value.charAt(0) == '"' || value.charAt(0) == '\'')
-                && value.charAt(value.length() - 1) == value.charAt(0)) {
-            return value.substring(1, value.length() - 1);
+    /** A {@code key: value} line of the front matter, without quotes and comment. */
+    private record YamlEntry(String key, String value) {
+    }
+
+    private static boolean opensConfig(String line) {
+        return topLevelEntry(line).filter(e -> e.key().equals("config") && e.value().isEmpty()).isPresent();
+    }
+
+    private static Optional<YamlEntry> topLevelEntry(String line) {
+        boolean indented = !line.isEmpty() && Character.isWhitespace(line.charAt(0));
+        return indented ? Optional.empty() : yamlEntry(line.strip());
+    }
+
+    /** Splits a stripped line at the colon after its key; empty if there is none. */
+    private static Optional<YamlEntry> yamlEntry(String text) {
+        int keyEnd = closingQuote(text);
+        int colon = text.indexOf(':', keyEnd + 1);
+        if (colon < 0 || keyEnd > 0 && !text.substring(keyEnd + 1, colon).isBlank()) {
+            return Optional.empty();
         }
-        return value;
+        String key = keyEnd > 0 ? text.substring(1, keyEnd) : text.substring(0, colon).strip();
+        return Optional.of(new YamlEntry(key, yamlValue(text.substring(colon + 1).strip())));
+    }
+
+    /**
+     * Reads a YAML scalar on one line. A quoted value ends at its closing quote if only a comment
+     * follows, and is otherwise taken as written; an unquoted one ends where a comment starts.
+     * Escapes are not decoded.
+     */
+    private static String yamlValue(String text) {
+        int end = closingQuote(text);
+        if (end > 0) {
+            String rest = text.substring(end + 1).strip();
+            return rest.isEmpty() || rest.startsWith("#") ? text.substring(1, end) : text;
+        }
+        for (int i = text.indexOf('#'); i >= 0; i = text.indexOf('#', i + 1)) {
+            if (i == 0 || text.charAt(i - 1) == ' ' || text.charAt(i - 1) == '\t') {
+                return text.substring(0, i).strip();
+            }
+        }
+        return text;
+    }
+
+    /** Returns the index of the quote that closes a string at the start of {@code text}, or -1. */
+    private static int closingQuote(String text) {
+        if (text.isEmpty() || text.charAt(0) != '"' && text.charAt(0) != '\'') {
+            return -1;
+        }
+        char quote = text.charAt(0);
+        for (int i = 1; i < text.length(); i++) {
+            char c = text.charAt(i);
+            boolean doubled = quote == '\'' && i + 1 < text.length() && text.charAt(i + 1) == quote;
+            if (quote == '"' && c == '\\' || c == quote && doubled) {
+                i++;
+            } else if (c == quote) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     /** Returns the header keyword that {@code s} starts with, or an empty string. */

@@ -51,10 +51,38 @@ class ClassicNodeSizingTest {
         assertArrayEquals(new double[] {width, height, 120, 24}, measure(shape, "Some text"), 0.001);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "NOTCHED_RECT, 147, 39",
+        "TEXT, 135, 39",
+        "TRIANGLE, 159, 159",
+        "FLIPPED_TRIANGLE, 159, 159",
+        "SLOPED_RECT, 150, 81",
+        "WINDOW_PANE, 160, 64",
+        "LINED_RECT, 166, 54",
+        "DIVIDED_RECT, 135, 46.8",
+        "DATA_STORE, 180, 54"
+    })
+    void simpleShapePadsTheLabel(NodeShape shape, double width, double height) {
+        assertArrayEquals(new double[] {width, height, 120, 24}, measure(shape, "x"), 0.01);
+    }
+
+    @Test
+    void circleHasNoMinimumLabelWidth() {
+        // "x" is 8 x 24 px: the diameter is the diagonal plus the padding.
+        assertArrayEquals(new double[] {40.2982, 40.2982, 8, 24}, measure(NodeShape.CIRCLE, "x"), 0.01);
+    }
+
+    @Test
+    void circleCountsAWrappedLabelAsTheWrappingWidth() {
+        assertArrayEquals(new double[] {144.2440, 144.2440, 120, 48},
+                measure(NodeShape.CIRCLE, "Authentication service"), 0.01);
+    }
+
     @Test
     void otherShapesKeepTheNeoSize() {
-        assertArrayEquals(NodeSizing.measure(NodeShape.CIRCLE, "Web app"),
-                measure(NodeShape.CIRCLE, "Web app"), 0.001);
+        assertArrayEquals(NodeSizing.measure(NodeShape.DOUBLE_CIRCLE, "Web app"),
+                measure(NodeShape.DOUBLE_CIRCLE, "Web app"), 0.001);
     }
 
     private static double[] measure(NodeShape shape, String label) {

@@ -40,19 +40,35 @@ final class OutlineGeometry {
         return pen.path();
     }
 
+    /**
+     * Open brace on the left of its box. Mermaid draws it inside an invisible outline that is the wider of a tenth
+     * and two radii wider than the padded label, which sets the box width; the rest of the box is not drawn.
+     */
+    static Path braceLeft(double width, double height) {
+        double r = braceRadius(height);
+        double extra = width - Math.min(width / 1.1, width - 2 * r);
+        return leftBrace(-width / 2 + extra, height - 2 * r, r).path();
+    }
+
+    /** A brace with its tip on the left, {@code h} between the centres of its end arcs and both ends at {@code x}. */
+    private static Pen leftBrace(double x, double h, double r) {
+        Pen pen = new Pen(x, h / 2 + r);
+        pen.arc(r, true, -r, -r);
+        pen.line(x - r, r);
+        pen.arc(r, false, -r, -r);
+        pen.arc(r, false, r, -r);
+        pen.line(x - r, -h / 2);
+        pen.arc(r, true, r, -r);
+        return pen;
+    }
+
     /** Two open braces, one on each side, each with its tip pointing outwards. */
     static Path braces(double width, double height) {
         double r = braceRadius(height);
         double h = height - 2 * r;
         double w = width - 2.5 * r;
         double shift = r * 0.75;
-        Pen left = new Pen(-w / 2 + shift, h / 2 + r);
-        left.arc(r, true, -r, -r);
-        left.line(-w / 2 - r + shift, r);
-        left.arc(r, false, -r, -r);
-        left.arc(r, false, r, -r);
-        left.line(-w / 2 - r + shift, -h / 2);
-        left.arc(r, true, r, -r);
+        Pen left = leftBrace(-w / 2 + shift, h, r);
         Pen right = new Pen(w / 2 - 1.5 * r + shift, h / 2 + r);
         right.arc(r, false, r, -r);
         right.line(w / 2 - r / 2 + shift, r);
