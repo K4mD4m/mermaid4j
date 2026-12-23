@@ -13,8 +13,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Places a flat chart with an edge that skips a rank: {@link CrossedLayers} gives such an edge a lane
- * through every rank it passes, so it runs around the nodes there. Ranks are the layers.
+ * Places a chart whose ranks are the layers of {@link CrossedLayers}, so nodes sit under their neighbours.
+ * An edge that skips a rank gets a lane through every rank it passes, so it runs around the nodes there.
+ * Used for charts without subgraphs, and for reduced charts with such an edge.
  */
 final class LongEdgeLayout {
 
@@ -66,8 +67,14 @@ final class LongEdgeLayout {
         }
     }
 
-    /** The placement, or null when the chart has subgraphs, no long edge, a labelled one or too many. */
-    static LongEdgeLayout of(Flowchart chart, int[] rank, Map<String, double[]> sizes) {
+    /**
+     * The placement, or null when the chart has subgraphs, a long edge that is labelled or too many lane
+     * cells; without a long edge, also null when {@code flat} is false or no edge joins two ranks.
+     *
+     * @param chart the reduced chart, whose subgraph blocks are nodes
+     * @param flat whether the full chart has no subgraphs
+     */
+    static LongEdgeLayout of(Flowchart chart, int[] rank, Map<String, double[]> sizes, boolean flat) {
         if (!chart.subgraphs().isEmpty()) {
             return null;
         }
@@ -96,7 +103,7 @@ final class LongEdgeLayout {
                 key += span;
             }
         }
-        return dummies == 0 ? null : new LongEdgeLayout(chart, sizes, links);
+        return dummies == 0 && (!flat || links.isEmpty()) ? null : new LongEdgeLayout(chart, sizes, links);
     }
 
     private void assign(Map<String, List<Integer>> sides, int end) {

@@ -114,7 +114,8 @@ public final class NaiveLayout {
             sizes[i] = sizeById.get(nodes.get(i).id());
         }
         int[] rank = root == null ? ranks(chart, index) : root.ranks(chart);
-        LongEdgeLayout lanes = root == null ? LongEdgeLayout.of(chart, rank, sizeById) : null;
+        LongEdgeLayout lanes = root == null ? LongEdgeLayout.of(chart, rank, sizeById,
+                full.subgraphs().isEmpty()) : null;
         double[] gaps = labelGaps(chart, index, rank);
         boolean[] open = new boolean[gaps.length];
         for (int r = 0; r < gaps.length; r++) {
