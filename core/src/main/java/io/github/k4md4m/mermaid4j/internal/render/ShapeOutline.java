@@ -51,6 +51,8 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
     private static final double PANE_BAR = 10;
     private static final double FRAME_DOT = 2.5;
     private static final double LINED_FRAME = 8;
+    private static final double STACK_OFFSET = 10;
+    private static final double TAG_RATIO = 0.2;
 
     /**
      * Creates an outline.
@@ -102,6 +104,8 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
             case SLOPED_RECT -> List.of(slopedRect(width, height));
             case LINED_RECT -> List.of(linedRect(width, height));
             case DIVIDED_RECT -> List.of(dividedRect(width, height));
+            case STACKED_RECT -> stackedRect(width, height);
+            case TAGGED_RECT -> List.of(box(width, height), tag(width, height));
             case TRIANGLE -> List.of(triangle(width, height, 1));
             case FLIPPED_TRIANGLE -> List.of(triangle(width, height, -1));
             case DOCUMENT, LINED_DOCUMENT, TAGGED_DOCUMENT, STACKED_DOCUMENT ->
@@ -276,6 +280,27 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
         double b = height / 2;
         double divider = t + height / 6;
         return closed(l, divider, r, divider, r, b, l, b, l, t, r, t, r, divider);
+    }
+
+    /** The front sheet with the edges of the sheets behind it, then the front sheet alone on top. */
+    private static List<Part> stackedRect(double width, double height) {
+        double o = STACK_OFFSET;
+        double w = width - 2 * o;
+        double h = height - 2 * o;
+        double x = -w / 2;
+        double y = -h / 2;
+        Path outer = closed(x - o, y + o, x - o, y + h + o, x + w - o, y + h + o, x + w - o, y + h, x + w, y + h,
+                x + w, y + h - o, x + w + o, y + h - o, x + w + o, y - o, x + o, y - o, x + o, y, x, y, x, y + o);
+        Path inner = closed(x, y + o, x + w - o, y + o, x + w - o, y + h, x + w, y + h, x + w, y, x, y);
+        return List.of(outer, inner);
+    }
+
+    /** The triangle in the bottom right corner of a tagged rectangle. */
+    private static Path tag(double width, double height) {
+        double r = width / 2;
+        double b = height / 2;
+        double size = TAG_RATIO * height;
+        return closed(r - size, b, r, b, r, b - size);
     }
 
     /** Upright cylinder; the caps are drawn above and below the layout box, the lined variant adds a second rim. */

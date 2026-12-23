@@ -13,7 +13,7 @@ public final class LabelOffset {
     /** Flowchart node padding of Mermaid; document shapes anchor the label this far from the top left corner. */
     private static final double PADDING = 15;
     private static final double WINDOW_RECT_OFFSET = 10;
-    /** Offset of the back sheets of a stacked document (the {@code rectOffset} of Mermaid). */
+    /** Offset of the back sheets of a stacked rectangle or document (the {@code rectOffset} of Mermaid). */
     private static final double STACK_OFFSET = 10;
     /**
      * Vertical label padding of the stacked document: three times 12, as Mermaid computes the inner height as
@@ -49,6 +49,10 @@ public final class LabelOffset {
                 y = -box.height() / 1.5 / 4 + PADDING;
             }
             case LINED_RECT -> x += LINED_SHIFT;
+            case STACKED_RECT -> {
+                x -= STACK_OFFSET;
+                y += STACK_OFFSET;
+            }
             case DIVIDED_RECT -> {
                 x = -box.width() / 2 + PADDING / 2;
                 y = -box.height() / 2 + box.height() / 6 + PADDING / 2;
