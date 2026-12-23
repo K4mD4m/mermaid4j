@@ -100,6 +100,8 @@ flowchart/docs-038 structure
 flowchart/docs-039 geometry
 flowchart/docs-039 image
 flowchart/docs-039 structure
+flowchart/docs-040 geometry
+flowchart/docs-040 image
 flowchart/docs-040 structure
 flowchart/docs-041 geometry
 flowchart/docs-041 image
@@ -138,6 +140,8 @@ flowchart/docs-052 structure
 flowchart/docs-053 geometry
 flowchart/docs-053 image
 flowchart/docs-053 structure
+flowchart/docs-054 geometry
+flowchart/docs-054 image
 flowchart/docs-054 structure
 flowchart/docs-055 geometry
 flowchart/docs-055 image
