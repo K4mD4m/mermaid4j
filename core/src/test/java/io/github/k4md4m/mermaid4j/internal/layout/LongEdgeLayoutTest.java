@@ -127,7 +127,7 @@ class LongEdgeLayoutTest {
         int[] skipping = {0, 1, 2};
         assertNull(of("flowchart TB\nsubgraph s\nA-->B-->C\nend", skipping));
         assertNull(LongEdgeLayout.of(FlowchartParser.parse("flowchart TB; A-->B"), new int[] {0, 1},
-                Map.of("A", new double[] {152, 45}, "B", new double[] {152, 45}), false));
+                Map.of("A", new double[] {152, 45}, "B", new double[] {152, 45}), Map.of(), false));
         assertNull(of("flowchart TB; A; B; C-->C", new int[] {0, 0, 0}));
         assertNull(of("flowchart TB; A-->B-->C; A-->|x|C", skipping));
         assertNull(of("flowchart TB\nsubgraph s\nA-->B-->C\nA-->C\nend", skipping));
@@ -138,6 +138,6 @@ class LongEdgeLayoutTest {
         Flowchart chart = FlowchartParser.parse(source);
         Map<String, double[]> sizes = new HashMap<>();
         chart.nodes().forEach(n -> sizes.put(n.id(), new double[] {152, 45}));
-        return LongEdgeLayout.of(chart, rank, sizes, chart.subgraphs().isEmpty());
+        return LongEdgeLayout.of(chart, rank, sizes, Map.of(), chart.subgraphs().isEmpty());
     }
 }

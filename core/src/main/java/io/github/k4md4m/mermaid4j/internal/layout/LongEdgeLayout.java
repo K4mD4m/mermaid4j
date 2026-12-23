@@ -34,15 +34,19 @@ final class LongEdgeLayout {
 
     private final int cross;
     private final Map<String, double[]> sizes;
+    /** The room kept free before a node, across the direction, by id. */
+    private final Map<String, Double> room;
     private final List<Link> links;
     private final Map<Integer, Integer> longLinks = new LinkedHashMap<>();
-    /** Per link, the port offsets from the start of the upper and of the lower box. */
+    /** Per link, the port offsets from the start of the upper and of the lower box, without their room. */
     private final double[][] offsets;
     private CrossedLayers.Result placed;
 
-    private LongEdgeLayout(Flowchart chart, Map<String, double[]> sizes, List<Link> links) {
+    private LongEdgeLayout(Flowchart chart, Map<String, double[]> sizes, Map<String, Double> room,
+            List<Link> links) {
         cross = chart.direction() == Direction.TB || chart.direction() == Direction.BT ? 0 : 1;
         this.sizes = sizes;
+        this.room = room;
         this.links = links;
         offsets = new double[links.size()][2];
         Map<String, List<Integer>> bottoms = new HashMap<>();
@@ -72,9 +76,11 @@ final class LongEdgeLayout {
      * cells; without a long edge, also null when {@code flat} is false or no edge joins two ranks.
      *
      * @param chart the reduced chart, whose subgraph blocks are nodes
+     * @param room the room kept free before a node across the direction, by id
      * @param flat whether the full chart has no subgraphs
      */
-    static LongEdgeLayout of(Flowchart chart, int[] rank, Map<String, double[]> sizes, boolean flat) {
+    static LongEdgeLayout of(Flowchart chart, int[] rank, Map<String, double[]> sizes, Map<String, Double> room,
+            boolean flat) {
         if (!chart.subgraphs().isEmpty()) {
             return null;
         }
@@ -103,7 +109,7 @@ final class LongEdgeLayout {
                 key += span;
             }
         }
-        return dummies == 0 && (!flat || links.isEmpty()) ? null : new LongEdgeLayout(chart, sizes, links);
+        return dummies == 0 && (!flat || links.isEmpty()) ? null : new LongEdgeLayout(chart, sizes, room, links);
     }
 
     private void assign(Map<String, List<Integer>> sides, int end) {
@@ -117,11 +123,13 @@ final class LongEdgeLayout {
 
     private void place(Flowchart chart) {
         List<BrandesKoepf.Item> items = chart.nodes().stream()
-                .map(n -> BrandesKoepf.Item.node(n.id(), sizes.get(n.id())[cross]))
+                .map(n -> BrandesKoepf.Item.node(n.id(), room(n.id()) + sizes.get(n.id())[cross]))
                 .toList();
         List<BrandesKoepf.Edge> edges = new ArrayList<>();
         for (int k = 0; k < links.size(); k++) {
-            edges.add(new BrandesKoepf.Edge(links.get(k).upper(), links.get(k).lower(), offsets[k][0], offsets[k][1]));
+            Link link = links.get(k);
+            edges.add(new BrandesKoepf.Edge(link.upper(), link.lower(), room(link.upper()) + offsets[k][0],
+                    room(link.lower()) + offsets[k][1]));
         }
         placed = CrossedLayers.place(items, edges);
     }
@@ -134,13 +142,22 @@ final class LongEdgeLayout {
         if (link.span() > 1) {
             return placed.lines().get(k).get(placed.items().get(own).layer() + (end == 0 ? 1 : -1));
         }
-        return placed.items().get(other).start() + sizes.get(other)[cross] / 2;
+        return boxStart(other) + sizes.get(other)[cross] / 2;
+    }
+
+    private double room(String id) {
+        return room.getOrDefault(id, 0.0);
+    }
+
+    /** The placed cross-axis position of the start side of a node's box, which lies behind its room. */
+    private double boxStart(String id) {
+        return placed.items().get(id).start() + room(id);
     }
 
     /** Moves the nodes to their cross-axis positions. */
     void spread(Flowchart chart, double[][] centers, double[][] nodeSizes) {
         for (int i = 0; i < centers.length; i++) {
-            centers[i][cross] = placed.items().get(chart.nodes().get(i).id()).start() + nodeSizes[i][cross] / 2;
+            centers[i][cross] = boxStart(chart.nodes().get(i).id()) + nodeSizes[i][cross] / 2;
         }
     }
 
@@ -181,7 +198,7 @@ final class LongEdgeLayout {
 
     private double lane(int k, int layer, Map<String, double[]> boxes) {
         String upper = links.get(k).upper();
-        return placed.lines().get(k).get(layer) + boxes.get(upper)[cross] - placed.items().get(upper).start();
+        return placed.lines().get(k).get(layer) + boxes.get(upper)[cross] - boxStart(upper);
     }
 
     /** The bend points of a long edge between its two ends, or null for any other edge. */
