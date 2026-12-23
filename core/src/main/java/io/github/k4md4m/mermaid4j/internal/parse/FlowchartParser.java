@@ -130,14 +130,20 @@ public final class FlowchartParser {
             boolean continues = joinable && (awaitsNode
                     ? StatementParser.isNodeStatement(first < 0 ? code : code.substring(0, first))
                     : startsWithOperator(code.stripLeading()));
-            if (continues) {
-                pending.append(' ');
+            if (continues && first < 0) {
+                pending.append(' ').append(code);
             } else {
+                String fresh = code;
+                if (continues) {
+                    // Only the text up to the first semicolon belongs to the statement begun earlier.
+                    pending.append(' ').append(code, 0, first);
+                    fresh = code.substring(first + 1);
+                }
                 statements.read(pending.toString(), pendingLine);
                 pending.setLength(0);
+                pending.append(fresh);
                 pendingLine = start + 1;
             }
-            pending.append(code);
             int last = separator(code, true);
             // A continuation without a semicolon is still the same node or edge statement.
             joinable = continues && last < 0 || StatementParser.isNodeStatement(code.substring(last + 1));
