@@ -3,11 +3,14 @@ package io.github.k4md4m.mermaid4j.internal.render;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.k4md4m.mermaid4j.internal.model.ArrowHead;
 import io.github.k4md4m.mermaid4j.internal.model.ClassDef;
+import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.FlowSubgraph;
 import io.github.k4md4m.mermaid4j.internal.model.LabelType;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
+import io.github.k4md4m.mermaid4j.internal.model.Stroke;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -65,11 +68,32 @@ class InlineStyleTest {
     @ValueSource(strings = {
         "fill:url(#a)", "fill:rgb(1,2,3)", "fill:red;x:y", "fill:red\"", "fill:red'", "fill:expression(x)",
         "fill:\\75rl", "fill:#ff", "fill:#ggg", "fill:", "stroke-width:4em", "stroke-width:-1", "stroke-width:.",
-        "stroke-dasharray:5  5", "stroke-dasharray:5 x", "opacity:0", "background:red", "nocolon"
+        "stroke-dasharray:5  5", "stroke-dasharray:5 x", "fill-opacity:0", "background:red", "nocolon"
     })
     void dropsEverythingOutsideTheAllowList(String declaration) {
         assertEquals("", of(declaration).shape());
         assertEquals("", of(declaration).label());
+    }
+
+    @Test
+    void keepsOpacity() {
+        String[] styles = {"opacity:0.3", "stroke-opacity:.5"};
+        String expected = "opacity:0.3 !important;stroke-opacity:.5 !important";
+        assertEquals(expected, of(styles).shape());
+        FlowSubgraph subgraph = new FlowSubgraph("s", "s", List.of(), Optional.empty(),
+                Map.of(), LabelType.TEXT, List.of(), List.of(styles));
+        assertEquals(expected, InlineStyle.of(Map.of(), subgraph).shape());
+        FlowEdge edge = new FlowEdge("L_A_B_0", "A", "B", Stroke.NORMAL, ArrowHead.NONE, ArrowHead.POINT, 1, "",
+                Map.of(), LabelType.TEXT, List.of(), List.of(styles));
+        assertEquals(expected, InlineStyle.of(Map.of(), edge).outline());
+        assertEquals(expected, of(Map.of("c", def("c", styles)), List.of("c")).shape());
+        assertEquals("", of(styles).label());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0.5px", "-1", "url(x)", "0.5;fill:red", "", "+1", "50%", "1e3", "0000000000001"})
+    void rejectsInvalidOpacity(String value) {
+        assertEquals("", of("opacity:" + value, "stroke-opacity:" + value).shape());
     }
 
     @Test

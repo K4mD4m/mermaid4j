@@ -3,9 +3,11 @@ package io.github.k4md4m.mermaid4j.internal.png;
 
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.render.ShapeOutline;
+import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Area;
@@ -14,6 +16,7 @@ import java.awt.geom.Path2D;
 import java.awt.geom.PathIterator;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
+import java.awt.image.BufferedImage;
 import java.util.List;
 
 /** Draws shape outlines with {@code java.awt}: the drop shadow first, then the fill, then the stroke. */
@@ -64,7 +67,7 @@ final class ShapePainter {
 
     /**
      * Paints an outline around the origin of the current transform, taking fill, stroke, width and dashes from
-     * a style where it sets them.
+     * a style where it sets them. A style with an opacity below 1 fades the shadow, fill and stroke as one.
      *
      * @param g the graphics to paint on
      * @param outline the outline
@@ -87,8 +90,60 @@ final class ShapePainter {
                 ? outline.strokes().stream().map(ShapePainter::toShape).toList()
                 : shapes;
         BasicStroke pen = stroke(strokeWidth, style, outline, strokes, budget);
+        stroke = faded(stroke, style.strokeOpacity().orElse(1));
+        double opacity = style.opacity().orElse(1);
+        if (opacity >= 1) {
+            draw(g, shapes, fill, strokes, stroke, pen, shadow, twice);
+            return;
+        }
+        // Shadow, fill and stroke fade as one element, so they are drawn on a layer first.
+        Rectangle area = layerArea(g, shapes, strokes, strokeWidth * MITER_LIMIT + shadow.offset);
+        if (area.isEmpty()) {
+            return;
+        }
+        BufferedImage layer = new BufferedImage(area.width, area.height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D over = layer.createGraphics();
+        over.setRenderingHints(g.getRenderingHints());
+        over.translate(-area.x, -area.y);
+        over.transform(g.getTransform());
+        draw(over, shapes, fill, strokes, stroke, pen, shadow, twice);
+        over.dispose();
+        Graphics2D flat = (Graphics2D) g.create();
+        flat.setTransform(new AffineTransform());
+        flat.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) opacity));
+        flat.drawImage(layer, area.x, area.y, null);
+        flat.dispose();
+    }
+
+    private static Color faded(Color ink, double opacity) {
+        return opacity >= 1 ? ink
+                : new Color(ink.getRed(), ink.getGreen(), ink.getBlue(), (int) Math.round(ink.getAlpha() * opacity));
+    }
+
+    /** The device pixels that painting can touch, clipped to the canvas so that a layer is never larger. */
+    private static Rectangle layerArea(Graphics2D g, List<Shape> fills, List<Shape> strokes, double pad) {
+        Rectangle2D bounds = fills.get(0).getBounds2D();
+        fills.forEach(s -> bounds.add(s.getBounds2D()));
+        strokes.forEach(s -> bounds.add(s.getBounds2D()));
+        Rectangle2D padded = new Rectangle2D.Double(bounds.getX() - pad, bounds.getY() - pad,
+                bounds.getWidth() + 2 * pad, bounds.getHeight() + 2 * pad);
+        // The device configuration of an image is unbounded, so the canvas is known from the clip only.
+        Graphics2D device = (Graphics2D) g.create();
+        device.setTransform(new AffineTransform());
+        Rectangle canvas = device.getClipBounds();
+        device.dispose();
+        if (canvas == null) {
+            canvas = g.getDeviceConfiguration().getBounds();
+        }
+        return g.getTransform().createTransformedShape(padded).getBounds2D()
+                .createIntersection(canvas)
+                .getBounds();
+    }
+
+    private static void draw(Graphics2D g, List<Shape> shapes, Color fill, List<Shape> strokes, Color stroke,
+            BasicStroke pen, Shadow shadow, boolean twice) {
         if (shadow != Shadow.NONE) {
-            int strokeAlpha = strokeWidth > 0 ? stroke.getAlpha() : 0;
+            int strokeAlpha = pen.getLineWidth() > 0 ? stroke.getAlpha() : 0;
             paintShadow(g, shadow, shapes, fill.getAlpha(), strokes, pen, strokeAlpha);
         }
         g.setColor(fill);

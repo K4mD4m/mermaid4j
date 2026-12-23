@@ -18,6 +18,7 @@ import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.geom.PathIterator;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class ShapePainterTest {
@@ -168,14 +169,72 @@ class ShapePainterTest {
         assertEquals(0xFFF7F7F7, img.getRGB(30, 42), "shadow strip below the fill");
     }
 
+    @Test
+    void opacityFadesFillStrokeAndShadowTogether() {
+        BufferedImage img = paintStyled("opacity:0.3", Color.RED, Color.RED);
+        // Stroke outside the fill, stroke over the fill and the bare fill: one even tone, no darker band.
+        for (int x : new int[] {19, 20, 30, 39, 40}) {
+            assertColour(0xFFB3B3, img.getRGB(x, 30), "column " + x);
+        }
+        assertColour(0xFBFBFB, img.getRGB(43, 30), "shadow right of the box");
+    }
+
+    @Test
+    void strokeOpacityFadesOnlyTheStroke() {
+        BufferedImage img = paintStyled("stroke-opacity:0.5", Color.RED, Color.BLUE);
+        assertColour(0xFF0000, img.getRGB(30, 30), "fill");
+        assertColour(0x7F0080, img.getRGB(20, 30), "stroke over the fill");
+        assertColour(0x7F7FFF, img.getRGB(19, 30), "stroke outside the fill");
+    }
+
+    @Test
+    void opacityOneChangesNothing() {
+        BufferedImage plain = paintStyled("", Color.RED, Color.BLUE);
+        BufferedImage one = paintStyled("opacity:1,stroke-opacity:1", Color.RED, Color.BLUE);
+        for (int y = 0; y < 60; y++) {
+            for (int x = 0; x < 60; x++) {
+                assertEquals(plain.getRGB(x, y), one.getRGB(x, y), x + "," + y);
+            }
+        }
+    }
+
+    @Test
+    void fadedShapeFarLargerThanTheCanvasIsPainted() {
+        BufferedImage img = new BufferedImage(60, 60, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        g.setClip(0, 0, 60, 60);
+        ShapePainter.paint(g, new ShapeOutline(List.of(new ShapeOutline.Rect(-1e7, -1e7, 2e7, 2e7, 0))),
+                style("opacity:0.5"), Color.RED, Color.RED, 2, ShapePainter.Shadow.NORMAL, false, new DashBudget());
+        g.dispose();
+        assertEquals(0x80FF0000, img.getRGB(30, 30));
+    }
+
+    private static PngStyle style(String declarations) {
+        return PngStyle.resolveNode(Map.of(), List.of(), List.of(declarations.split(",")));
+    }
+
+    private static void assertColour(int expected, int actual, String what) {
+        for (int shift = 0; shift <= 16; shift += 8) {
+            assertEquals((expected >> shift) & 0xFF, (actual >> shift) & 0xFF, 1, what);
+        }
+    }
+
+    private static BufferedImage paintStyled(String declarations, Color fill, Color stroke) {
+        return paintBox(style(declarations), fill, stroke);
+    }
+
     /** Paints a 20 by 20 box with a stroke of width 2 and the normal shadow on white. */
     private static BufferedImage paintColoured(Color fill, Color stroke) {
+        return paintBox(PngStyle.NONE, fill, stroke);
+    }
+
+    private static BufferedImage paintBox(PngStyle style, Color fill, Color stroke) {
         BufferedImage img = new BufferedImage(60, 60, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = img.createGraphics();
         g.setColor(Color.WHITE);
         g.fillRect(0, 0, 60, 60);
         g.translate(30, 30);
-        ShapePainter.paint(g, new ShapeOutline(List.of(new ShapeOutline.Rect(-10, -10, 20, 20, 0))), PngStyle.NONE,
+        ShapePainter.paint(g, new ShapeOutline(List.of(new ShapeOutline.Rect(-10, -10, 20, 20, 0))), style,
                 fill, stroke, 2, ShapePainter.Shadow.NORMAL, false, new DashBudget());
         g.dispose();
         return img;
