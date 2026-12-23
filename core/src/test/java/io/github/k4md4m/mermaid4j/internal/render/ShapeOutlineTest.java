@@ -289,6 +289,32 @@ class ShapeOutlineTest {
     }
 
     @Test
+    void notchedPentagonCutsBothTopCorners() {
+        ShapeOutline outline = ShapeOutline.drawn(NodeShape.NOTCHED_PENTAGON, 150, 50);
+        assertEquals(1, outline.parts().size());
+        assertEquals("M -60,-25 L 60,-25 L 75,-15 L 75,25 L -75,25 L -75,-15 Z",
+                ((ShapeOutline.Path) outline.parts().get(0)).data());
+    }
+
+    @Test
+    void braceLeftIsAnOpenUnfilledStrokeOnTheLeftOfItsBox() {
+        ShapeOutline.Path p = second(NodeShape.BRACE_LEFT, 151.8, 43);
+        assertEquals("M -62.1,21.5 a 5,5 0 0 1 -5,-5 L -67.1,5 a 5,5 0 0 0 -5,-5 a 5,5 0 0 0 5,-5 L -67.1,-16.5"
+                + " a 5,5 0 0 1 5,-5", p.data());
+        assertFalse(p.data().contains("Z"));
+        assertFalse(ShapeOutline.isFilled(NodeShape.BRACE_LEFT));
+        assertEquals(1, ShapeOutline.drawn(NodeShape.BRACE_LEFT, 151.8, 43).parts().size());
+    }
+
+    @Test
+    void tallBraceLeftReachesTheLeftEdgeOfItsBox() {
+        double[] b = endPointBounds(second(NodeShape.BRACE_LEFT, 162, 120));
+        assertEquals(-81, b[0], 1e-9);
+        assertEquals(-60, b[1], 1e-9);
+        assertEquals(60, b[3], 1e-9);
+    }
+
+    @Test
     void onlyTheBracesAreUnfilled() {
         assertFalse(ShapeOutline.isFilled(NodeShape.BRACES));
         assertFalse(ShapeOutline.isFilled(NodeShape.BRACE_RIGHT));

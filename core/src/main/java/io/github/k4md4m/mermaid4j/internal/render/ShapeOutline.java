@@ -122,6 +122,8 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
             case BOW_RECT -> List.of(box(width, height), OutlineGeometry.bowRect(width, height));
             case FORK -> List.of(box(width, height), box(width, height));
             case HOURGLASS -> List.of(box(width, height), hourglass(width, height));
+            case BRACE_LEFT -> List.of(box(width, height), OutlineGeometry.braceLeft(width, height));
+            case NOTCHED_PENTAGON -> List.of(notchedPentagon(width, height));
             default -> List.of(box(width, height));
         });
     }
@@ -138,8 +140,8 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
     public static ShapeOutline drawn(NodeShape shape, double width, double height) {
         ShapeOutline outline = of(shape, width, height);
         return switch (shape) {
-            case FRAMED_CIRCLE, FILLED_CIRCLE, CROSSED_CIRCLE, FORK, HOURGLASS, BRACE_RIGHT, BRACES, BOLT, FLAG,
-                    DELAY, CURVED_TRAPEZOID, BOW_RECT ->
+            case FRAMED_CIRCLE, FILLED_CIRCLE, CROSSED_CIRCLE, FORK, HOURGLASS, BRACE_LEFT, BRACE_RIGHT, BRACES,
+                    BOLT, FLAG, DELAY, CURVED_TRAPEZOID, BOW_RECT ->
                 new ShapeOutline(outline.parts().subList(1, outline.parts().size()), outline.ink());
             default -> outline;
         };
@@ -205,7 +207,7 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
      * @return {@code false} for the braces
      */
     public static boolean isFilled(NodeShape shape) {
-        return shape != NodeShape.BRACE_RIGHT && shape != NodeShape.BRACES;
+        return shape != NodeShape.BRACE_LEFT && shape != NodeShape.BRACE_RIGHT && shape != NodeShape.BRACES;
     }
 
     /**
@@ -301,6 +303,13 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
         double b = height / 2;
         double size = TAG_RATIO * height;
         return closed(r - size, b, r, b, r, b - size);
+    }
+
+    /** Rectangle with both top corners cut off: a tenth of the width in, a fifth of the height down. */
+    private static Path notchedPentagon(double width, double height) {
+        double r = width / 2;
+        double b = height / 2;
+        return closed(-0.8 * r, -b, 0.8 * r, -b, r, -0.6 * b, r, b, -r, b, -r, -0.6 * b);
     }
 
     /** Upright cylinder; the caps are drawn above and below the layout box, the lined variant adds a second rim. */

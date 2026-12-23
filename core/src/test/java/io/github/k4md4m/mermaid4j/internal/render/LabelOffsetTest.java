@@ -62,6 +62,11 @@ class LabelOffsetTest {
     }
 
     @Test
+    void braceLeftLabelSitsRightOfTheCentre() {
+        check(NodeShape.BRACE_LEFT, 151.8, 43, 120, 21, -62.1, -10.5);
+    }
+
+    @Test
     void triangleDependsOnHtmlLabels() {
         NodeBox box = new NodeBox("A", 0, 0, 100, 60, 50, 21);
         assertArrayEquals(new double[] {-25, 1.5}, LabelOffset.topLeft(NodeShape.TRIANGLE, box, true), 1e-9);
