@@ -140,6 +140,17 @@ class MermaidTest {
     }
 
     @Test
+    void readsMalformedLineBreakTagsInLabels() {
+        String definition = "flowchart TB\nA[one</br>two]-->B[\"`x</br>y`\"]\nA-->|p</br>q|B";
+        String svg = Mermaid.render(definition);
+        assertFalse(svg.contains("&lt;/br"), svg);
+        double[] expected = viewBoxSize(Mermaid.render(definition.replace("</br>", "<br>")));
+        double[] box = viewBoxSize(svg);
+        assertEquals(expected[0], box[0]);
+        assertEquals(expected[1], box[1]);
+    }
+
+    @Test
     void keepsLongSubgraphTitlesInsideFrameAndViewBox() {
         String title = "This is a very long subgraph title which is far wider than its only node inside the box";
         String sub = "subgraph S [" + title + "]\n";

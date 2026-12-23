@@ -56,4 +56,21 @@ class MarkdownRowsTest {
         assertEquals(2, rows.size());
         assertEquals(new MarkdownRows.Word("b", false, false), rows.get(1).get(0));
     }
+
+    @Test
+    void splitsRowsAtMalformedAndAttributedLineBreakTags() {
+        for (String tag : new String[] {"</br>", "</BR >", "<br clear='all'>", "<br class='x'/>"}) {
+            assertEquals(2, MarkdownRows.split("a" + tag + "b", true, 1000, 16).size(), tag);
+        }
+        for (String source : new String[] {"a<break>b", "a<brx>b"}) {
+            assertEquals(source, MarkdownRows.split(source, false, 1000, 16).get(0).get(0).text());
+        }
+    }
+
+    @Test
+    @Timeout(value = 3, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsUnclosedLineBreakTagInLinearTime() {
+        String source = "<br" + "a".repeat(100_000);
+        assertEquals(source, MarkdownRows.split(source, false, Double.MAX_VALUE, 16).get(0).get(0).text());
+    }
 }

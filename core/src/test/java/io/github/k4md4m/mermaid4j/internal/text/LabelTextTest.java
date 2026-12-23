@@ -10,6 +10,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 class LabelTextTest {
 
@@ -112,5 +113,23 @@ class LabelTextTest {
             assertEquals("a\nb", LabelText.parse(source).plainText(), source);
         }
         assertEquals("<br>", LabelText.parse("#lt;br#gt;").plainText());
+    }
+
+    @Test
+    void readsMalformedAndAttributedLineBreakTags() {
+        for (String tag : new String[] {"</br>", "</BR >", "<br clear='all'>", "<br class='x'/>"}) {
+            assertEquals("a\nb", LabelText.parse("a" + tag + "b").plainText(), tag);
+        }
+        for (String source : new String[] {"a<break>b", "a<brx>b"}) {
+            assertEquals(source, LabelText.parse(source).plainText());
+        }
+    }
+
+    @Test
+    @Timeout(value = 3, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsUnclosedLineBreakTagsInLinearTime() {
+        for (String source : new String[] {"<br " + "a".repeat(100_000), "<br ".repeat(25_000)}) {
+            assertEquals(source, LabelText.parse(source).plainText());
+        }
     }
 }
