@@ -118,6 +118,7 @@ flowchart/docs-044 geometry
 flowchart/docs-044 image
 flowchart/docs-044 structure
 flowchart/docs-045 geometry
+flowchart/docs-045 image
 flowchart/docs-045 structure
 flowchart/docs-046 geometry
 flowchart/docs-046 image
@@ -158,6 +159,7 @@ flowchart/docs-058 geometry
 flowchart/docs-058 image
 flowchart/docs-058 structure
 flowchart/docs-059 geometry
+flowchart/docs-059 image
 flowchart/docs-059 structure
 flowchart/docs-060 geometry
 flowchart/docs-060 image
