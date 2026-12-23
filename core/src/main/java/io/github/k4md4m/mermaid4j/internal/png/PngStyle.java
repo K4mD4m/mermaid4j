@@ -13,8 +13,9 @@ import java.util.OptionalDouble;
 
 /**
  * The few style properties the PNG renderer honours: {@code fill}, {@code stroke}, {@code stroke-width},
- * {@code stroke-dasharray}, {@code color}, and for edges {@code opacity} and {@code stroke-opacity}. Everything else, and every value that does not parse, is
- * ignored so that the theme default applies. Input is parsed by hand, without regular expressions.
+ * {@code stroke-dasharray}, {@code color}, and for edges {@code opacity} and {@code stroke-opacity}. Everything
+ * else, and every value that does not parse, is ignored so that the theme default applies. Input is parsed by
+ * hand, without regular expressions.
  *
  * @param fill the fill colour
  * @param stroke the stroke colour
