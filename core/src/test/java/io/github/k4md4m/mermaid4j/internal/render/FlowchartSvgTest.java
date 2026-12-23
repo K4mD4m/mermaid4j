@@ -204,6 +204,32 @@ class FlowchartSvgTest {
     }
 
     @Test
+    void writesClassStylesOnSubgraph() throws Exception {
+        String source = "flowchart TD\nclassDef c fill:#f00,stroke:#0f0,color:#00f\n"
+                + "subgraph s [Title]\nA\nend\nclass s c";
+        Document doc = parse(svg(source));
+        Element cluster = withClass(doc, "g", "cluster").get(0);
+        assertEquals("cluster c", cluster.getAttribute("class"));
+        assertEquals("fill:#f00 !important;stroke:#0f0 !important",
+                ((Element) cluster.getFirstChild()).getAttribute("style"));
+        Element span = (Element) cluster.getElementsByTagName("span").item(0);
+        assertEquals("color:#00f !important", span.getAttribute("style"));
+
+        Document plain = parse(svg("%%{init: {'htmlLabels': false}}%%\n" + source));
+        Element text = (Element) withClass(plain, "g", "cluster").get(0).getElementsByTagName("text").item(0);
+        assertEquals("fill:#00f !important", text.getAttribute("style"));
+    }
+
+    @Test
+    void defaultClassDoesNotStyleSubgraph() throws Exception {
+        Document doc = parse(svg("flowchart TD\nclassDef default fill:#f00,color:#00f\nsubgraph s\nA\nend"));
+        Element cluster = withClass(doc, "g", "cluster").get(0);
+        assertEquals("cluster", cluster.getAttribute("class"));
+        assertFalse(((Element) cluster.getFirstChild()).hasAttribute("style"));
+        assertFalse(((Element) cluster.getElementsByTagName("span").item(0)).hasAttribute("style"));
+    }
+
+    @Test
     void writesFrontMatterTitle() throws Exception {
         Document doc = parse(svg("---\ntitle: My Title\n---\nflowchart LR\n  A"));
         Element title = withClass(doc, "text", "flowchartTitleText").get(0);
