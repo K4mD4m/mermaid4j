@@ -182,7 +182,7 @@ public final class FlowchartPng {
     }
 
     private static PngStyle style(Flowchart chart, FlowSubgraph sub) {
-        return sub == null ? PngStyle.NONE : PngStyle.resolve(chart.classDefs(), sub.classes(), List.of());
+        return sub == null ? PngStyle.NONE : PngStyle.resolve(chart.classDefs(), sub.classes(), sub.styles());
     }
 
     /** Whether theme "default" is written; other charts are painted with the colours of the neo look. */
