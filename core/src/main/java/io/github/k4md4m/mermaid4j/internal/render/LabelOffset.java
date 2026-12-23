@@ -20,6 +20,8 @@ public final class LabelOffset {
      * label height plus {@code 3 * labelPaddingY}; the wave amplitude is a quarter of that height.
      */
     private static final double STACK_PADDING = 36;
+    /** Half the width of the frame left of a lined rectangle, whose label is centred on the rest of the box. */
+    private static final double LINED_SHIFT = 4;
 
     private LabelOffset() {
     }
@@ -45,6 +47,11 @@ public final class LabelOffset {
             case SLOPED_RECT -> {
                 x = -box.width() / 2 + PADDING;
                 y = -box.height() / 1.5 / 4 + PADDING;
+            }
+            case LINED_RECT -> x += LINED_SHIFT;
+            case DIVIDED_RECT -> {
+                x = -box.width() / 2 + PADDING / 2;
+                y = -box.height() / 2 + box.height() / 6 + PADDING / 2;
             }
             case WINDOW_PANE -> {
                 x += WINDOW_RECT_OFFSET / 2;

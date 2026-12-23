@@ -57,6 +57,18 @@ class ShapeOutlineTest {
     }
 
     @Test
+    void linedRectHasInnerLine() {
+        ShapeOutline.Path p = (ShapeOutline.Path) ShapeOutline.of(NodeShape.LINED_RECT, 160, 45).parts().get(0);
+        assertEquals("M -72,-22.5 L 80,-22.5 L 80,22.5 L -80,22.5 L -80,-22.5 L -72,-22.5 L -72,22.5 Z", p.data());
+    }
+
+    @Test
+    void dividedRectHasInnerLine() {
+        ShapeOutline.Path p = (ShapeOutline.Path) ShapeOutline.of(NodeShape.DIVIDED_RECT, 136, 44.4).parts().get(0);
+        assertEquals("M -68,-14.8 L 68,-14.8 L 68,22.2 L -68,22.2 L -68,-22.2 L 68,-22.2 L 68,-14.8 Z", p.data());
+    }
+
+    @Test
     void diamondIsShiftedHalfPixelRight() {
         assertEquals("0.5,-20 50.5,0 0.5,20 -49.5,0", path(NodeShape.DIAMOND).points());
     }
