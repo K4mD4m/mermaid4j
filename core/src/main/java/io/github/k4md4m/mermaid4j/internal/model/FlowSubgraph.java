@@ -17,9 +17,26 @@ import java.util.Optional;
  * @param metadata the {@code id@{ key: value }} pairs routed to this subgraph, first declaration wins
  * @param titleType how the title was written
  * @param classes the class names applied with {@code class id name}, in order
+ * @param styles the declarations of the {@code style id} statements, in order
  */
 public record FlowSubgraph(String id, String title, List<String> members, Optional<Direction> direction,
-        Map<String, String> metadata, LabelType titleType, List<String> classes) {
+        Map<String, String> metadata, LabelType titleType, List<String> classes, List<String> styles) {
+
+    /**
+     * Creates a subgraph without own styles.
+     *
+     * @param id the subgraph identifier
+     * @param title the title text
+     * @param members the direct member ids
+     * @param direction the direction set inside the subgraph, if any
+     * @param metadata the routed metadata pairs
+     * @param titleType how the title was written
+     * @param classes the applied class names
+     */
+    public FlowSubgraph(String id, String title, List<String> members, Optional<Direction> direction,
+            Map<String, String> metadata, LabelType titleType, List<String> classes) {
+        this(id, title, members, direction, metadata, titleType, classes, List.of());
+    }
 
     /**
      * Creates a subgraph without classes.
@@ -74,6 +91,7 @@ public record FlowSubgraph(String id, String title, List<String> members, Option
         members = List.copyOf(members);
         metadata = Map.copyOf(metadata);
         classes = List.copyOf(classes);
+        styles = List.copyOf(styles);
     }
 
     /**
