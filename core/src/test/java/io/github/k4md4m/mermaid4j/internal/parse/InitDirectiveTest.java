@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class InitDirectiveTest {
@@ -41,6 +42,30 @@ class InitDirectiveTest {
                 "%%{init: {'themeVariables': {'a': [1, -2.5e3, null]}, 'logLevel': 1, 'theme': 'dark'}}%%");
 
         assertEquals("dark", s.theme());
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "null", value = {
+        "100, 100", "100.0, 100", "0, 0", "-1, null", "-0.5, null", "1.5, null", "1e999, null",
+        "-Infinity, null", "1000000000000, 10000", "1e300, 10000", "'\"100\"', null", "true, null", "1x, null"})
+    void readsSpacingsFromFlowchartAndConfig(String value, Integer expected) {
+        for (String object : new String[] {"flowchart", "config"}) {
+            InitDirective.Settings s = settings("%%{init: {\"theme\": \"dark\", \"" + object
+                    + "\": {\"nodeSpacing\": " + value + ", \"rankSpacing\": " + value + "}}}%%");
+
+            assertEquals(expected, s.nodeSpacing(), object);
+            assertEquals(expected, s.rankSpacing(), object);
+            assertEquals("dark", s.theme());
+        }
+    }
+
+    @Test
+    void usesDefaultSpacingForZeroAndKeepsItOverEarlierDirective() {
+        InitDirective.Settings s = settings("%%{init: {'flowchart': {'nodeSpacing': 100, 'rankSpacing': 120}}}%%\n"
+                + "%%{init: {'flowchart': {'nodeSpacing': 0}}}%%");
+
+        assertEquals(50, s.toConfig().nodeSpacing());
+        assertEquals(120, s.toConfig().rankSpacing());
     }
 
     @Test

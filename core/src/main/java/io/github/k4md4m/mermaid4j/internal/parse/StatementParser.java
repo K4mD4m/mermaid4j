@@ -901,7 +901,25 @@ final class StatementParser {
             id = linkId;
         }
         edges.add(new FlowEdge(id, from, to, link.stroke(), link.startHead(), link.endHead(),
-                link.length(), label, Map.of(), labelType));
+                link.length(), trimLikeJavaScript(label), Map.of(), labelType));
+    }
+
+    // Mermaid trims edge labels with JavaScript's trim(), which unlike strip() also removes no-break spaces.
+    private static String trimLikeJavaScript(String s) {
+        int start = 0;
+        int end = s.length();
+        while (start < end && isJavaScriptSpace(s.charAt(start))) {
+            start++;
+        }
+        while (end > start && isJavaScriptSpace(s.charAt(end - 1))) {
+            end--;
+        }
+        return s.substring(start, end);
+    }
+
+    private static boolean isJavaScriptSpace(char c) {
+        return c >= '\t' && c <= '\r' || c == '\u2028' || c == '\u2029' || c == '\ufeff'
+                || Character.getType(c) == Character.SPACE_SEPARATOR;
     }
 
     private ParseException error(String message) {

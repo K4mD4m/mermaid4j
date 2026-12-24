@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
@@ -32,6 +33,14 @@ class MermaidTest {
         assertTrue(svg.contains("data-id=\"L_A_B_0\""));
         assertTrue(svg.contains(">Start</p>"));
         assertFalse(svg.contains("<script"));
+    }
+
+    @Test
+    void blankEdgeLabelsTakeNoSpace() {
+        String svg = Mermaid.render("flowchart TB\nA-->|\" \"|B\nA--\" \"-->C");
+
+        assertFalse(svg.contains("class=\"edgeLabel\""));
+        assertArrayEquals(viewBoxSize(Mermaid.render("flowchart TB\nA-->B\nA-->C")), viewBoxSize(svg));
     }
 
     @Test
@@ -137,6 +146,17 @@ class MermaidTest {
         String subgraph = Mermaid.render("%%{init: {\"htmlLabels\": false}}%%\nflowchart LR\n"
                 + "  subgraph S [\"" + text + "\"]\n    A\n  end");
         assertEquals(16_000, Pattern.compile(">\\s?ab</tspan>").matcher(subgraph).results().count());
+    }
+
+    @Test
+    void readsMalformedLineBreakTagsInLabels() {
+        String definition = "flowchart TB\nA[one</br>two]-->B[\"`x</br>y`\"]\nA-->|p</br>q|B";
+        String svg = Mermaid.render(definition);
+        assertFalse(svg.contains("&lt;/br"), svg);
+        double[] expected = viewBoxSize(Mermaid.render(definition.replace("</br>", "<br>")));
+        double[] box = viewBoxSize(svg);
+        assertEquals(expected[0], box[0]);
+        assertEquals(expected[1], box[1]);
     }
 
     @Test
