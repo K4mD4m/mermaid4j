@@ -36,7 +36,7 @@ public final class MarkdownRows {
         boolean italic = false;
         // Without a limit nothing wraps, and measuring the growing row for every word is quadratic.
         boolean limited = maxWidth < Double.MAX_VALUE;
-        for (String line : source.split("\\R|\\\\n|(?i)<br\\s*/?>", -1)) {
+        for (String line : source.split("\\R|\\\\n|" + LabelText.BR_TAG, -1)) {
             List<Word> row = new ArrayList<>();
             StringBuilder cur = new StringBuilder();
             boolean curBold = false;
