@@ -58,8 +58,13 @@ public record LabelText(List<Segment> segments) {
     /** {@code #code;} (group 1) or {@code &name;} (group 2). */
     private static final Pattern ENTITY = Pattern.compile("#(\\w+);|&(\\w+);");
     private static final Pattern ICON = Pattern.compile("(fa[bklrs]?):fa-([\\w-]+)");
-    /** A {@code <br>} tag, or a backslash followed by an n. */
-    private static final Pattern LINE_BREAK = Pattern.compile("(?i:<br\\s*/?>)|\\\\n");
+    /**
+     * A {@code br} tag in any form an HTML parser reads as a line break, such as {@code </br>} or one with
+     * attributes. Excluding {@code <} from the attributes keeps a scan of unclosed tags linear.
+     */
+    static final String BR_TAG = "(?i:</?br(?:[\\s/][^<>]*+)?>)";
+    /** A {@code br} tag, or a backslash followed by an n. */
+    private static final Pattern LINE_BREAK = Pattern.compile(BR_TAG + "|\\\\n");
     /**
      * Creates a label text.
      *
@@ -70,7 +75,7 @@ public record LabelText(List<Segment> segments) {
     }
 
     /**
-     * Parses label source text. {@code <br>} tags (any case) and the two characters {@code \n} become line
+     * Parses label source text. {@code br} tags (any case) and the two characters {@code \n} become line
      * breaks before entity codes are decoded, so an escaped tag stays text.
      *
      * @param source the label as written in the diagram

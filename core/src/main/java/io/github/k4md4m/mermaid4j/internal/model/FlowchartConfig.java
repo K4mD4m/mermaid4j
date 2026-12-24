@@ -10,8 +10,13 @@ import java.util.Objects;
  * @param layout the layout algorithm name, such as {@code elk} or {@code dagre}
  * @param theme the theme name; an explicit {@code default} differs from setting none
  * @param htmlLabels whether labels are rendered as HTML
+ * @param nodeSpacing the distance between nodes of one rank; only the dagre layout uses it
+ * @param rankSpacing the distance between ranks; only the dagre layout uses it
  */
-public record FlowchartConfig(String look, String layout, String theme, boolean htmlLabels) {
+public record FlowchartConfig(String look, String layout, String theme, boolean htmlLabels, int nodeSpacing,
+        int rankSpacing) {
+
+    private static final int DEFAULT_SPACING = 50;
 
     /** Validates the configuration. */
     public FlowchartConfig {
@@ -21,9 +26,22 @@ public record FlowchartConfig(String look, String layout, String theme, boolean 
     }
 
     /**
+     * Creates a configuration with the default spacings.
+     *
+     * @param look the look
+     * @param layout the layout algorithm name
+     * @param theme the theme name
+     * @param htmlLabels whether labels are rendered as HTML
+     */
+    public FlowchartConfig(String look, String layout, String theme, boolean htmlLabels) {
+        this(look, layout, theme, htmlLabels, DEFAULT_SPACING, DEFAULT_SPACING);
+    }
+
+    /**
      * Returns the defaults used when the source sets nothing.
      *
-     * @return look {@code neo}, layout {@code elk}, theme {@code redux-color}, HTML labels on
+     * @return look {@code neo}, layout {@code elk}, theme {@code redux-color}, HTML labels on,
+     *     node and rank spacing 50
      */
     public static FlowchartConfig defaults() {
         return new FlowchartConfig("neo", "elk", "redux-color", true);

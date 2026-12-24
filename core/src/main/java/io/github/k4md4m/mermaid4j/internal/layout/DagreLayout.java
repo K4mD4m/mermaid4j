@@ -5,6 +5,7 @@ import io.github.k4md4m.mermaid4j.internal.layout.DagreAttributes.EdgeData;
 import io.github.k4md4m.mermaid4j.internal.layout.DagreAttributes.NodeData;
 import io.github.k4md4m.mermaid4j.internal.model.Direction;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
+import io.github.k4md4m.mermaid4j.internal.model.FlowchartConfig;
 import io.github.k4md4m.mermaid4j.internal.parse.LimitException;
 import java.util.Optional;
 
@@ -14,7 +15,6 @@ import java.util.Optional;
  */
 final class DagreLayout {
 
-    private static final double RANK_SEPARATION = 50;
     private static final double MARGIN = 8;
 
     private DagreLayout() {}
@@ -33,16 +33,17 @@ final class DagreLayout {
             return Optional.empty();
         }
         return DagreInput.of(chart).map(graph -> {
-            position(graph, chart.direction());
+            position(graph, chart.direction(), chart.config());
             return DagreOutput.of(chart, graph);
         });
     }
 
-    private static void position(DagreGraph<NodeData, EdgeData> graph, Direction direction) {
-        DagreLayering.Layering layering = DagreLayering.run(graph, RANK_SEPARATION);
+    private static void position(
+            DagreGraph<NodeData, EdgeData> graph, Direction direction, FlowchartConfig config) {
+        DagreLayering.Layering layering = DagreLayering.run(graph, config.rankSpacing());
         DagreCoordinates.adjust(graph, direction);
         DagreExtents.positionY(graph, layering.ranksep());
-        DagreCompaction.positionX(graph, layering.borders());
+        DagreCompaction.positionX(graph, layering.borders(), config.nodeSpacing());
         DagreExtents.removeBorderNodes(graph, layering.borders());
         DagreNormalize.undo(graph, layering.chains());
         DagreCoordinates.undo(graph, direction);

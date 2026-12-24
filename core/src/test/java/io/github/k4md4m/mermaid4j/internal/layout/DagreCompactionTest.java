@@ -34,7 +34,7 @@ class DagreCompactionTest {
         graph.nodeAttributes("DB").width = CYLINDER;
         names.forEach((name, id) -> graph.nodeAttributes(id).width = name.equals("d23") ? 24 : 0);
 
-        DagreCompaction.positionX(graph, borders);
+        DagreCompaction.positionX(graph, borders, 50);
 
         assertX(graph, 137.942, "UI");
         assertX(graph, 62.971, "Cache", names.get("d12"), names.get("d13"));
@@ -85,7 +85,7 @@ class DagreCompactionTest {
         Map<String, DagreNormalize.Borders> borders = DagreNormalize.addBorderSegments(graph);
         DagreOrder.run(graph, borders);
 
-        DagreCompaction.positionX(graph, borders);
+        DagreCompaction.positionX(graph, borders, 50);
 
         for (int rank = 0; rank <= 2; rank++) {
             int current = rank;

@@ -12,6 +12,7 @@ import io.github.k4md4m.mermaid4j.internal.parse.LimitException;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class DagreLayoutTest {
@@ -143,6 +144,32 @@ class DagreLayoutTest {
         assertEquals(size[1], cylinder.height(), 0.01);
         double cap = NodeSizing.overflow(chart.nodes().get(0).shape(), size[0], size[1])[1];
         assertEquals(8 + cap + size[1] / 2, cylinder.cy(), 0.01);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "'', 50, 50",
+        "'\"nodeSpacing\":0,\"rankSpacing\":0', 50, 50",
+        "'\"nodeSpacing\":100,\"rankSpacing\":120', 100, 120"})
+    void keepsNodesAndRanksAsFarApartAsConfigured(String keys, double nodeGap, double rankGap) {
+        Layout layout = DagreLayout.of(parse(fork("dagre", keys))).orElseThrow();
+
+        NodeBox a = layout.nodes().get(0);
+        NodeBox b = layout.nodes().get(1);
+        NodeBox c = layout.nodes().get(2);
+        assertEquals(nodeGap, c.cx() - c.width() / 2 - (b.cx() + b.width() / 2), 0.01);
+        assertEquals(rankGap, b.cy() - b.height() / 2 - (a.cy() + a.height() / 2), 0.01);
+    }
+
+    @Test
+    void leavesElkChartsUnchangedBySpacings() {
+        assertEquals(NaiveLayout.layout(parse(fork("elk", ""))),
+                NaiveLayout.layout(parse(fork("elk", "\"nodeSpacing\":100,\"rankSpacing\":120"))));
+    }
+
+    private static String fork(String layout, String keys) {
+        return "%%{init: {\"layout\":\"" + layout + "\",\"flowchart\":{" + keys + "}}}%%\n"
+                + "flowchart TB\nA-->B\nA-->C\n";
     }
 
     @Test
