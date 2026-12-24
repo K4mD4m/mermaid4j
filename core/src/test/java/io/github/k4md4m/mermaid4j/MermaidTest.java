@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
@@ -32,6 +33,14 @@ class MermaidTest {
         assertTrue(svg.contains("data-id=\"L_A_B_0\""));
         assertTrue(svg.contains(">Start</p>"));
         assertFalse(svg.contains("<script"));
+    }
+
+    @Test
+    void blankEdgeLabelsTakeNoSpace() {
+        String svg = Mermaid.render("flowchart TB\nA-->|\" \"|B\nA--\" \"-->C");
+
+        assertFalse(svg.contains("class=\"edgeLabel\""));
+        assertArrayEquals(viewBoxSize(Mermaid.render("flowchart TB\nA-->B\nA-->C")), viewBoxSize(svg));
     }
 
     @Test
