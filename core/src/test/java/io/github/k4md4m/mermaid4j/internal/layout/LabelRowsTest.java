@@ -34,4 +34,13 @@ class LabelRowsTest {
         Layout bt = layout("BT", "\"two<br>lines\"");
         assertEquals(main(bt.edges().get(0), true), main(bt.edges().get(1), true), 0.5);
     }
+
+    @Test
+    void keepsLabelsOfMultiRankEdgeOutOfGapSize() {
+        Layout l = NaiveLayout.layout(FlowchartParser.parse(
+                "flowchart LR\n  A -->|x| B\n  A -->|y| B\n  B --> C\n  A -->|\"far away label\"| C"));
+        assertEquals(l.edges().get(0).label().x(), l.edges().get(1).label().x(), 0.5);
+        double lowerStart = l.nodes().stream().filter(n -> n.id().equals("B")).findFirst().orElseThrow().cx() - 76;
+        assertEquals(lowerStart - 40 - l.edges().get(0).labelWidth() / 2, l.edges().get(0).label().x(), 0.5);
+    }
 }
