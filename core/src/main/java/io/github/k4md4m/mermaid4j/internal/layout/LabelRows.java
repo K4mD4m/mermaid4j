@@ -96,7 +96,7 @@ final class LabelRows {
         Set<String> parallel = new HashSet<>();
         Set<List<String>> labelled = new HashSet<>();
         Map<Integer, Double> gapLabels = new HashMap<>();
-        int main = chart.direction() == Direction.TB || chart.direction() == Direction.BT ? 1 : 0;
+        int main = vertical(chart.direction()) ? 1 : 0;
         for (int i = 0; i < chart.edges().size(); i++) {
             FlowEdge e = chart.edges().get(i);
             Integer from = index.get(e.from());
@@ -110,7 +110,7 @@ final class LabelRows {
             double[] label = NaiveLayout.rankLabelSize(e, chart.config().htmlLabels());
             byLower.computeIfAbsent(lower, id -> new ArrayList<>()).add(new Member(i, upward, label));
             if (!e.label().isEmpty()) {
-                gapLabels.merge(Math.min(rank[from], rank[to]), label[main], Math::max);
+                gapLabels.merge(rank[index.get(lower)] - 1, label[main], Math::max);
             }
             if (!e.label().isEmpty() && !labelled.add(List.of(upper, lower))) {
                 parallel.add(lower);
@@ -185,6 +185,10 @@ final class LabelRows {
     }
 
     private boolean vertical() {
+        return vertical(direction);
+    }
+
+    private static boolean vertical(Direction direction) {
         return direction == Direction.TB || direction == Direction.BT;
     }
 
