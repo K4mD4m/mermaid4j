@@ -112,6 +112,10 @@ final class DagreInput {
 
     private static EdgeData edgeData(FlowEdge edge, boolean classic, boolean htmlLabels) {
         double[] size = classic ? classicLabelSize(edge) : NaiveLayout.rankLabelSize(edge, htmlLabels);
+        if (classic && htmlLabels && size[0] > 0) {
+            size[0] = NaiveLayout.htmlLabelWidth(edge, size[0], size[1],
+                    ClassicTextMetrics.lineHeight(FONT_SIZE));
+        }
         EdgeData data = new EdgeData();
         data.labelWidth = size[0];
         data.labelHeight = size[1];

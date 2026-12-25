@@ -105,6 +105,36 @@ class FlowchartSvgTest {
     }
 
     @Test
+    void wrappedEdgeLabelUsesBreakSpacesInABoxOfTheWrappingWidth() throws Exception {
+        for (String label : new String[] {"customer-notification-service-for-all-the-people",
+                "customer notification service for all the people"}) {
+            Element div = labelDiv(parse(svg("flowchart LR\n  A-->|" + label + "|B")), "edgeLabel");
+            assertEquals("display: table; white-space: break-spaces; line-height: 1.5; max-width: 200px; "
+                    + "text-align: center; width: 200px;", div.getAttribute("style"));
+            assertEquals("200", ((Element) div.getParentNode()).getAttribute("width"));
+        }
+    }
+
+    @Test
+    void shortEdgeLabelStaysOnOneRow() throws Exception {
+        Element div = labelDiv(parse(svg("flowchart LR\n  A-->|yes|B")), "edgeLabel");
+        assertEquals("display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; "
+                + "text-align: center;", div.getAttribute("style"));
+    }
+
+    @Test
+    void wrappedCollapsedTitleUsesBreakSpaces() throws Exception {
+        Element div = labelDiv(parse(svg("flowchart TD\nsubgraph S [customer-notification-service]\nA\nend\n"
+                + "S@{ view: collapsed }")), "nodeLabel");
+        assertTrue(div.getAttribute("style").contains("white-space: break-spaces;"), div.getAttribute("style"));
+        assertEquals("120", ((Element) div.getParentNode()).getAttribute("width"));
+    }
+
+    private static Element labelDiv(Document doc, String spanClass) {
+        return (Element) withClass(doc, "span", spanClass).get(0).getParentNode();
+    }
+
+    @Test
     void circleNodeLabelUsesTableCell() throws Exception {
         Document doc = parse(svg("flowchart LR\n  A@{ shape: circle, label: \"Start\" }"));
         assertEquals("display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 120px; text-align: center;",

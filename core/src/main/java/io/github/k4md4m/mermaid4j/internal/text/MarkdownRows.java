@@ -20,9 +20,9 @@ public final class MarkdownRows {
 
     /**
      * Splits a label into rows. Lines break at newlines, {@code <br>} tags and the two characters {@code \n};
-     * words break at whitespace and, like
-     * {@link TextMeasurer#lines}, after hyphens, dashes and question marks. Mermaid keeps those two characters literal in backtick strings; they break
-     * here too, so that measured and painted rows agree.
+     * words break at whitespace and, like {@link TextMeasurer#lines}, after hyphens, dashes and question
+     * marks. Mermaid keeps the two characters {@code \n} literal in backtick strings; they break here too,
+     * so that measured and painted rows agree.
      * In Markdown mode {@code **}, {@code __}, {@code *} and {@code _} toggle bold and italic and are removed.
      *
      * @param source the label text
