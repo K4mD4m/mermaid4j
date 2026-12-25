@@ -69,6 +69,24 @@ class EdgePainterTest {
         assertEquals(0, red(image, 53, 20));
     }
 
+    @Test
+    void zeroWidthLineIsNotDrawn() {
+        BufferedImage image = arrow(PngStyle.parse(List.of("stroke-width:0")));
+        assertEquals(255, red(image, 20, 20));
+        assertEquals(0, red(image, 53, 20), 3);
+    }
+
+    @Test
+    void zeroWidthLineWithOpacityOrDashesIsNotDrawn() {
+        BufferedImage faded = arrow(PngStyle.parse(List.of("stroke-width:0px", "opacity:0.5")));
+        assertEquals(255, red(faded, 20, 20));
+        assertEquals(127, red(faded, 53, 20), 3);
+        BufferedImage dashed = arrow(PngStyle.parse(List.of("stroke-width:0", "stroke-dasharray:4 2")));
+        for (int x = 5; x <= 40; x++) {
+            assertEquals(255, red(dashed, x, 20), "x=" + x);
+        }
+    }
+
     private static BufferedImage arrow(PngStyle style) {
         Flowchart chart = FlowchartParser.parse("flowchart LR\n A --> B");
         BufferedImage image = new BufferedImage(70, 40, BufferedImage.TYPE_INT_RGB);

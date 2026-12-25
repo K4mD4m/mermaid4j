@@ -101,7 +101,8 @@ final class EdgePainter {
             addMarker(markers, edge.endHead(), true, !plain, tips.get(3), tips.get(2));
         }
         BasicStroke stroke = null;
-        if (dashes == null || dashes.length > 0) {
+        // Width 0 draws nothing in SVG, but Java2D would draw a hairline.
+        if (width > 0 && (dashes == null || dashes.length > 0)) {
             stroke = dashes == null
                     ? new BasicStroke((float) width, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, MITER_LIMIT)
                     : new BasicStroke((float) width, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, MITER_LIMIT,
