@@ -538,4 +538,11 @@ class FlowchartSvgTest {
         assertEquals(13, doc.getElementsByTagName("marker").getLength());
         assertEquals("color:red !important", withClass(doc, "span", "edgeLabel").get(0).getAttribute("style"));
     }
+
+    @Test
+    void namesArrowHeadOfFunctionColourWithSafeId() throws Exception {
+        Document doc = parse(svg("flowchart LR\n  A-->B\n  linkStyle 0 stroke:rgb(0 0 255)"));
+        Element path = withClass(doc, "path", "flowchart-link").get(0);
+        assertTrue(path.getAttribute("marker-end").endsWith("_rgb_0_0_255_)"));
+    }
 }
