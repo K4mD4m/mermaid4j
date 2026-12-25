@@ -117,6 +117,7 @@ public final class FlowchartParser {
             String text = lines[i];
             LineScan scan = new LineScan();
             scan.feed(text);
+            int comment = scan.comment;
             if (scan.isOpen()) {
                 StringBuilder joined = new StringBuilder(text);
                 while (scan.isOpen()) {
@@ -130,6 +131,7 @@ public final class FlowchartParser {
                     }
                     int cut = scan.feed(lines[i]);
                     joined.append('\n');
+                    comment = cut < 0 && scan.comment >= 0 ? joined.length() + scan.comment : -1;
                     if (cut >= 0) {
                         joined.append(lines[i], 0, cut);
                         // The rest is read next, as a line of its own.
@@ -141,7 +143,7 @@ public final class FlowchartParser {
                 }
                 text = joined.toString();
             }
-            String code = text.substring(0, codeEnd(text)).stripTrailing();
+            String code = text.substring(0, comment < 0 ? text.length() : comment).stripTrailing();
             if (code.isEmpty()) {
                 continue;
             }
@@ -169,20 +171,6 @@ public final class FlowchartParser {
             awaitsNode = joinable && endsWithOperator(code);
         }
         statements.read(pending.toString(), pendingLine);
-    }
-
-    /** Returns where the comment of a statement starts, or the length of the text. */
-    private static int codeEnd(String text) {
-        boolean quoted = false;
-        for (int k = 0; k < text.length(); k++) {
-            char c = text.charAt(k);
-            if (c == '"') {
-                quoted = !quoted;
-            } else if (!quoted && c == '%' && text.startsWith("%%", k)) {
-                return k;
-            }
-        }
-        return text.length();
     }
 
     /** Returns the index of the first or last semicolon outside double quotes, or -1. */
@@ -608,6 +596,8 @@ public final class FlowchartParser {
         private static final List<String> UNJOINED = List.of("style", "classDef", "class", "linkStyle", "click");
 
         boolean quoted;
+        /** Where the comment of the last scanned line starts, or -1. */
+        int comment;
         private Statement statement = Statement.UNKNOWN;
         private int depth;
         private boolean pipe;
@@ -622,9 +612,15 @@ public final class FlowchartParser {
             return quoted || depth > 0 || pipe;
         }
 
+        /** A {@code %%} inside a label or edge text is part of that text. */
+        private boolean inText() {
+            return depth > 0 || pipe || flag || inline != null || metadata;
+        }
+
         /** Scans one line; returns the index after its first statement separator, or -1. */
         int feed(String line) {
             int cut = -1;
+            comment = -1;
             for (int k = 0; k < line.length(); k++) {
                 char c = line.charAt(k);
                 if (c == '"') {
@@ -632,7 +628,8 @@ public final class FlowchartParser {
                     hasTitle = true;
                 } else if (quoted) {
                     continue;
-                } else if (c == '%' && line.startsWith("%%", k)) {
+                } else if (c == '%' && line.startsWith("%%", k) && !inText()) {
+                    comment = k;
                     break;
                 } else if (c == ';') {
                     cut = cut < 0 ? k + 1 : cut;
