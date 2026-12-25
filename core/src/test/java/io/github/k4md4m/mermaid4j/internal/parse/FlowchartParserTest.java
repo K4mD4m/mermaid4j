@@ -259,6 +259,51 @@ class FlowchartParserTest {
     }
 
     @Test
+    void readsConfigAsFlowMapping() {
+        for (String head : List.of("config: {theme: dark, look: classic, layout: dagre, htmlLabels: false}",
+                "\"config\": { 'theme' : 'dark', \"look\":\"classic\", layout: dagre, htmlLabels: \"false\", } # x",
+                "config: {other: [a, {b: c}], x, y: , theme: dark, look: classic, layout: dagre, htmlLabels: false}")) {
+            assertEquals(new FlowchartConfig("classic", "dagre", "dark", false), frontMatterConfig(head), head);
+        }
+    }
+
+    @Test
+    void readsNestedFlowchartFlowMapping() {
+        for (String head : List.of("config: {flowchart: {htmlLabels: false}}",
+                "config:\n  flowchart: {htmlLabels: false} # svg text",
+                "config: {other: {htmlLabels: true}, flowchart: {curve: basis, htmlLabels: false}}")) {
+            assertEquals(false, frontMatterConfig(head).htmlLabels(), head);
+        }
+        assertTrue(frontMatterConfig("config: {htmlLabels: true, flowchart: {htmlLabels: false}}").htmlLabels());
+        assertEquals("dagre", frontMatterConfig("config:\n  flowchart: {htmlLabels: false}\n  layout: dagre").layout());
+    }
+
+    @Test
+    void flowMappingKeepsQuotedCommas() {
+        var c = frontMatterConfig("config: {title: \"a, b: {c} # d\", 'x,}': ']', theme: 'dark, layout: elk', "
+                + "layout: dagre}");
+
+        assertEquals("dark, layout: elk", c.theme());
+        assertEquals("dagre", c.layout());
+    }
+
+    @Test
+    void ignoresMalformedFlowMapping() {
+        for (String head : List.of("config: {layout: dagre", "config: {layout: dagre} x", "config: {layout: dagre}# x",
+                "config: {layout: \"dagre}", "config: {layout: dagre,, look: classic}", "config: {layout: {a: b}",
+                "config: {layout: dagre # }", "config: {layout:dagre}", "config: {\n  layout: dagre\n}",
+                "config:\n  flowchart: {htmlLabels: false",
+                "config: {layout: dagre, x: " + "[".repeat(20_000) + "}",
+                "config: {layout: dagre, x: " + "{a: ".repeat(16) + "b" + "}".repeat(17))) {
+            assertEquals(FlowchartConfig.defaults(), frontMatterConfig(head), head);
+        }
+    }
+
+    private static FlowchartConfig frontMatterConfig(String head) {
+        return FlowchartParser.parse("---\n" + head + "\n---\nflowchart LR\n A-->B").config();
+    }
+
+    @Test
     void readsFrontMatterTitleUpToItsComment() {
         assertTitle("My title", "\"My title\" # draft");
         assertTitle("My title", "My title # draft");

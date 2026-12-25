@@ -82,13 +82,47 @@ class InlineStyleTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "fill:url(#a)", "fill:rgb(1,2,3)", "fill:red;x:y", "fill:red\"", "fill:red'", "fill:expression(x)",
+        "fill:url(#a)", "fill:red;x:y", "fill:red\"", "fill:red'", "fill:expression(x)",
         "fill:\\75rl", "fill:#ff", "fill:#ggg", "fill:", "stroke-width:4em", "stroke-width:-1", "opacity:-x", "opacity:--1", "stroke-dasharray:5 -1", "stroke-width:.",
-        "stroke-dasharray:5 ,  5", "stroke-dasharray:5 x", "fill-opacity:0", "background:red", "nocolon"
+        "stroke-dasharray:5,,5", "stroke-dasharray:5, ,5", "stroke-dasharray:5,", "stroke-dasharray:5 x", "fill-opacity:0", "background:red", "nocolon"
     })
     void dropsEverythingOutsideTheAllowList(String declaration) {
         assertEquals("", of(declaration).shape());
         assertEquals("", of(declaration).label());
+    }
+
+    @Test
+    void keepsDashListWithCommaAndSpace() {
+        assertEquals("stroke-dasharray:5,5 !important", of("stroke-dasharray:5, 5").shape());
+        assertEquals("stroke-dasharray:5px,3,2 1 !important", of("stroke-dasharray:5px , 3 ,2  1").shape());
+    }
+
+    @Test
+    void keepsDashListWithTab() {
+        assertEquals("stroke-dasharray:5 5 !important", of("stroke-dasharray:5\t5").shape());
+        assertEquals("stroke-dasharray:5,5 !important", of("stroke-dasharray:5,\t5").shape());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "fill:rgb(255,0,0) | fill:rgb(255,0,0)",
+        "fill:RGB( 100% , 0% , 0% ) !important | fill:rgb(100%,0%,0%)",
+        "stroke:rgba(255,0,0,.5) | stroke:rgba(255,0,0,.5)",
+        "stroke:rgb(0 0 255) | stroke:rgb(0,0,255)"
+    })
+    void keepsRgbAndRgbaColours(String declaration, String written) {
+        assertEquals(written + " !important", of(declaration).shape());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "url(x)", "url(1,2,3)", "rgb(1,2,3);x", "hsl(1,2,3)", "rgb (1,2,3)", "rgb(1,2)", "rgb(1,2,3,4,5)",
+        "rgb(1,,2,3)", "rgb(1,2,3", "rgb(1,2,x)", "rgb(-1,2,3)", "rgb((1),2,3)", "rgb(1,2,url(x))",
+        "rgb(1,2,3))", "rgb(1,2,\"3\")", "rgb(1,2,3%%)", "rgb()"
+    })
+    void rejectsOtherColourFunctions(String value) {
+        assertEquals("", of("fill:" + value, "stroke:" + value, "color:" + value).shape());
+        assertEquals("", of("color:" + value).label());
     }
 
     @Test
