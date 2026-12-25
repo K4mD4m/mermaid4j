@@ -14,6 +14,22 @@ class NodeSizingTest {
     private static final String LABEL = "This is the text in the box";
 
     @Test
+    void blankLabelHasNoSize() {
+        assertArrayEquals(new double[] {32, 24, 0, 0}, NodeSizing.measure(NodeShape.RECT, " "), 0.01);
+        assertArrayEquals(new double[] {30, 30, 0, 0}, NodeSizing.measure(NodeShape.ROUND, " "), 0.01);
+        assertArrayEquals(new double[] {30, 30, 0, 0}, NodeSizing.measure(NodeShape.DIAMOND, " "), 0.01);
+        assertArrayEquals(new double[] {32, 32, 0, 0}, NodeSizing.measure(NodeShape.CIRCLE, " "), 0.01);
+        assertArrayEquals(new double[] {24, 28.027, 0, 0}, NodeSizing.measure(NodeShape.CYLINDER, " "), 0.01);
+        assertArrayEquals(new double[] {32, 24, 0, 0},
+                NodeSizing.measure(NodeShape.RECT, " ", Map.of(), false), 0.01);
+    }
+
+    @Test
+    void nonBreakingSpaceKeepsTheLabelSize() {
+        assertArrayEquals(new double[] {152, 45, 120, 21}, NodeSizing.measure(NodeShape.RECT, "#nbsp;"), 0.01);
+    }
+
+    @Test
     void parallelogramWidthIncludesTheSlantedSides() {
         double[] m = NodeSizing.measure(NodeShape.PARALLELOGRAM, LABEL);
         assertEquals(207, m[0], 0.01);

@@ -12,6 +12,11 @@ import org.junit.jupiter.params.provider.CsvSource;
 class ClassicNodeSizingTest {
 
     @Test
+    void blankLabelHasNoSize() {
+        assertArrayEquals(new double[] {60, 30, 0, 0}, measure(NodeShape.RECT, " "), 0.001);
+    }
+
+    @Test
     void rectanglePadsTheMinimumLabelWidth() {
         assertArrayEquals(new double[] {180, 54, 120, 24}, measure(NodeShape.RECT, "Web app"), 0.001);
     }
