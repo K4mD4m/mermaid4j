@@ -205,7 +205,8 @@ public final class TextMeasurer {
 
     /**
      * Wraps text greedily at a maximum width. Explicit line breaks ({@code \n}) are kept first; each
-     * resulting line is then split at spaces. A word wider than the limit stays alone on its line.
+     * resulting line is then split at spaces and at the break points inside words, such as after a hyphen.
+     * A piece of a word wider than the limit stays alone on its line.
      *
      * @param text the text, possibly with line breaks
      * @param maxWidthPx the maximum line width in pixels
@@ -240,20 +241,55 @@ public final class TextMeasurer {
             if (word.isEmpty()) {
                 continue;
             }
-            if (limited && line.length() > 0) {
-                // An inner word is followed by a space in the HTML label, and that space counts too.
-                String candidate = line + " " + word + (i < last ? " " : "");
-                if (width.applyAsDouble(candidate) > maxWidthPx) {
-                    out.add(line.toString());
-                    line.setLength(0);
+            List<String> pieces = limited ? pieces(word) : List.of(word);
+            for (int j = 0; j < pieces.size(); j++) {
+                String space = j == 0 && line.length() > 0 ? " " : "";
+                if (limited && line.length() > 0) {
+                    // An inner word is followed by a space in the HTML label, and that space counts too.
+                    String after = i < last && j == pieces.size() - 1 ? " " : "";
+                    if (width.applyAsDouble(line + space + pieces.get(j) + after) > maxWidthPx) {
+                        out.add(line.toString());
+                        line.setLength(0);
+                        space = "";
+                    }
                 }
+                line.append(space).append(pieces.get(j));
             }
-            if (line.length() > 0) {
-                line.append(' ');
-            }
-            line.append(word);
         }
         out.add(line.toString());
+    }
+
+    /** Cuts a word where the browser may end a row inside it; a word without such a place is one piece. */
+    static List<String> pieces(String word) {
+        List<String> pieces = new ArrayList<>();
+        int start = 0;
+        for (int i = 1; i < word.length(); i++) {
+            if (breaksBefore(word, i)) {
+                pieces.add(word.substring(start, i));
+                start = i;
+            }
+        }
+        pieces.add(word.substring(start));
+        return pieces;
+    }
+
+    /** The rule measured in Chrome for the position before {@code word.charAt(i)}, with {@code i > 0}. */
+    private static boolean breaksBefore(String word, int i) {
+        char previous = word.charAt(i - 1);
+        if (previous != '-' && previous != '?' && previous != '\u2013' && previous != '\u2014') {
+            return false;
+        }
+        int next = word.codePointAt(i);
+        if (previous == '-') {
+            if (next == '(' || next == '_' || next == '-') {
+                return true;
+            }
+            // A minus sign stays with its number; a hyphen between a word or number and digits may break.
+            if (Character.isDigit(next)) {
+                return i > 1 && Character.isLetterOrDigit(word.codePointBefore(i - 1));
+            }
+        }
+        return Character.isLetterOrDigit(next);
     }
 
     /** An icon box is 1.25 em wide, not rounded; every other advance is rounded to a whole pixel. */

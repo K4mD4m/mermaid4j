@@ -181,4 +181,32 @@ class TextMeasurerTest {
         assertEquals(List.of(text), TextMeasurer.lines(text, Double.MAX_VALUE, 14));
         assertEquals(List.of(text), TextMeasurer.lines(text, Double.POSITIVE_INFINITY, 14));
     }
+
+    @Test
+    void breaksAfterHyphens() {
+        assertEquals(List.of("customer-", "notification-", "service"),
+                TextMeasurer.lines("customer-notification-service", 120, 14));
+    }
+
+    @Test
+    void keepsMinusSignWithItsNumber() {
+        assertEquals(List.of("offset", "-12345678"), TextMeasurer.lines("offset -12345678", 80, 14));
+        assertEquals(List.of("(-1)"), TextMeasurer.pieces("(-1)"));
+        assertEquals(List.of("2024-", "01-", "02"), TextMeasurer.pieces("2024-01-02"));
+        assertEquals(List.of("a-", "-", "(b)c-", "_d"), TextMeasurer.pieces("a--(b)c-_d"));
+    }
+
+    @Test
+    void breaksAfterQuestionMarkAndDashes() {
+        assertEquals(List.of("why?", "because"), TextMeasurer.pieces("why?because"));
+        assertEquals(List.of("a\u2013", "b\u2014", "c?", "d"), TextMeasurer.pieces("a\u2013b\u2014c?d"));
+        assertEquals(List.of("why?"), TextMeasurer.pieces("why?"));
+    }
+
+    @Test
+    void doesNotBreakAtSlashOrDot() {
+        for (String word : new String[] {"a/b.c,d!e%f\\g\u2011h", "a-/b", "a-.b", "a-\"b", "end-"}) {
+            assertEquals(List.of(word), TextMeasurer.pieces(word));
+        }
+    }
 }

@@ -73,4 +73,23 @@ class MarkdownRowsTest {
         String source = "<br" + "a".repeat(100_000);
         assertEquals(source, MarkdownRows.split(source, false, Double.MAX_VALUE, 16).get(0).get(0).text());
     }
+
+    @Test
+    void breaksAfterHyphens() {
+        List<List<MarkdownRows.Word>> rows =
+                MarkdownRows.split("**customer-notification-service**", true, 120, 14);
+        assertEquals(List.of(
+                List.of(new MarkdownRows.Word("customer-", true, false)),
+                List.of(new MarkdownRows.Word("notification-", true, false)),
+                List.of(new MarkdownRows.Word("service", true, false))), rows);
+        assertEquals(List.of(List.of(
+                new MarkdownRows.Word("a", false, false), new MarkdownRows.Word(" b-c", false, false))),
+                MarkdownRows.split("a b-c", false, 120, 14));
+    }
+
+    @Test
+    void keepsHyphenatedWordWholeWithoutLimit() {
+        assertEquals(List.of(List.of(new MarkdownRows.Word("customer-notification-service", false, false))),
+                MarkdownRows.split("customer-notification-service", false, Double.MAX_VALUE, 14));
+    }
 }
