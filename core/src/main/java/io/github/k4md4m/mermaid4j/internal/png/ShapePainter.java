@@ -150,6 +150,10 @@ final class ShapePainter {
         for (Shape s : shapes) {
             g.fill(s);
         }
+        // Width 0 is no stroke in SVG, but the thinnest possible line to BasicStroke.
+        if (pen.getLineWidth() == 0) {
+            return;
+        }
         g.setColor(stroke);
         g.setStroke(pen);
         if (!twice) {
@@ -231,7 +235,7 @@ final class ShapePainter {
                 && outline.parts().get(0) instanceof ShapeOutline.Rect r) {
             // The reference dashes the rectangle as (width, height): top and bottom drawn, sides left out.
             dashes = new float[] {(float) r.width(), (float) r.height()};
-        } else if (dashes.length > 0 && !budget.take(DashBudget.length(strokes), dashes)) {
+        } else if (dashes.length > 0 && (width == 0 || !budget.take(DashBudget.length(strokes), dashes))) {
             dashes = new float[0];
         }
         return dashes.length == 0
