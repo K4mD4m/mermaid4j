@@ -98,4 +98,46 @@ class SubgraphBlockLayoutTest {
                 List.of(new SubgraphBlockLayout.Crossing("a", false, List.of("b"))), "LR");
         assertTrue(placed.ports().get(0) < placed.block().centers().get("b").y());
     }
+
+    @Test
+    void loneMemberDoesNotBendAChain() {
+        Block block = SubgraphBlockLayout.layout(List.of(node("a"), node("b"), node("c")),
+                List.of(new Link("a", "b")), "LR");
+        Point a = block.centers().get("a");
+        Point b = block.centers().get("b");
+        assertEquals(a.y(), b.y(), 1e-9);
+        assertEquals(24 + 152, b.x() - a.x(), 1e-9);
+        assertEquals(a.x(), block.centers().get("c").x(), 1e-9);
+        assertEquals(45 + 50, block.centers().get("c").y() - a.y(), 1e-9);
+        assertEquals(140, block.height(), 1e-9);
+    }
+
+    @Test
+    void labelWidensOnlyItsOwnComponent() {
+        Block block = SubgraphBlockLayout.layout(List.of(node("a"), node("b"), node("c"), node("d")),
+                List.of(new Link("a", "b", 66), new Link("c", "d")), "TB");
+        assertEquals(45 + 114, block.centers().get("b").y() - block.centers().get("a").y(), 1e-9);
+        assertEquals(45 + 24, block.centers().get("d").y() - block.centers().get("c").y(), 1e-9);
+        assertEquals(204, block.height(), 1e-9);
+    }
+
+    @Test
+    void componentsStartAtTheFirstLayerInRightToLeft() {
+        Block block = SubgraphBlockLayout.layout(List.of(node("a"), node("b"), node("c"), node("d"), node("e")),
+                List.of(new Link("a", "b"), new Link("c", "d"), new Link("d", "e")), "RL");
+        assertEquals(block.centers().get("a").x(), block.centers().get("c").x(), 1e-9);
+        assertEquals(block.width() - 76, block.centers().get("a").x(), 1e-9);
+        assertEquals(76, block.centers().get("e").x(), 1e-9);
+    }
+
+    @Test
+    void connectedBlockIsUnchanged() {
+        Block block = SubgraphBlockLayout.layout(List.of(node("a"), node("b"), node("c")),
+                List.of(new Link("a", "c"), new Link("b", "c")), "TB");
+        assertEquals(new Point(76, 22.5), block.centers().get("a"));
+        assertEquals(new Point(278, 22.5), block.centers().get("b"));
+        assertEquals(new Point(177, 127.5), block.centers().get("c"));
+        assertEquals(354, block.width(), 1e-9);
+        assertEquals(150, block.height(), 1e-9);
+    }
 }
