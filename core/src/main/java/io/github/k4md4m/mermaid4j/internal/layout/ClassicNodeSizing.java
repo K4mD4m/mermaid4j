@@ -52,15 +52,21 @@ final class ClassicNodeSizing {
         }
         String text = LabelText.parse(label).displayText();
         List<String> lines = ClassicTextMetrics.lines(text, WRAP_WIDTH, FONT_SIZE);
+        boolean blank = NodeSizing.isBlankLabel(text);
+        double lw = blank ? 0 : labelWidth(shape, text, lines);
+        double lh = blank ? 0 : lines.size() * ClassicTextMetrics.lineHeight(FONT_SIZE);
+        double[] box = box(shape, lw, lh);
+        return new double[] {box[0], box[1], lw, lh};
+    }
+
+    private static double labelWidth(NodeShape shape, String text, List<String> lines) {
         // A circle grows in both directions with its label, so Mermaid gives it no minimum width.
         double lw = shape != NodeShape.CIRCLE || isWrapped(text, lines) ? MIN_LABEL_WIDTH : 0;
         for (String line : lines) {
             // Only a single word wider than the wrapping width can widen a wrapped label.
             lw = Math.max(lw, ClassicTextMetrics.width(line, FONT_SIZE));
         }
-        double lh = lines.size() * ClassicTextMetrics.lineHeight(FONT_SIZE);
-        double[] box = box(shape, lw, lh);
-        return new double[] {box[0], box[1], lw, lh};
+        return lw;
     }
 
     private static boolean isWrapped(String text, List<String> lines) {

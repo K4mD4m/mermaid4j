@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.k4md4m.mermaid4j.Mermaid;
 import io.github.k4md4m.mermaid4j.internal.layout.NaiveLayout;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.parse.FlowchartParser;
@@ -174,7 +175,7 @@ class FlowchartSvgTest {
         assertFalse(first.hasAttribute("marker-start"));
         String json = new String(Base64.getDecoder().decode(first.getAttribute("data-points")), StandardCharsets.UTF_8);
         assertEquals("[{\"x\":164,\"y\":27},{\"x\":204,\"y\":27}]", json);
-        assertEquals("M164,27 L204,27", first.getAttribute("d"));
+        assertEquals("M164,27 L200,27", first.getAttribute("d"));
 
         Element both = edges.get(1);
         assertEquals("url(#my-svg_flowchart-v2-pointStart-margin)", both.getAttribute("marker-start"));
@@ -574,5 +575,37 @@ class FlowchartSvgTest {
         Document doc = parse(svg("flowchart LR\n  A-->B\n  linkStyle 0 stroke:rgb(0 0 255)"));
         Element path = withClass(doc, "path", "flowchart-link").get(0);
         assertTrue(path.getAttribute("marker-end").endsWith("_rgb_0_0_255_)"));
+    }
+
+    private static String path(Document doc, String id) {
+        return withClass(doc, "path", "flowchart-link").stream()
+                .filter(e -> id.equals(e.getAttribute("data-id"))).findFirst().orElseThrow().getAttribute("d");
+    }
+
+    @Test
+    void roundsBendsAndStopsShortOfTheArrowHead() throws Exception {
+        Document doc = parse(Mermaid.render("flowchart TB\nA-->B\nA-->C"));
+        assertEquals("M162,57 L162,69.929 Q162,77 154.929,77 L95.071,77 Q88,77 88,84.071 L88,93",
+                path(doc, "L_A_B_0"));
+    }
+
+    @Test
+    void curvesDagreEdgesAndShortensOnlyUnderArrowHeads() throws Exception {
+        String source = "%%{init: {\"layout\":\"dagre\"}}%%\nflowchart TB\nA-->B\nA---C\nA--oD";
+        Document doc = parse(Mermaid.render(source));
+        List<Double> gaps = new ArrayList<>();
+        for (Element e : withClass(doc, "path", "flowchart-link")) {
+            String d = e.getAttribute("d");
+            assertTrue(d.contains(" C"), d);
+            String json = new String(Base64.getDecoder().decode(e.getAttribute("data-points")),
+                    StandardCharsets.UTF_8);
+            String[] last = json.substring(json.lastIndexOf("{\"x\":") + 5, json.length() - 2).split(",\"y\":");
+            String[] end = d.substring(d.lastIndexOf('L') + 1).split(",");
+            gaps.add(Math.hypot(Double.parseDouble(last[0]) - Double.parseDouble(end[0]),
+                    Double.parseDouble(last[1]) - Double.parseDouble(end[1])));
+        }
+        assertEquals(4, gaps.get(0), 0.01);
+        assertEquals(0, gaps.get(1), 0.01);
+        assertEquals(0, gaps.get(2), 0.01);
     }
 }

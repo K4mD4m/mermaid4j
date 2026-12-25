@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.k4md4m.mermaid4j.internal.png;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -209,6 +210,47 @@ class ShapePainterTest {
         assertEquals(0x80FF0000, img.getRGB(30, 30));
     }
 
+    @Test
+    void zeroStrokeWidthDrawsNoOutline() {
+        BufferedImage fillOnly = new BufferedImage(40, 40, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = smoothCanvas(fillOnly, 20.25);
+        g.setColor(Color.RED);
+        g.fill(new Rectangle2D.Double(-10, -10, 20, 20));
+        g.dispose();
+        for (boolean twice : new boolean[] {false, true}) {
+            BufferedImage image = new BufferedImage(40, 40, BufferedImage.TYPE_INT_RGB);
+            g = smoothCanvas(image, 20.25);
+            DashBudget budget = new DashBudget();
+            ShapePainter.paint(g, new ShapeOutline(List.of(new ShapeOutline.Rect(-10, -10, 20, 20, 0))),
+                    style("stroke-width:0,stroke-dasharray:1"), Color.RED, Color.BLACK, 1, ShapePainter.Shadow.NONE,
+                    twice, budget);
+            g.dispose();
+            assertArrayEquals(fillOnly.getRGB(0, 0, 40, 40, null, 0, 40), image.getRGB(0, 0, 40, 40, null, 0, 40),
+                    "twice " + twice);
+            for (int i = 0; i < DashBudget.MAX_TOTAL / DashBudget.MAX_PER_LINE; i++) {
+                assertTrue(budget.take(DashBudget.MAX_PER_LINE, new float[] {1, 0}), "no dashes taken");
+            }
+        }
+    }
+
+    @Test
+    void zeroStrokeWidthKeepsFillAndShadow() {
+        BufferedImage img = paintStyled("stroke-width:0", Color.RED, Color.BLUE);
+        assertColour(0xFF0000, img.getRGB(30, 30), "fill");
+        assertColour(0xFFFFFF, img.getRGB(19, 30), "no outline");
+        assertColour(0xF0F0F0, img.getRGB(42, 42), "shadow");
+    }
+
+    private static Graphics2D smoothCanvas(BufferedImage image, double centerY) {
+        Graphics2D g = image.createGraphics();
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, image.getWidth(), image.getHeight());
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+        g.translate(20, centerY);
+        return g;
+    }
+
     private static PngStyle style(String declarations) {
         return PngStyle.resolveNode(Map.of(), List.of(), List.of(declarations.split(",")));
     }
@@ -300,12 +342,7 @@ class ShapePainterTest {
     /** Paints a 20 by 20 box with a black stroke of width 1, centred at x 20 and the given y. */
     private static BufferedImage paintBox(double centerY, boolean twice) {
         BufferedImage image = new BufferedImage(40, 40, BufferedImage.TYPE_INT_RGB);
-        Graphics2D g = image.createGraphics();
-        g.setColor(Color.WHITE);
-        g.fillRect(0, 0, 40, 40);
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
-        g.translate(20, centerY);
+        Graphics2D g = smoothCanvas(image, centerY);
         ShapePainter.paint(g, new ShapeOutline(List.of(new ShapeOutline.Rect(-10, -10, 20, 20, 0))), PngStyle.NONE,
                 Color.WHITE, Color.BLACK, 1, ShapePainter.Shadow.NONE, twice, new DashBudget());
         g.dispose();
