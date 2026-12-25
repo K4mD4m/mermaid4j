@@ -392,6 +392,9 @@ public final class NaiveLayout {
         for (String line : lines) {
             lw = Math.max(lw, TextMeasurer.width(line, FONT_SIZE));
         }
+        if (lines.size() > TextMeasurer.lines(LabelText.parse(title).plainText(), Double.MAX_VALUE, FONT_SIZE).size()) {
+            lw = Math.max(lw, NODE_WRAP);
+        }
         double lh = lines.size() * LINE_HEIGHT;
         return new double[] {Math.max(lw + 2 * CLUSTER_PADDING, COLLAPSED_MIN_WIDTH),
             lh + COLLAPSED_SEPARATOR_GAP + COLLAPSED_INDICATOR_ROW + 2 * CLUSTER_PADDING, lw, lh};
@@ -1037,7 +1040,19 @@ public final class NaiveLayout {
         if (!htmlLabels && size[0] > 0) {
             size[0] += SVG_LABEL_PADDING;
         }
+        if (htmlLabels && size[0] > 0) {
+            size[0] = htmlLabelWidth(edge, size[0], size[1], LINE_HEIGHT);
+        }
         return size;
+    }
+
+    /** An HTML edge label that wraps fills its wrapping width, as Mermaid sizes its box. */
+    static double htmlLabelWidth(FlowEdge edge, double widest, double height, double lineHeight) {
+        String text = LabelText.parse(edge.label()).displayText();
+        int unwrapped = edge.labelType() == LabelType.MARKDOWN
+                ? MarkdownRows.split(text, true, Double.MAX_VALUE, FONT_SIZE).size()
+                : TextMeasurer.lines(text, Double.MAX_VALUE, FONT_SIZE).size();
+        return height > unwrapped * lineHeight ? Math.max(widest, EDGE_LABEL_WRAP) : widest;
     }
 
     private static double[] labelSize(FlowEdge edge) {

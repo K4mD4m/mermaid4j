@@ -298,8 +298,7 @@ public final class FlowchartSvg {
             InlineStyle style = InlineStyle.of(chart.classDefs(), e);
             if (chart.config().htmlLabels()) {
                 htmlLabel(w, route.labelWidth(), route.labelHeight(),
-                        "display: table-cell; white-space: nowrap; line-height: 1.5; max-width: "
-                                + num(EDGE_WRAP_WIDTH) + "px; text-align: center;",
+                        boxLabelStyle(route.labelWidth(), route.labelHeight(), EDGE_WRAP_WIDTH),
                         "edgeLabel", style.label(), plain(e.label()), e.labelType() == LabelType.MARKDOWN, true);
             } else {
                 textRows(w, plain(e.label()), e.labelType() == LabelType.MARKDOWN, true, EDGE_WRAP_WIDTH, style.svgLabel());
@@ -353,8 +352,7 @@ public final class FlowchartSvg {
         w.start("g", styled(style.label(), "class", "label", "transform",
                 "translate(" + num(-box.labelWidth() / 2) + ", " + num(-box.labelHeight() / 2 + labelShift) + ")"));
         htmlLabel(w, box.labelWidth(), box.labelHeight(),
-                "display: table-cell; white-space: nowrap; line-height: 1.5; max-width: " + num(NODE_WRAP_WIDTH)
-                        + "px; text-align: center;",
+                boxLabelStyle(box.labelWidth(), box.labelHeight(), NODE_WRAP_WIDTH),
                 "nodeLabel", style.label(), plain(sub.title()), sub.titleType() == LabelType.MARKDOWN, false);
         w.end();
         w.empty("line", "class", "collapsed-separator", "x1", num(x + PADDING), "y1", num(separatorY),
@@ -364,6 +362,18 @@ public final class FlowchartSvg {
                     "cy", num(separatorY + COLLAPSED_INDICATOR_ROW / 2), "r", "2.5");
         }
         w.end();
+    }
+
+    /**
+     * Returns the style of an edge label or collapsed subgraph title div. Several rows in a box as wide as the
+     * wrapping width may come from wrapping, so the div has to wrap there too.
+     */
+    private static String boxLabelStyle(double labelWidth, double labelHeight, double wrapWidth) {
+        String tail = "line-height: 1.5; max-width: " + num(wrapWidth) + "px; text-align: center;";
+        if (labelWidth >= wrapWidth && labelHeight >= 2 * TextMeasurer.lineHeight(FONT_SIZE)) {
+            return "display: table; white-space: break-spaces; " + tail + " width: " + num(wrapWidth) + "px;";
+        }
+        return "display: table-cell; white-space: nowrap; " + tail;
     }
 
     /**
