@@ -183,7 +183,7 @@ final class LabelRows {
      * How deep in the gap each edge of a row moves between its port and its place, so that these jogs neither
      * overlap nor cross: among the edges that move one way, the outermost stays closest to the node.
      */
-    private static double[] depths(double[] places, double[] ports) {
+    static double[] depths(double[] places, double[] ports) {
         int before = 0;
         int after = 0;
         for (int k = 0; k < places.length; k++) {

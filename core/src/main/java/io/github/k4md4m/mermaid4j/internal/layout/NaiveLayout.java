@@ -791,6 +791,7 @@ public final class NaiveLayout {
         }
         boolean vertical = chart.direction() == Direction.TB || chart.direction() == Direction.BT;
         List<EdgeRoute> routes = new ArrayList<>();
+        List<Integer> atPort = new ArrayList<>();
         Map<String, Integer> loops = loopCounts(chart);
         Map<String, Integer> drawnLoops = new HashMap<>();
         for (int i = 0; i < chart.edges().size(); i++) {
@@ -849,6 +850,9 @@ public final class NaiveLayout {
                 double[] source = framed ? frames.labelBox(i + ":from", from, boxes, vertical) : from;
                 double[] target = framed ? frames.labelBox(i + ":to", to, boxes, vertical) : to;
                 mid = labelNearTarget(source, target, vertical, mid, label);
+                if (!framed) {
+                    atPort.add(routes.size());
+                }
             }
             if (framed && !edge.label().isEmpty()) {
                 mid = onRoute(points, vertical, mid);
@@ -862,7 +866,8 @@ public final class NaiveLayout {
             }
             routes.add(new EdgeRoute(i, points, mid, label[0], label[1]));
         }
-        return routes;
+        List<double[]> nodes = chart.nodes().stream().map(node -> boxes.get(node.id())).toList();
+        return SharedTargetLabels.spread(routes, atPort, nodes, vertical);
     }
 
     /** Whether both ends of the edge lie in one block, whose layer gap holds the label exactly. */
