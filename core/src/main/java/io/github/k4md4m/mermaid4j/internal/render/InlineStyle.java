@@ -15,8 +15,8 @@ import java.util.Map;
 /**
  * The user styles of a node, an edge or a subgraph as they are written into {@code style} attributes. Only {@code fill},
  * {@code stroke}, {@code stroke-width}, {@code stroke-dasharray}, {@code color}, {@code opacity} and
- * {@code stroke-opacity} are kept, and only with a hex colour, a colour name, or numbers. A number may end in
- * {@code px}, except as an opacity; a negative opacity is written as {@code 0}. {@code !important}, {@code px}
+ * {@code stroke-opacity} are kept, and only with a hex colour, a colour name, {@code rgb()}, {@code rgba()}, or
+ * numbers. A number may end in {@code px}, except as an opacity; a negative opacity is written as {@code 0}. {@code !important}, {@code px}
  * and {@code none} are matched without regard to case and written in lower case. Everything else is dropped, so
  * that no text from the input can add further CSS.
  *
@@ -130,10 +130,41 @@ record InlineStyle(Map<String, String> declarations) {
 
     /** The colour as it is written, or {@code null} if the value is not one. */
     private static String color(String value) {
+        if (value.endsWith(")")) {
+            return colorFunction(value);
+        }
         if (!isColor(value)) {
             return null;
         }
         return value.equalsIgnoreCase("none") ? "none" : value;
+    }
+
+    /** {@code rgb()} or {@code rgba()} of 3 or 4 numbers, separated by commas, or {@code null}. */
+    private static String colorFunction(String value) {
+        String lower = value.toLowerCase(Locale.ROOT);
+        int open = lower.indexOf('(');
+        if (!lower.startsWith("rgb(") && !lower.startsWith("rgba(")) {
+            return null;
+        }
+        String arguments = separators(lower.substring(open + 1, lower.length() - 1).strip());
+        String[] parts = arguments.split("[ ,]", -1);
+        if (parts.length != 3 && parts.length != 4) {
+            return null;
+        }
+        for (String part : parts) {
+            if (!isPlainNumber(part.endsWith("%") ? part.substring(0, part.length() - 1) : part)) {
+                return null;
+            }
+        }
+        return lower.substring(0, open + 1) + String.join(",", parts) + ")";
+    }
+
+    /**
+     * Writes each run of white space as one space, and drops it next to a comma. Two plain steps, because one
+     * pattern with white space on both sides of the comma takes quadratic time on a long run of white space.
+     */
+    private static String separators(String value) {
+        return value.replaceAll("\\s+", " ").replace(" ,", ",").replace(", ", ",");
     }
 
     /** The width with a lower-case unit, or {@code null}. */
@@ -142,9 +173,9 @@ record InlineStyle(Map<String, String> declarations) {
         return isNumber(lower) ? lower : null;
     }
 
-    /** {@code none} or the dash list with single spaces, or {@code null}. */
+    /** {@code none} or the dash list with single spaces or commas, or {@code null}. */
     private static String dashes(String value) {
-        String lower = value.toLowerCase(Locale.ROOT).replaceAll(" {2,}", " ");
+        String lower = separators(value.toLowerCase(Locale.ROOT));
         return lower.equals("none") || isDashList(lower) ? lower : null;
     }
 
