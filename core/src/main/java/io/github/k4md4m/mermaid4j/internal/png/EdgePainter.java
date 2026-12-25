@@ -8,6 +8,7 @@ import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.Stroke;
 import io.github.k4md4m.mermaid4j.internal.render.EdgeHops;
+import io.github.k4md4m.mermaid4j.internal.render.EdgePath;
 import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -15,7 +16,6 @@ import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
-import java.awt.geom.Arc2D;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.FlatteningPathIterator;
 import java.awt.geom.Path2D;
@@ -35,7 +35,6 @@ final class EdgePainter {
     private static final Color HALF_LABEL_BACKGROUND = new Color(0xcc, 0xcc, 0xcc, 128);
     private static final double WIDTH = 2;
     static final double THICK_WIDTH = 3.5;
-    private static final double CORNER_RADIUS = 5;
     // SVG's default miter limit; java.awt's own is 10.
     private static final float MITER_LIMIT = 4;
     private static final double DOT = 2;
@@ -87,9 +86,7 @@ final class EdgePainter {
             return;
         }
         boolean plain = edge.animated(chart.classDefs()) || "classic".equals(chart.config().look());
-        boolean dagre = "dagre".equals(chart.config().layout());
-        List<Point> points = trim(route.points(), edge.startHead(), edge.endHead());
-        Path2D path = dagre ? basis(points) : rounded(points, hops);
+        Path2D path = path(chart, edge, route, hops);
         Color ink = style.stroke().orElse(INK);
         double opacity = style.opacity().orElse(1);
         Color lineInk = faded(ink, style.strokeOpacity().orElse(1));
@@ -142,6 +139,12 @@ final class EdgePainter {
         flat.dispose();
     }
 
+    /** The line that is drawn for an edge. */
+    static Path2D path(Flowchart chart, FlowEdge edge, EdgeRoute route, List<EdgeHops.Hop> hops) {
+        boolean dagre = "dagre".equals(chart.config().layout());
+        return EdgePath.toPath2D(EdgePath.of(route.points(), edge.startHead(), edge.endHead(), dagre, hops));
+    }
+
     /** Draws the line, unless {@code stroke} is null, and then the markers over it. */
     private static void draw(Graphics2D g, Path2D path, BasicStroke stroke, Color lineInk, List<Placed> markers,
             Color markerInk) {
@@ -183,126 +186,6 @@ final class EdgePainter {
         g.setColor(color);
         g.fill(new Rectangle2D.Double(route.label().x() - route.labelWidth() / 2,
                 route.label().y() - route.labelHeight() / 2, route.labelWidth(), route.labelHeight()));
-    }
-
-    // Where a marker pulls the end of the line back: the arrow head overlaps the line, the others do not.
-    private static double offset(ArrowHead head) {
-        return head == ArrowHead.POINT ? 4 : 0;
-    }
-
-    /** Moves the first and last point towards their neighbours by the offsets of the markers. */
-    static List<Point> trim(List<Point> points, ArrowHead start, ArrowHead end) {
-        List<Point> out = new ArrayList<>(points);
-        int n = out.size();
-        out.set(0, towards(out.get(0), out.get(1), offset(start)));
-        out.set(n - 1, towards(out.get(n - 1), out.get(n - 2), offset(end)));
-        return out;
-    }
-
-    private static Point towards(Point from, Point to, double distance) {
-        double dx = to.x() - from.x();
-        double dy = to.y() - from.y();
-        double len = Math.hypot(dx, dy);
-        if (len < EPSILON || distance == 0) {
-            return from;
-        }
-        double d = Math.min(distance, len / 2);
-        return new Point(from.x() + dx / len * d, from.y() + dy / len * d);
-    }
-
-    /** A polyline whose bends are rounded: the line stops short of each bend and a quadratic curve turns it. */
-    static Path2D rounded(List<Point> points) {
-        return rounded(points, List.of());
-    }
-
-    /** Like {@link #rounded(List)}, with an arc over each hop; a hop belongs to the piece it names. */
-    static Path2D rounded(List<Point> points, List<EdgeHops.Hop> hops) {
-        Path2D.Double path = new Path2D.Double();
-        Point first = points.get(0);
-        path.moveTo(first.x(), first.y());
-        for (int i = 1; i < points.size() - 1; i++) {
-            Point a = points.get(i - 1);
-            Point p = points.get(i);
-            Point b = points.get(i + 1);
-            double len1 = Math.hypot(a.x() - p.x(), a.y() - p.y());
-            double len2 = Math.hypot(b.x() - p.x(), b.y() - p.y());
-            if (len1 < EPSILON || len2 < EPSILON) {
-                continue;
-            }
-            hop(path, hops, i - 1);
-            double cos = ((a.x() - p.x()) * (b.x() - p.x()) + (a.y() - p.y()) * (b.y() - p.y())) / (len1 * len2);
-            double half = Math.acos(Math.max(-1, Math.min(1, cos))) / 2;
-            double sin = Math.sin(half);
-            double cut = Math.min(sin < EPSILON ? Double.MAX_VALUE : CORNER_RADIUS / sin, Math.min(len1, len2) / 2);
-            path.lineTo(p.x() + (a.x() - p.x()) / len1 * cut, p.y() + (a.y() - p.y()) / len1 * cut);
-            path.quadTo(p.x(), p.y(), p.x() + (b.x() - p.x()) / len2 * cut, p.y() + (b.y() - p.y()) / len2 * cut);
-        }
-        hop(path, hops, points.size() - 2);
-        Point last = points.get(points.size() - 1);
-        path.lineTo(last.x(), last.y());
-        return path;
-    }
-
-    private static void hop(Path2D.Double path, List<EdgeHops.Hop> hops, int segment) {
-        for (EdgeHops.Hop h : hops) {
-            if (h.segment() != segment) {
-                continue;
-            }
-            double cx = (h.before().x() + h.after().x()) / 2;
-            double cy = (h.before().y() + h.after().y()) / 2;
-            double r = h.radius();
-            path.lineTo(h.before().x(), h.before().y());
-            // The arc bumps up on a horizontal piece and right on a vertical one.
-            boolean horizontal = Math.abs(h.after().x() - h.before().x()) > Math.abs(h.after().y() - h.before().y());
-            double start;
-            if (horizontal) {
-                start = h.sweep() == 1 ? 180 : 0;
-            } else {
-                start = h.sweep() == 1 ? 90 : 270;
-            }
-            double extent = h.sweep() == 1 ? -180 : 180;
-            path.append(new Arc2D.Double(cx - r, cy - r, 2 * r, 2 * r, start, extent, Arc2D.OPEN), true);
-        }
-    }
-
-    /** A uniform cubic B-spline through the points, as d3's {@code curveBasis} draws it. */
-    static Path2D basis(List<Point> points) {
-        Path2D.Double path = new Path2D.Double();
-        Point first = points.get(0);
-        path.moveTo(first.x(), first.y());
-        double x0 = 0;
-        double y0 = 0;
-        double x1 = 0;
-        double y1 = 0;
-        int count = 0;
-        for (Point p : points) {
-            double x = p.x();
-            double y = p.y();
-            if (count == 2) {
-                path.lineTo((5 * x0 + x1) / 6, (5 * y0 + y1) / 6);
-            }
-            if (count >= 2) {
-                segment(path, x0, y0, x1, y1, x, y);
-            }
-            x0 = x1;
-            y0 = y1;
-            x1 = x;
-            y1 = y;
-            count++;
-        }
-        if (count >= 3) {
-            segment(path, x0, y0, x1, y1, x1, y1);
-        }
-        if (count >= 2) {
-            path.lineTo(x1, y1);
-        }
-        return path;
-    }
-
-    private static void segment(Path2D.Double path, double x0, double y0, double x1, double y1, double x,
-            double y) {
-        path.curveTo((2 * x0 + x1) / 3, (2 * y0 + y1) / 3, (x0 + 2 * x1) / 3, (y0 + 2 * y1) / 3,
-                (x0 + 4 * x1 + x) / 6, (y0 + 4 * y1 + y) / 6);
     }
 
     private static List<Point> flatten(Shape path) {
