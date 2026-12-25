@@ -5,7 +5,9 @@ import io.github.k4md4m.mermaid4j.internal.model.Direction;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.FlowchartConfig;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -239,7 +241,7 @@ public final class FlowchartParser {
         return Optional.empty();
     }
 
-    /** Reads the keys of the {@code config:} block that matter; unknown keys are ignored. */
+    /** Reads the keys of the {@code config:} mapping that matter; unknown keys are ignored. */
     private static InitDirective.Settings frontMatterConfig(String[] lines, int from, int to) {
         String look = null;
         String layout = null;
@@ -249,6 +251,12 @@ public final class FlowchartParser {
         int k = from;
         while (k < to && !opensConfig(lines[k])) {
             k++;
+        }
+        if (k < to) {
+            String raw = topLevelEntry(lines[k]).orElseThrow().raw();
+            if (raw.startsWith("{")) {
+                return flowConfig(FlowMapping.read(raw));
+            }
         }
         boolean inFlowchart = false;
         int flowchartIndent = 0;
@@ -278,6 +286,9 @@ public final class FlowchartParser {
                 if (key.equals("htmlLabels")) {
                     nested = parseBool(value);
                 }
+            } else if (key.equals("flowchart") && entry.get().raw().startsWith("{")) {
+                Boolean flow = flowHtmlLabels(FlowMapping.read(entry.get().raw()));
+                nested = flow != null ? flow : nested;
             } else if (key.equals("look")) {
                 look = value;
             } else if (key.equals("layout")) {
@@ -291,6 +302,22 @@ public final class FlowchartParser {
         return new InitDirective.Settings(look, layout, theme, top, nested);
     }
 
+    /** Returns the settings of a {@code config:} written as a flow mapping. */
+    private static InitDirective.Settings flowConfig(Map<String, Object> config) {
+        Boolean nested = config.get("flowchart") instanceof Map<?, ?> flowchart ? flowHtmlLabels(flowchart) : null;
+        return new InitDirective.Settings(flowString(config, "look"), flowString(config, "layout"),
+                flowString(config, "theme"), flowHtmlLabels(config), nested);
+    }
+
+    private static String flowString(Map<?, ?> mapping, String key) {
+        return mapping.get(key) instanceof String value ? value : null;
+    }
+
+    private static Boolean flowHtmlLabels(Map<?, ?> mapping) {
+        String value = flowString(mapping, "htmlLabels");
+        return value == null ? null : parseBool(value);
+    }
+
     private static Boolean parseBool(String value) {
         if (value.equals("true")) {
             return Boolean.TRUE;
@@ -298,12 +325,17 @@ public final class FlowchartParser {
         return value.equals("false") ? Boolean.FALSE : null;
     }
 
-    /** A {@code key: value} line of the front matter, without quotes and comment. */
-    private record YamlEntry(String key, String value) {
+    /**
+     * A {@code key: value} line of the front matter. The value is without quotes and comment; {@code raw}
+     * is the text after the colon as written, for flow mappings.
+     */
+    private record YamlEntry(String key, String value, String raw) {
     }
 
     private static boolean opensConfig(String line) {
-        return topLevelEntry(line).filter(e -> e.key().equals("config") && e.value().isEmpty()).isPresent();
+        return topLevelEntry(line)
+                .filter(e -> e.key().equals("config") && (e.value().isEmpty() || e.raw().startsWith("{")))
+                .isPresent();
     }
 
     private static Optional<YamlEntry> topLevelEntry(String line) {
@@ -313,13 +345,14 @@ public final class FlowchartParser {
 
     /** Splits a stripped line at the colon after its key; empty if there is none. */
     private static Optional<YamlEntry> yamlEntry(String text) {
-        int keyEnd = closingQuote(text);
+        int keyEnd = closingQuote(text, 0);
         int colon = text.indexOf(':', keyEnd + 1);
         if (colon < 0 || keyEnd > 0 && !text.substring(keyEnd + 1, colon).isBlank()) {
             return Optional.empty();
         }
         String key = keyEnd > 0 ? text.substring(1, keyEnd) : text.substring(0, colon).strip();
-        return Optional.of(new YamlEntry(key, yamlValue(text.substring(colon + 1).strip())));
+        String raw = text.substring(colon + 1).strip();
+        return Optional.of(new YamlEntry(key, yamlValue(raw), raw));
     }
 
     /**
@@ -328,7 +361,7 @@ public final class FlowchartParser {
      * Escapes are not decoded.
      */
     private static String yamlValue(String text) {
-        int end = closingQuote(text);
+        int end = closingQuote(text, 0);
         if (end > 0) {
             String rest = text.substring(end + 1).strip();
             return rest.isEmpty() || rest.startsWith("#") ? text.substring(1, end) : text;
@@ -341,13 +374,13 @@ public final class FlowchartParser {
         return text;
     }
 
-    /** Returns the index of the quote that closes a string at the start of {@code text}, or -1. */
-    private static int closingQuote(String text) {
-        if (text.isEmpty() || text.charAt(0) != '"' && text.charAt(0) != '\'') {
+    /** Returns the index of the quote that closes a string starting at {@code from}, or -1. */
+    private static int closingQuote(String text, int from) {
+        if (from >= text.length() || text.charAt(from) != '"' && text.charAt(from) != '\'') {
             return -1;
         }
-        char quote = text.charAt(0);
-        for (int i = 1; i < text.length(); i++) {
+        char quote = text.charAt(from);
+        for (int i = from + 1; i < text.length(); i++) {
             char c = text.charAt(i);
             boolean doubled = quote == '\'' && i + 1 < text.length() && text.charAt(i + 1) == quote;
             if (quote == '"' && c == '\\' || c == quote && doubled) {
@@ -357,6 +390,142 @@ public final class FlowchartParser {
             }
         }
         return -1;
+    }
+
+    /**
+     * Reads a YAML flow mapping written on one line, such as {@code {layout: dagre}}. A scalar becomes a
+     * string without its quotes (escapes are not decoded), a nested mapping a map, and a sequence an empty
+     * map, as no key uses one. One pass; nesting deeper than {@link InitDirective#MAX_DEPTH} is rejected.
+     */
+    private static final class FlowMapping {
+
+        private final String text;
+        private int pos;
+
+        private FlowMapping(String text) {
+            this.text = text;
+        }
+
+        /**
+         * Returns the mapping that {@code text} starts with, which only a comment may follow; an empty
+         * one if the text is malformed.
+         */
+        static Map<String, Object> read(String text) {
+            FlowMapping reader = new FlowMapping(text);
+            try {
+                Map<String, Object> map = reader.mapping(1);
+                int end = reader.pos;
+                reader.skipSpace();
+                boolean done = reader.pos == text.length() || reader.pos > end && text.charAt(reader.pos) == '#';
+                return done ? map : Map.of();
+            } catch (IllegalArgumentException malformed) {
+                return Map.of();
+            }
+        }
+
+        private Map<String, Object> mapping(int depth) {
+            Map<String, Object> map = new HashMap<>();
+            expect('{');
+            while (!skip('}')) {
+                String key = scalar();
+                if (skip(':')) {
+                    skipSpace();
+                    // A key without a value stands for null, which sets nothing.
+                    if (peek() != ',' && peek() != '}') {
+                        map.put(key, value(depth));
+                    }
+                }
+                if (!skip(',')) {
+                    expect('}');
+                    break;
+                }
+            }
+            return map;
+        }
+
+        private Object value(int depth) {
+            skipSpace();
+            char c = peek();
+            if (c != '{' && c != '[') {
+                return scalar();
+            }
+            if (depth == InitDirective.MAX_DEPTH) {
+                throw new IllegalArgumentException("nested too deeply");
+            }
+            if (c == '{') {
+                return mapping(depth + 1);
+            }
+            pos++;
+            while (!skip(']')) {
+                value(depth + 1);
+                if (!skip(',')) {
+                    expect(']');
+                    break;
+                }
+            }
+            return Map.of();
+        }
+
+        /** Reads a quoted or plain scalar. */
+        private String scalar() {
+            skipSpace();
+            int start = pos;
+            char first = peek();
+            if (first == '"' || first == '\'') {
+                int end = closingQuote(text, start);
+                if (end < 0) {
+                    throw new IllegalArgumentException("unterminated string");
+                }
+                pos = end + 1;
+                return text.substring(start + 1, end);
+            }
+            while (pos < text.length() && !endsPlain(pos)) {
+                pos++;
+            }
+            if (pos == start) {
+                throw new IllegalArgumentException("scalar expected");
+            }
+            return text.substring(start, pos).strip();
+        }
+
+        /** As in YAML, a colon ends a plain scalar only before a space or an indicator. */
+        private boolean endsPlain(int at) {
+            char c = text.charAt(at);
+            if (c == ':') {
+                return at + 1 == text.length() || " \t,[]{}".indexOf(text.charAt(at + 1)) >= 0;
+            }
+            // A comment here would leave the mapping unclosed.
+            boolean comment = c == '#' && at > 0 && Character.isWhitespace(text.charAt(at - 1));
+            return comment || ",[]{}".indexOf(c) >= 0;
+        }
+
+        private char peek() {
+            if (pos >= text.length()) {
+                throw new IllegalArgumentException("unexpected end");
+            }
+            return text.charAt(pos);
+        }
+
+        private void skipSpace() {
+            while (pos < text.length() && Character.isWhitespace(text.charAt(pos))) {
+                pos++;
+            }
+        }
+
+        private boolean skip(char c) {
+            skipSpace();
+            if (pos < text.length() && text.charAt(pos) == c) {
+                pos++;
+                return true;
+            }
+            return false;
+        }
+
+        private void expect(char c) {
+            if (!skip(c)) {
+                throw new IllegalArgumentException("'" + c + "' expected");
+            }
+        }
     }
 
     /** Returns the header keyword that {@code s} starts with, or an empty string. */
