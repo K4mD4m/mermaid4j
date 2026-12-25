@@ -20,8 +20,9 @@ public final class MarkdownRows {
 
     /**
      * Splits a label into rows. Lines break at newlines, {@code <br>} tags and the two characters {@code \n};
-     * words break at whitespace. Mermaid keeps those two characters literal in backtick strings; they break
-     * here too, so that measured and painted rows agree.
+     * words break at whitespace and, like {@link TextMeasurer#lines}, after hyphens, dashes and question
+     * marks. Mermaid keeps the two characters {@code \n} literal in backtick strings; they break here too,
+     * so that measured and painted rows agree.
      * In Markdown mode {@code **}, {@code __}, {@code *} and {@code _} toggle bold and italic and are removed.
      *
      * @param source the label text
@@ -46,12 +47,12 @@ public final class MarkdownRows {
                 char c = i < s.length() ? s.charAt(i) : ' ';
                 if (Character.isWhitespace(c)) {
                     if (cur.length() > 0) {
-                        if (limited && !row.isEmpty()
-                                && TextMeasurer.width(rowText(row) + " " + cur, fontSize) > maxWidth) {
-                            rows.add(row);
-                            row = new ArrayList<>();
+                        if (limited) {
+                            row = addWrapped(rows, row, new Word(cur.toString(), curBold, curItalic),
+                                    maxWidth, fontSize);
+                        } else {
+                            row.add(new Word((row.isEmpty() ? "" : " ") + cur, curBold, curItalic));
                         }
-                        row.add(new Word((row.isEmpty() ? "" : " ") + cur, curBold, curItalic));
                         cur.setLength(0);
                     }
                     continue;
@@ -75,6 +76,28 @@ public final class MarkdownRows {
             rows.add(row);
         }
         return rows;
+    }
+
+    /** Adds a word to the last row, wrapping it between its pieces, and returns the row it ends on. */
+    private static List<Word> addWrapped(List<List<Word>> rows, List<Word> row, Word word,
+            double maxWidth, double fontSize) {
+        StringBuilder part = new StringBuilder();
+        for (String piece : TextMeasurer.pieces(word.text())) {
+            String space = part.length() == 0 && !row.isEmpty() ? " " : "";
+            if ((!row.isEmpty() || part.length() > 0)
+                    && TextMeasurer.width(rowText(row) + part + space + piece, fontSize) > maxWidth) {
+                if (part.length() > 0) {
+                    row.add(new Word(part.toString(), word.bold(), word.italic()));
+                    part.setLength(0);
+                }
+                rows.add(row);
+                row = new ArrayList<>();
+                space = "";
+            }
+            part.append(space).append(piece);
+        }
+        row.add(new Word(part.toString(), word.bold(), word.italic()));
+        return row;
     }
 
     private static String rowText(List<Word> row) {

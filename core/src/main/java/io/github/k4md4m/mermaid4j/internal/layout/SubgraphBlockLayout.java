@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.k4md4m.mermaid4j.internal.layout;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,7 +16,8 @@ import java.util.Map;
  *
  * <p>Members are ranked by longest path. Layers are separated by 24, or by 60 when an edge between two
  * layers bends; members of one layer are separated by 50 and centred on the cross axis. {@code RL} and
- * {@code BT} reverse the layer order. Positions are relative to the top-left corner of the block.
+ * {@code BT} reverse the layer order. In a block without crossing edges, parts that no edge connects are laid
+ * out on their own, side by side and 50 apart across the layer axis. Positions are relative to the top-left corner of the block.
  */
 final class SubgraphBlockLayout {
 
@@ -79,6 +82,70 @@ final class SubgraphBlockLayout {
         boolean horizontal = direction.equals("LR") || direction.equals("RL");
         boolean reversed = direction.equals("RL") || direction.equals("BT");
         Map<String, Integer> rank = ranks(items, links);
+        Map<String, Double> mainCenter = new HashMap<>();
+        Map<String, Double> crossCenter = new HashMap<>();
+        double main = 0;
+        double cross = 0;
+        boolean first = true;
+        for (List<Item> component : components(items, links)) {
+            double offset = first ? 0 : cross + SAME_LAYER_GAP;
+            first = false;
+            Map<String, Integer> componentRank = new HashMap<>();
+            for (Item item : component) {
+                componentRank.put(item.id(), rank.get(item.id()));
+            }
+            double[] size = placeComponent(component, links, componentRank, horizontal, offset,
+                    mainCenter, crossCenter);
+            main = Math.max(main, size[0]);
+            cross = offset + size[1];
+        }
+        Map<String, Point> centers = new LinkedHashMap<>();
+        for (Item item : items) {
+            double m = reversed ? main - mainCenter.get(item.id()) : mainCenter.get(item.id());
+            double c = crossCenter.get(item.id());
+            centers.put(item.id(), horizontal ? new Point(m, c) : new Point(c, m));
+        }
+        return horizontal ? new Block(centers, main, cross) : new Block(centers, cross, main);
+    }
+
+    /** Splits the members into the parts that the links connect, each and all in declaration order. */
+    private static List<List<Item>> components(List<Item> items, List<Link> links) {
+        Map<String, List<String>> near = new HashMap<>();
+        for (Item item : items) {
+            near.put(item.id(), new ArrayList<>());
+        }
+        for (Link link : links) {
+            if (near.containsKey(link.from()) && near.containsKey(link.to())) {
+                near.get(link.from()).add(link.to());
+                near.get(link.to()).add(link.from());
+            }
+        }
+        Map<String, Integer> component = new HashMap<>();
+        List<List<Item>> result = new ArrayList<>();
+        for (Item item : items) {
+            if (!component.containsKey(item.id())) {
+                Deque<String> pending = new ArrayDeque<>(List.of(item.id()));
+                component.put(item.id(), result.size());
+                while (!pending.isEmpty()) {
+                    for (String next : near.get(pending.pop())) {
+                        if (component.putIfAbsent(next, result.size()) == null) {
+                            pending.push(next);
+                        }
+                    }
+                }
+                result.add(new ArrayList<>());
+            }
+            result.get(component.get(item.id())).add(item);
+        }
+        return result;
+    }
+
+    /**
+     * Places the layers of one connected part, starting at the first layer, with its cross axis from
+     * {@code offset}, and returns its extent along the layer axis and across it.
+     */
+    private static double[] placeComponent(List<Item> items, List<Link> links, Map<String, Integer> rank,
+            boolean horizontal, double offset, Map<String, Double> mainCenter, Map<String, Double> crossCenter) {
         int layers = 0;
         for (int r : rank.values()) {
             layers = Math.max(layers, r + 1);
@@ -102,9 +169,8 @@ final class SubgraphBlockLayout {
             layerExtent[i] = Math.max(0, extent - SAME_LAYER_GAP);
             cross = Math.max(cross, layerExtent[i]);
         }
-        Map<String, Double> crossCenter = new HashMap<>();
         for (int i = 0; i < layers; i++) {
-            double pos = (cross - layerExtent[i]) / 2;
+            double pos = offset + (cross - layerExtent[i]) / 2;
             for (Item item : byLayer.get(i)) {
                 double size = horizontal ? item.height() : item.width();
                 crossCenter.put(item.id(), pos + size / 2);
@@ -113,14 +179,10 @@ final class SubgraphBlockLayout {
         }
         double[] layerCenter = new double[layers];
         double main = placeLayers(layerSize, layerCenter, links, rank, crossCenter);
-        Map<String, Point> centers = new LinkedHashMap<>();
         for (Item item : items) {
-            int layer = rank.get(item.id());
-            double m = reversed ? main - layerCenter[layer] : layerCenter[layer];
-            double c = crossCenter.get(item.id());
-            centers.put(item.id(), horizontal ? new Point(m, c) : new Point(c, m));
+            mainCenter.put(item.id(), layerCenter[rank.get(item.id())]);
         }
-        return horizontal ? new Block(centers, main, cross) : new Block(centers, cross, main);
+        return new double[] {main, cross};
     }
 
     /**

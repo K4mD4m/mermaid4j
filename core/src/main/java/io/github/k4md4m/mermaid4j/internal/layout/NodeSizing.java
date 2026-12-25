@@ -65,12 +65,12 @@ final class NodeSizing {
         }
         String text = LabelText.parse(label).displayText();
         List<String> lines = TextMeasurer.lines(text, WRAP_WIDTH, FONT_SIZE);
-        double natural = widest(lines);
-        double lh = htmlLabels
+        boolean blank = isBlankLabel(text);
+        double lh = blank ? 0 : htmlLabels
                 ? lines.size() * TextMeasurer.lineHeight(FONT_SIZE)
                 : TextMeasurer.svgTextHeight(lines.size(), FONT_SIZE);
-        double lw = Math.max(natural, MIN_LABEL_WIDTH);
-        double circleWidth = textWidth(text, lines);
+        double lw = blank ? 0 : Math.max(widest(lines), MIN_LABEL_WIDTH);
+        double circleWidth = blank ? 0 : textWidth(text, lines);
         return switch (shape) {
             case ROUND -> new double[] {lw + 30, lh + 30, lw, lh};
             case DIAMOND -> new double[] {lw + lh + 30, lw + lh + 30, lw, lh};
@@ -111,6 +111,14 @@ final class NodeSizing {
             case STADIUM -> stadium(lw, lh);
             default -> new double[] {lw + 32, lh + 24, lw, lh};
         };
+    }
+
+    /**
+     * Whether a label gets no box at all, as in Mermaid. A non-breaking space counts as text; a label with line
+     * breaks keeps its lines.
+     */
+    static boolean isBlankLabel(String displayText) {
+        return displayText.isBlank() && displayText.indexOf('\n') < 0;
     }
 
     /**
