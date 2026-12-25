@@ -451,4 +451,29 @@ class FlowchartParserTest {
         assertEquals(List.of(expected), FlowchartParser.parse(source).edges().stream()
                 .map(edge -> edge.from() + ">" + edge.to() + ":" + edge.label()).toList(), source);
     }
+
+    @Test
+    void keepsPercentSignsInLabels() {
+        Flowchart chart = FlowchartParser.parse("flowchart TD\n subgraph S[t %% u]\n"
+                + "  A[50%% off] --> B(1 %% 2)\n  B -->|a %% b| C{x %% y}\n end");
+        assertEquals(List.of("50%% off", "1 %% 2", "x %% y"),
+                chart.nodes().stream().map(FlowNode::label).toList());
+        assertEquals("a %% b", chart.edges().get(1).label());
+        assertEquals("t %% u", chart.subgraphs().get(0).title());
+    }
+
+    @Test
+    void keepsPercentSignsInInlineEdgeText() {
+        Flowchart chart = FlowchartParser.parse("flowchart TD\n A -- a %% b --> B");
+        assertEquals("a %% b", chart.edges().get(0).label());
+    }
+
+    @Test
+    void stillDropsTrailingComments() {
+        Flowchart chart = FlowchartParser.parse("flowchart TD\n A[x %% y] --> B %% see C[\n"
+                + " B --> C; %% \"open (\n D[one\n two] --> E %% {|\n E -->|t| F");
+        assertEquals("x %% y", chart.nodes().get(0).label());
+        assertEquals(6, chart.nodes().size());
+        assertEquals(4, chart.edges().size());
+    }
 }

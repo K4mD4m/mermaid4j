@@ -215,7 +215,7 @@ final class StatementParser {
         }
     }
 
-    /** Splits at semicolons and drops comments, ignoring both inside double quotes. */
+    /** Splits at semicolons outside double quotes; comments are already cut off. */
     private static List<String> splitStatements(String line) {
         List<String> parts = new ArrayList<>();
         StringBuilder cur = new StringBuilder();
@@ -224,8 +224,6 @@ final class StatementParser {
             char c = line.charAt(k);
             if (c == '"') {
                 quoted = !quoted;
-            } else if (!quoted && c == '%' && line.startsWith("%%", k)) {
-                break;
             } else if (!quoted && c == ';') {
                 parts.add(cur.toString());
                 cur.setLength(0);
