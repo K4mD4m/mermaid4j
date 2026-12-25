@@ -611,4 +611,22 @@ class NaiveLayoutTest {
         assertEquals(162, edges.get(0).label().x(), 0.5);
         assertEquals(206, edges.get(1).label().x(), 0.5);
     }
+
+    @Test
+    void keepsRoutesWhenMovingTheLabelsWouldMakeTheLinesWorse() {
+        // each move would gain a shared stretch, a crossing or a line through a label
+        for (String source : new String[] {
+                "flowchart TB\nN3-->|a longer label there|N9\nN8-->|a longer label here|N9\nN1-->N9\nN4-->N7",
+                "flowchart RL\nN2-->N7\nN2-->|yes|N7\nN1-->|a longer label there|N7",
+                "flowchart LR\nN1-->|a longer label here|N8\nN5-->|y|N8\nN5-->N8\nN3-->N8"}) {
+            boolean vertical = source.startsWith("flowchart TB");
+            for (EdgeRoute e : layout(source).edges()) {
+                Point end = e.points().get(e.points().size() - 1);
+                if (e.labelWidth() > 0) {
+                    assertEquals(vertical ? end.x() : end.y() - 0.5, vertical ? e.label().x() : e.label().y(), 0.01,
+                            source);
+                }
+            }
+        }
+    }
 }
