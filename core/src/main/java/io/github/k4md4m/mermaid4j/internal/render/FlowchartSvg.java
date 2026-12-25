@@ -253,7 +253,7 @@ public final class FlowchartSvg {
     /** The id of a marker; a marker in a stroke colour of its own, as Mermaid names it, if one is given. */
     private static String markerId(String kind, String side, boolean margin, String color) {
         return MARKER_PREFIX + kind + side + (margin ? "-margin" : "")
-                + (color == null ? "" : "_" + color.replace('#', '_'));
+                + (color == null ? "" : "_" + color.replaceAll("[^0-9A-Za-z]", "_"));
     }
 
     private static String pathData(List<Point> points, List<EdgeHops.Hop> hops) {
