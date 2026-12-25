@@ -596,4 +596,19 @@ class NaiveLayoutTest {
         assertEquals(20, second.label().x() - first.label().x()
                 - (first.labelWidth() + second.labelWidth()) / 2, 0.01);
     }
+
+    @Test
+    void labelsIntoTheSameNodeDoNotOverlap() {
+        assertLabelsApart("flowchart LR\nN1-->|x|N3\nN5-->|skip|N3");
+        assertLabelsApart("flowchart TB\nN1-->|a longer label here|N3\nN5-->|a longer label there|N3");
+        assertLabelsApart("flowchart BT\nN1-->|a longer label here|N3\nN5-->|a longer label there|N3");
+        assertLabelsApart("flowchart RL\nN1-->|x|N3\nN5-->|skip|N3\nN7-->|more|N3");
+    }
+
+    @Test
+    void labelsThatFitKeepTheirPlace() {
+        List<EdgeRoute> edges = layout("flowchart TB\nN1-->|x|N3\nN5-->|skip|N3").edges();
+        assertEquals(162, edges.get(0).label().x(), 0.5);
+        assertEquals(206, edges.get(1).label().x(), 0.5);
+    }
 }
