@@ -72,4 +72,10 @@ class LabelOffsetTest {
         assertArrayEquals(new double[] {-25, 1.5}, LabelOffset.topLeft(NodeShape.TRIANGLE, box, true), 1e-9);
         assertArrayEquals(new double[] {-25, -6}, LabelOffset.topLeft(NodeShape.TRIANGLE, box, false), 1e-9);
     }
+
+    @Test
+    void folderLabelSitsBelowTheTab() {
+        check(NodeShape.FOLDER, 150, 59.16, 120, 21, -60, -6.42);
+        check(NodeShape.FOLDER, 90, 38, 0, 0, 0, 4);
+    }
 }
