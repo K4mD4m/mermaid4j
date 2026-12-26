@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -113,6 +114,26 @@ class LabelTextTest {
             assertEquals("a\nb", LabelText.parse(source).plainText(), source);
         }
         assertEquals("<br>", LabelText.parse("#lt;br#gt;").plainText());
+    }
+
+    @Test
+    @Timeout(value = 3, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void removesFormattingTags() {
+        Map<String, String> cases = Map.of(
+                "<b>Bold</b> and <i>it</i>", "Bold and it",
+                "<B>up</B>", "up",
+                "<span style='color:red'>red</span> x", "red x",
+                "<strong>a</strong><br/><sub >b</sub><font/>", "a\nb",
+                "<b>open", "open",
+                "stray</b>", "stray",
+                "a < b > c", "a < b > c",
+                "List<String> <script> <img src=x> <div> <bold>",
+                "List<String> <script> <img src=x> <div> <bold>",
+                "#lt;b#gt;", "<b>");
+        cases.forEach((source, text) -> assertEquals(text, LabelText.parse(source).plainText(), source));
+        for (String source : new String[] {"<b ".repeat(30_000), "<b " + "a".repeat(100_000)}) {
+            assertEquals(source, LabelText.parse(source).plainText());
+        }
     }
 
     @Test
