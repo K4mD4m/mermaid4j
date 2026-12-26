@@ -44,6 +44,16 @@ class MermaidTest {
     }
 
     @Test
+    void frontMatterSpacingMatchesInitDirective() {
+        String body = "flowchart TD\n  A --> B\n  A --> C\n";
+        String frontMatter = "---\nconfig:\n  layout: dagre\n  flowchart:\n    nodeSpacing: 200\n"
+                + "    rankSpacing: 200\n---\n";
+        String directive = "%%{init: {'layout': 'dagre', 'flowchart': {'nodeSpacing': 200, 'rankSpacing': 200}}}%%\n";
+
+        assertEquals(Mermaid.render(directive + body), Mermaid.render(frontMatter + body));
+    }
+
+    @Test
     void rejectsInvalidDiagram() {
         assertThrows(MermaidSyntaxException.class, () -> Mermaid.render("this is not a diagram"));
         assertThrows(IllegalArgumentException.class, () -> Mermaid.render(""));

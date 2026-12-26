@@ -236,6 +236,8 @@ public final class FlowchartParser {
         String theme = null;
         Boolean top = null;
         Boolean nested = null;
+        Integer nodeSpacing = null;
+        Integer rankSpacing = null;
         int k = from;
         while (k < to && !opensConfig(lines[k])) {
             k++;
@@ -273,10 +275,19 @@ public final class FlowchartParser {
             } else if (inFlowchart) {
                 if (key.equals("htmlLabels")) {
                     nested = parseBool(value);
+                } else if (key.equals("nodeSpacing")) {
+                    nodeSpacing = blockSpacing(entry.get());
+                } else if (key.equals("rankSpacing")) {
+                    rankSpacing = blockSpacing(entry.get());
                 }
             } else if (key.equals("flowchart") && entry.get().raw().startsWith("{")) {
-                Boolean flow = flowHtmlLabels(FlowMapping.read(entry.get().raw()));
-                nested = flow != null ? flow : nested;
+                Map<String, Object> flow = FlowMapping.read(entry.get().raw());
+                Boolean html = flowHtmlLabels(flow);
+                Integer node = flowSpacing(flow, "nodeSpacing");
+                Integer rank = flowSpacing(flow, "rankSpacing");
+                nested = html != null ? html : nested;
+                nodeSpacing = node != null ? node : nodeSpacing;
+                rankSpacing = rank != null ? rank : rankSpacing;
             } else if (key.equals("look")) {
                 look = value;
             } else if (key.equals("layout")) {
@@ -287,18 +298,48 @@ public final class FlowchartParser {
                 top = parseBool(value);
             }
         }
-        return new InitDirective.Settings(look, layout, theme, top, nested);
+        return new InitDirective.Settings(look, layout, theme, top, nested, nodeSpacing, rankSpacing);
     }
 
     /** Returns the settings of a {@code config:} written as a flow mapping. */
     private static InitDirective.Settings flowConfig(Map<String, Object> config) {
-        Boolean nested = config.get("flowchart") instanceof Map<?, ?> flowchart ? flowHtmlLabels(flowchart) : null;
+        Map<?, ?> flowchart = config.get("flowchart") instanceof Map<?, ?> m ? m : Map.of();
         return new InitDirective.Settings(flowString(config, "look"), flowString(config, "layout"),
-                flowString(config, "theme"), flowHtmlLabels(config), nested);
+                flowString(config, "theme"), flowHtmlLabels(config), flowHtmlLabels(flowchart),
+                flowSpacing(flowchart, "nodeSpacing"), flowSpacing(flowchart, "rankSpacing"));
     }
 
     private static String flowString(Map<?, ?> mapping, String key) {
-        return mapping.get(key) instanceof String value ? value : null;
+        Object value = mapping.get(key);
+        if (value instanceof Quoted quoted) {
+            return quoted.text();
+        }
+        return value instanceof String plain ? plain : null;
+    }
+
+    /** A quoted number is a string and sets nothing. */
+    private static Integer flowSpacing(Map<?, ?> mapping, String key) {
+        return mapping.get(key) instanceof String plain ? plainSpacing(plain) : null;
+    }
+
+    private static Integer blockSpacing(YamlEntry entry) {
+        boolean quoted = entry.raw().startsWith("\"") || entry.raw().startsWith("'");
+        return quoted ? null : plainSpacing(entry.value());
+    }
+
+    /** Reads an unquoted YAML scalar by the rules of a directive's spacing. */
+    private static Integer plainSpacing(String scalar) {
+        // Double.valueOf alone would also take Java forms such as 200d.
+        for (int i = 0; i < scalar.length(); i++) {
+            if ("0123456789+-.eE".indexOf(scalar.charAt(i)) < 0) {
+                return null;
+            }
+        }
+        try {
+            return InitDirective.spacing(Double.valueOf(scalar));
+        } catch (NumberFormatException notANumber) {
+            return null;
+        }
     }
 
     private static Boolean flowHtmlLabels(Map<?, ?> mapping) {
@@ -311,6 +352,10 @@ public final class FlowchartParser {
             return Boolean.TRUE;
         }
         return value.equals("false") ? Boolean.FALSE : null;
+    }
+
+    /** A quoted scalar of a flow mapping, kept apart from a plain one. */
+    private record Quoted(String text) {
     }
 
     /**
@@ -381,9 +426,10 @@ public final class FlowchartParser {
     }
 
     /**
-     * Reads a YAML flow mapping written on one line, such as {@code {layout: dagre}}. A scalar becomes a
-     * string without its quotes (escapes are not decoded), a nested mapping a map, and a sequence an empty
-     * map, as no key uses one. One pass; nesting deeper than {@link InitDirective#MAX_DEPTH} is rejected.
+     * Reads a YAML flow mapping written on one line, such as {@code {layout: dagre}}. A plain scalar
+     * becomes a string, a quoted one a {@link Quoted} without its quotes (escapes are not decoded), a nested
+     * mapping a map, and a sequence an empty map, as no key uses one. One pass; nesting deeper than
+     * {@link InitDirective#MAX_DEPTH} is rejected.
      */
     private static final class FlowMapping {
 
@@ -434,6 +480,9 @@ public final class FlowchartParser {
         private Object value(int depth) {
             skipSpace();
             char c = peek();
+            if (c == '"' || c == '\'') {
+                return new Quoted(scalar());
+            }
             if (c != '{' && c != '[') {
                 return scalar();
             }

@@ -299,6 +299,41 @@ class FlowchartParserTest {
         }
     }
 
+    @Test
+    void readsSpacingsFromFrontMatter() {
+        for (String head : List.of("config:\n  flowchart:\n    nodeSpacing: 200 # x\n    rankSpacing: 100",
+                "config:\n  flowchart: {nodeSpacing: 200, rankSpacing: 100}",
+                "config: {flowchart: {nodeSpacing: 200, rankSpacing: 100}}")) {
+            FlowchartConfig config = frontMatterConfig(head);
+
+            assertEquals(200, config.nodeSpacing(), head);
+            assertEquals(100, config.rankSpacing(), head);
+        }
+    }
+
+    @Test
+    void directiveSpacingOverridesFrontMatter() {
+        FlowchartConfig config = FlowchartParser.parse("---\nconfig:\n  flowchart:\n    nodeSpacing: 200\n"
+                + "    rankSpacing: 100\n---\n%%{init: {'flowchart': {'nodeSpacing': 70}}}%%\nflowchart LR\n A-->B")
+                .config();
+
+        assertEquals(70, config.nodeSpacing());
+        assertEquals(100, config.rankSpacing());
+    }
+
+    @Test
+    void ignoresInvalidFrontMatterSpacing() {
+        for (String value : List.of("-1", "1.5", "wide", "200d", "1e400", "\"200\"", "'200'", "0", "")) {
+            for (String head : List.of("config:\n  flowchart:\n    nodeSpacing: " + value,
+                    "config:\n  flowchart: {nodeSpacing: " + value + "}",
+                    "config: {flowchart: {nodeSpacing: " + value + "}}")) {
+                assertEquals(50, frontMatterConfig(head).nodeSpacing(), head);
+            }
+        }
+        assertEquals(10_000, frontMatterConfig("config:\n  flowchart:\n    rankSpacing: 99999999999").rankSpacing());
+        assertEquals(10_000, frontMatterConfig("config: {flowchart: {rankSpacing: 99999999999}}").rankSpacing());
+    }
+
     private static FlowchartConfig frontMatterConfig(String head) {
         return FlowchartParser.parse("---\n" + head + "\n---\nflowchart LR\n A-->B").config();
     }

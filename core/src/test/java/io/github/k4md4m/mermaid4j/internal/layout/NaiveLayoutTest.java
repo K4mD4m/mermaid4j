@@ -394,6 +394,54 @@ class NaiveLayoutTest {
         assertTrue(jogged);
     }
 
+    @Test
+    void edgesEndOnTheTriangleOutline() {
+        String edges = "\n A --> N@{shape: tri, label: \"some node\"}\n B --> N\n N --> C\n N --> D";
+        Layout lr = layout("flowchart LR" + edges);
+        NodeBox n = node(lr, "N");
+        double x = n.cx() - n.width() / 2 - 204;
+        double y = n.cy() - n.height() / 2 - 12;
+        double[][] expected = {{259.3, 72.3}, {234.2, 122.7}, {319.7, 72.3}, {344.8, 122.7}};
+        for (int i = 0; i < 4; i++) {
+            List<Point> points = edge(lr, i).points();
+            Point end = points.get(i < 2 ? points.size() - 1 : 0);
+            assertEquals(expected[i][0] + x, end.x(), 0.5, "x of edge " + i);
+            assertEquals(expected[i][1] + y, end.y(), 0.5, "y of edge " + i);
+        }
+        assertEndsOnSides(layout("flowchart RL" + edges), true);
+        assertEndsOnSides(layout("flowchart LR\n subgraph S" + edges + "\n end"), false);
+    }
+
+    @Test
+    void outlineEndsDoNotChangeTheChosenArrangement() {
+        // RL with crossing frames: the root arrangement rejects edges that enter a node box
+        String two = "node text node text";
+        String three = two + " node text";
+        Layout l = layout("flowchart RL\n N0[" + two + "]\n N1((" + three + "))\n N2(node text)\n"
+                + " N4@{shape: tri, label: \"" + three + "\"}\n N5[(node text)]\n"
+                + " N3@{shape: bolt}\n N6@{shape: bolt}\n N7(((node text)))\n"
+                + " N8@{shape: flip-tri, label: \"node text\"}\n"
+                + " subgraph S\n N0\n N1\n end\n subgraph T\n N2\n N3\n N4\n N5\n N6\n N7\n N8\n end\n"
+                + " N4 -->|label 0 with a longer text| N2\n N8 --> N3\n N1 --> N4\n N6 --> S");
+        ClusterBox s = l.clusters().get(0);
+        ClusterBox t = l.clusters().get(1);
+        assertTrue(s.x() >= t.x() + t.width(), "the frames stay side by side: " + l.clusters());
+    }
+
+    /** Asserts that the edges 0 and 1 end, and 2 and 3 start, on the slanted sides of the triangle N. */
+    private static void assertEndsOnSides(Layout l, boolean reversed) {
+        NodeBox n = node(l, "N");
+        for (int i = 0; i < 4; i++) {
+            List<Point> points = edge(l, i).points();
+            Point end = points.get(i < 2 ? points.size() - 1 : 0);
+            // half the width of an upright triangle at the height of the end
+            double half = (end.y() - (n.cy() - n.height() / 2)) / n.height() * n.width() / 2;
+            double side = (i < 2) == reversed ? 1 : -1;
+            assertEquals(n.cx() + side * half, end.x(), 1e-6, "x of edge " + i);
+            assertTrue(half < n.width() / 2 - 1, "the port is inside the triangle");
+        }
+    }
+
     private static EdgeRoute edge(Layout l, int index) {
         return l.edges().stream().filter(e -> e.index() == index).findFirst().orElseThrow();
     }
