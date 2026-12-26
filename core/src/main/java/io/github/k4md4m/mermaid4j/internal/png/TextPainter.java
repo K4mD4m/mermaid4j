@@ -144,7 +144,8 @@ final class TextPainter {
      * @param stack how rows are stacked
      * @param cx the horizontal centre of the block
      * @param cy the vertical centre of the block
-     * @param style the style of the element; its {@code color} replaces the theme ink
+     * @param style the style of the element; its {@code color} replaces the theme ink. Its font weight, font style
+     *        and decoration apply to HTML rows only: SVG text sets weight and style itself
      */
     static void paintBlock(Graphics2D g, List<List<MarkdownRows.Word>> rows, double fontPx, Rows stack, double cx,
             double cy, PngStyle style) {
@@ -162,11 +163,41 @@ final class TextPainter {
                 if (stack.html()) {
                     baseline = snapToPixel(saved.transform(), baseline);
                 }
-                paintRow(g, rows.get(i), cx, baseline, fonts, ink);
+                List<MarkdownRows.Word> row = stack.html() ? styled(rows.get(i), style) : rows.get(i);
+                double width = paintRow(g, row, cx, baseline, fonts, ink);
+                if (stack.html()) {
+                    decorate(g, style, fonts.regular(), cx - width / 2, width, baseline);
+                }
             }
         } finally {
             saved.restore(g);
         }
+    }
+
+    /** The words of a row with the font weight and style of the element added to their own. */
+    private static List<MarkdownRows.Word> styled(List<MarkdownRows.Word> row, PngStyle style) {
+        if (!style.bold() && !style.italic()) {
+            return row;
+        }
+        List<MarkdownRows.Word> out = new ArrayList<>(row.size());
+        for (MarkdownRows.Word w : row) {
+            out.add(new MarkdownRows.Word(w.text(), w.bold() || style.bold(), w.italic() || style.italic()));
+        }
+        return out;
+    }
+
+    /** Draws the underline or the line through a row, on whole device pixels. */
+    private static void decorate(Graphics2D g, PngStyle style, Font font, double left, double width,
+            double baseline) {
+        if (width <= 0 || !style.underline() && !style.lineThrough()) {
+            return;
+        }
+        LineMetrics m = font.getLineMetrics("Ag", g.getFontRenderContext());
+        double offset = style.underline() ? m.getUnderlineOffset() : m.getStrikethroughOffset();
+        double thickness = style.underline() ? m.getUnderlineThickness() : m.getStrikethroughThickness();
+        AffineTransform t = g.getTransform();
+        double height = Math.max(1, Math.round(thickness * t.getScaleY())) / t.getScaleY();
+        g.fill(new Rectangle2D.Double(left, snapToPixel(t, baseline + offset - height / 2), width, height));
     }
 
     /**
@@ -221,13 +252,13 @@ final class TextPainter {
         }
     }
 
-    private static void paintRow(Graphics2D g, List<MarkdownRows.Word> row, double cx, double baseline,
+    private static double paintRow(Graphics2D g, List<MarkdownRows.Word> row, double cx, double baseline,
             Fonts fonts, Color ink) {
-        paintRow(g, row, cx, baseline, fonts, ink, false);
+        return paintRow(g, row, cx, baseline, fonts, ink, false);
     }
 
-    /** {@code fractional}: SVG text, whose advances and kerning the browser does not round. */
-    private static void paintRow(Graphics2D g, List<MarkdownRows.Word> row, double cx, double baseline,
+    /** {@code fractional}: SVG text, whose advances and kerning the browser does not round. Returns the width. */
+    private static double paintRow(Graphics2D g, List<MarkdownRows.Word> row, double cx, double baseline,
             Fonts fonts, Color ink, boolean fractional) {
         StringBuilder sb = new StringBuilder();
         for (MarkdownRows.Word w : row) {
@@ -255,6 +286,7 @@ final class TextPainter {
                 glyph++;
             }
         }
+        return starts[starts.length - 1];
     }
 
     private static boolean invisible(int cp, Font font) {

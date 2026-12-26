@@ -361,4 +361,18 @@ class SvgInjectionTest {
         assertFalse(svg.contains("<b>"), svg);
         assertFalse(svg.contains("&quot;red"), svg);
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "font-weight:\"><script>\"", "font-style:italic}*{fill:url(http://x/a)", "font-weight:url(http://x/a)",
+        "text-decoration:underline url(http://x/a)", "text-decoration:<b>"
+    })
+    void fontStylesCannotInject(String declaration) {
+        String svg = renderRaw("flowchart LR\n  subgraph s\n  A-->|x|B\n  end\n  style A " + declaration
+                + "\n  style s " + declaration + "\n  linkStyle 0 " + declaration);
+        assertFalse(svg.contains("url(http"), svg);
+        assertFalse(svg.contains("<b>"), svg);
+        assertFalse(svg.contains("font-weight"), svg);
+        assertFalse(svg.contains("text-decoration:underline url"), svg);
+    }
 }
