@@ -100,7 +100,7 @@ class TextPainterTest {
 
     @Test
     void nodeRowsWrapAtTheLayoutWidthAndKeepMarkersAsText() {
-        String source = "one two three four five six seven eight **nine** <i> ten";
+        String source = "one two three four five six seven eight **nine** <x> ten";
         List<List<MarkdownRows.Word>> rows = TextPainter.plainRows(source, 120, 14);
         assertEquals(TextMeasurer.lines(source, 120, 14).size(), rows.size());
         assertTrue(rows.size() > 2, "wrapped into several rows");
@@ -112,7 +112,7 @@ class TextPainterTest {
             all.append(r.get(0).text()).append(' ');
         }
         assertTrue(all.toString().contains("**nine**"), "markers stay text");
-        assertTrue(all.toString().contains("<i>"), "other tags stay text");
+        assertTrue(all.toString().contains("<x>"), "other tags stay text");
     }
 
     @Test

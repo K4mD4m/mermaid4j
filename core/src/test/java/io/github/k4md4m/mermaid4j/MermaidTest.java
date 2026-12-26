@@ -160,6 +160,21 @@ class MermaidTest {
     }
 
     @Test
+    void hidesFormattingTagsInNodeEdgeAndSubgraphLabels() {
+        String chart = "flowchart TB\nsubgraph S [\"<b>Group</b>\"]\n"
+                + "A[\"<b>Order service</b><br/><i>Spring Boot application</i>\"]"
+                + " -->|<b>calls</b>| B[<b>raw</b> text]\n"
+                + "B -->|<b></b>| C[\"<i></i>\"]\nend\nsubgraph T [\"`<b>marked</b>`\"]\nD\nend";
+        for (String source : new String[] {chart, "%%{init: {\"htmlLabels\": false}}%%\n" + chart}) {
+            String svg = Mermaid.render(source);
+            assertFalse(svg.contains("&lt;b&gt;"), svg);
+            assertFalse(svg.contains("&lt;i&gt;"), svg);
+            assertTrue(svg.contains("Order"), svg);
+            assertTrue(Mermaid.renderPng(source).length > 0);
+        }
+    }
+
+    @Test
     void keepsLongSubgraphTitlesInsideFrameAndViewBox() {
         String title = "This is a very long subgraph title which is far wider than its only node inside the box";
         String sub = "subgraph S [" + title + "]\n";
