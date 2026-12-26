@@ -208,6 +208,29 @@ class MermaidTest {
         }
     }
 
+    @Test
+    void acceptsLeadingByteOrderMark() {
+        for (String source : new String[] {"flowchart TD\n  A --> B\n",
+            "---\ntitle: T\n---\nflowchart TD\n  A --> B\n"}) {
+            assertEquals(Mermaid.render(source), Mermaid.render("\uFEFF" + source));
+            assertArrayEquals(Mermaid.renderPng(source), Mermaid.renderPng("\uFEFF" + source));
+        }
+    }
+
+    @Test
+    void byteOrderMarkDoesNotCountTowardsTextSize() {
+        String source = "flowchart TD\n  A --> B\n";
+        RenderOptions options = RenderOptions.defaults().withMaxTextSize(source.length());
+        assertEquals(Mermaid.render(source, options), Mermaid.render("\uFEFF" + source, options));
+        assertThrows(MermaidLimitException.class, () -> Mermaid.render("\uFEFF\uFEFF" + source, options));
+    }
+
+    @Test
+    void keepsByteOrderMarkInsideLabels() {
+        String svg = Mermaid.render("\uFEFFflowchart TD\n  A[x\uFEFFy] --> B\n");
+        assertTrue(svg.contains("x\uFEFFy"));
+    }
+
     private static double[] numbers(String svg, String pattern) {
         Matcher m = Pattern.compile(pattern).matcher(svg);
         assertTrue(m.find(), pattern);

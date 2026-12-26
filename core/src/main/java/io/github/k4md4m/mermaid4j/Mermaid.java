@@ -49,6 +49,8 @@ public final class Mermaid {
      * checked while parsing, before layout. The dagre layout has two fixed limits of its own: on the
      * dummy nodes that long edges and subgraphs need ({@code "layout dummy nodes"}) and on the work
      * of ranking the nodes ({@code "layout ranking work"}).
+     * A single leading byte order mark (U+FEFF) is ignored and does not count towards the text size
+     * limit; a mark anywhere else is kept as an ordinary character.
      *
      * @param definition the diagram source in Mermaid syntax
      * @param options the render options, including the input limits
@@ -81,6 +83,8 @@ public final class Mermaid {
      * a wider diagram is scaled down, and a narrower one keeps its size. The canvas is white. The
      * input limits and {@link RenderOptions#maxPngPixels()} are checked before the image is
      * allocated.
+     * A single leading byte order mark (U+FEFF) is ignored and does not count towards the text size
+     * limit; a mark anywhere else is kept as an ordinary character.
      *
      * @param definition the diagram source in Mermaid syntax
      * @param options the render options, including the limits
@@ -111,6 +115,9 @@ public final class Mermaid {
     private static Flowchart parse(String definition, RenderOptions options) {
         Objects.requireNonNull(definition, "definition");
         Objects.requireNonNull(options, "options");
+        if (!definition.isEmpty() && definition.charAt(0) == '\uFEFF') {
+            definition = definition.substring(1);
+        }
         ParseLimits limits = new ParseLimits(options.maxTextSize(), options.maxEdges(),
                 options.maxNodes(), options.maxSubgraphDepth());
         try {
