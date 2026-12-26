@@ -75,10 +75,13 @@ final class LabelRows {
 
     private final Direction direction;
     private final List<Row> rows;
+    /** The largest main-axis label size among the labelled edges of each gap, by the rank above it. */
+    private final Map<Integer, Double> gapLabels;
 
-    private LabelRows(Direction direction, List<Row> rows) {
+    private LabelRows(Direction direction, List<Row> rows, Map<Integer, Double> gapLabels) {
         this.direction = direction;
         this.rows = rows;
+        this.gapLabels = gapLabels;
     }
 
     /**
@@ -92,6 +95,8 @@ final class LabelRows {
         Map<String, List<Member>> byLower = new LinkedHashMap<>();
         Set<String> parallel = new HashSet<>();
         Set<List<String>> labelled = new HashSet<>();
+        Map<Integer, Double> gapLabels = new HashMap<>();
+        int main = vertical(chart.direction()) ? 1 : 0;
         for (int i = 0; i < chart.edges().size(); i++) {
             FlowEdge e = chart.edges().get(i);
             Integer from = index.get(e.from());
@@ -102,8 +107,11 @@ final class LabelRows {
             boolean upward = rank[from] > rank[to];
             String lower = upward ? e.from() : e.to();
             String upper = upward ? e.to() : e.from();
-            byLower.computeIfAbsent(lower, id -> new ArrayList<>())
-                    .add(new Member(i, upward, NaiveLayout.rankLabelSize(e, chart.config().htmlLabels())));
+            double[] label = NaiveLayout.rankLabelSize(e, chart.config().htmlLabels());
+            byLower.computeIfAbsent(lower, id -> new ArrayList<>()).add(new Member(i, upward, label));
+            if (!e.label().isEmpty()) {
+                gapLabels.merge(rank[index.get(lower)] - 1, label[main], Math::max);
+            }
             if (!e.label().isEmpty() && !labelled.add(List.of(upper, lower))) {
                 parallel.add(lower);
             }
@@ -114,7 +122,7 @@ final class LabelRows {
                 rows.add(new Row(lower, rank[index.get(lower)] - 1, members));
             }
         });
-        return new LabelRows(chart.direction(), rows);
+        return new LabelRows(chart.direction(), rows, gapLabels);
     }
 
     /**
@@ -164,10 +172,11 @@ final class LabelRows {
             double[] upperDepths = depths(places, upper);
             double[] lowerDepths = depths(places, lower);
             double start = reversed ? box[main] + box[main + 2] : box[main];
+            // the labels of a gap share one centre line, set by the largest of them
+            double centre = start - sign * (SPACING + gapLabels.getOrDefault(row.upperRank(), 0.0) / 2);
             for (int k = 0; k < n; k++) {
                 Member m = members.get(k);
-                Point label = NaiveLayout.onAxes(places[k], start - sign * (SPACING + m.label()[main] / 2),
-                        vertical());
+                Point label = NaiveLayout.onAxes(places[k], centre, vertical());
                 lanes.put(m.edge(), new Lane(m.upward(), vertical(), places[k],
                         rankEnds[row.upperRank()] + sign * upperDepths[k], start - sign * lowerDepths[k], label));
             }
@@ -176,6 +185,10 @@ final class LabelRows {
     }
 
     private boolean vertical() {
+        return vertical(direction);
+    }
+
+    private static boolean vertical(Direction direction) {
         return direction == Direction.TB || direction == Direction.BT;
     }
 
