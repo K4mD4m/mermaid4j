@@ -39,15 +39,12 @@ final class DagreOutput {
             subgraphIds.add(sub.id());
         }
         List<NodeBox> nodes = new ArrayList<>();
-        List<double[]> over = new ArrayList<>();
         for (FlowNode node : chart.nodes()) {
             if (!subgraphIds.contains(node.id())) {
-                NodeBox box = nodeBox(node, graph.nodeAttributes(node.id()), classic, chart.config().htmlLabels());
-                nodes.add(box);
-                over.add(NodeSizing.overflow(node.shape(), box.width(), box.height()));
+                nodes.add(nodeBox(node, graph.nodeAttributes(node.id()), classic, chart.config().htmlLabels()));
             }
         }
-        return NaiveLayout.withBounds(nodes, over.toArray(double[][]::new), routes(chart, graph),
+        return NaiveLayout.withBounds(nodes, routes(chart, graph),
                 clusters(chart, graph, classic));
     }
 
@@ -55,10 +52,7 @@ final class DagreOutput {
         double[] size = classic
                 ? ClassicNodeSizing.measure(node.shape(), node.label(), node.metadata())
                 : NodeSizing.measure(node.shape(), node.label(), node.metadata(), htmlLabels);
-        // The graph holds whole outlines; a node box leaves out what the shape draws past it, such as cylinder caps.
-        double[] over = NodeSizing.overflow(node.shape(), data.width, data.height);
-        return new NodeBox(node.id(), data.x, data.y, data.width - 2 * over[0], data.height - 2 * over[1], size[2],
-                size[3]);
+        return new NodeBox(node.id(), data.x, data.y, data.width, data.height, size[2], size[3]);
     }
 
     private static List<EdgeRoute> routes(Flowchart chart, DagreGraph<NodeData, EdgeData> graph) {

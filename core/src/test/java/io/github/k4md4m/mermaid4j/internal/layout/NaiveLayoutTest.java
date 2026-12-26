@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
+import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.parse.FlowchartParser;
+import io.github.k4md4m.mermaid4j.internal.render.ShapeOutline;
 import io.github.k4md4m.mermaid4j.internal.render.ViewBox;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -177,6 +179,32 @@ class NaiveLayoutTest {
         assertEquals(a.cx() - a.width() / 2, points.get(0).x(), 0.1);
         assertEquals(a.cy() - a.height() / 6, points.get(0).y(), 0.1);
         assertEquals(a.cy() + a.height() / 6, points.get(3).y(), 0.1);
+    }
+
+    @Test
+    void cylinderCapsKeepTheRankGap() {
+        assertStartsOnCap("flowchart TB\n  A[(DB)] --> B", NodeShape.CYLINDER, 0, 1);
+        assertStartsOnCap("flowchart BT\n  A[(DB)] --> B", NodeShape.CYLINDER, 0, -1);
+        assertStartsOnCap("flowchart RL\n  A@{shape: h-cyl, label: \"q\"} --> B", NodeShape.H_CYLINDER, -1, 0);
+        String source = "flowchart TB\n  X --> A[(DB)] --> B";
+        assertEquals(271.1, ViewBox.of(FlowchartParser.parse(source), layout(source)).height(), 0.5);
+    }
+
+    /** Checks that the edge of A is 40 px long and starts on the cap of the drawn shape, towards (dx, dy). */
+    private static void assertStartsOnCap(String source, NodeShape shape, int dx, int dy) {
+        Layout l = layout(source);
+        NodeBox a = node(l, "A");
+        List<Point> points = l.edges().get(0).points();
+        Point start = points.get(0);
+        Point end = points.get(points.size() - 1);
+        assertEquals(40, Math.hypot(end.x() - start.x(), end.y() - start.y()), 0.01);
+        // the outline starts with a move to the end of a cap, whose radius is that of the arc that follows
+        List<ShapeOutline.Segment> outline = ((ShapeOutline.Path) ShapeOutline.of(shape, a.width(), a.height())
+                .parts().get(0)).segments();
+        int axis = dx != 0 ? 0 : 1;
+        double reach = Math.abs(outline.get(0).args()[axis]) + outline.get(1).args()[axis];
+        assertEquals(a.cx() + dx * reach, dx != 0 ? start.x() : a.cx(), 0.01);
+        assertEquals(a.cy() + dy * reach, dy != 0 ? start.y() : a.cy(), 0.01);
     }
 
     private static void assertLoop(EdgeRoute route, double... coordinates) {

@@ -312,36 +312,38 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
         return closed(-0.8 * r, -b, 0.8 * r, -b, r, -0.6 * b, r, b, -r, b, -r, -0.6 * b);
     }
 
-    /** Upright cylinder; the caps are drawn above and below the layout box, the lined variant adds a second rim. */
+    /** Upright cylinder filling the box, caps included; the lined variant adds a second rim. */
     private static Path cylinder(double width, double height, boolean lined) {
         double rx = width / 2;
         double ry = rx / (2.5 + width / 50);
+        double body = height - 2 * ry;
         List<Segment> s = new ArrayList<>(List.of(
-                Segment.move(-rx, -height / 2),
+                Segment.move(-rx, -body / 2),
                 Segment.arcBy(rx, ry, false, width, 0),
                 Segment.arcBy(rx, ry, false, -width, 0),
-                Segment.lineBy(0, height),
+                Segment.lineBy(0, body),
                 Segment.arcBy(rx, ry, false, width, 0),
-                Segment.lineBy(0, -height)));
+                Segment.lineBy(0, -body)));
         if (lined) {
-            s.add(Segment.move(-rx, -height / 2 + height * 0.1));
+            s.add(Segment.move(-rx, -body / 2 + body * 0.1));
             s.add(Segment.arcBy(rx, ry, false, width, 0));
         }
         return new Path(s);
     }
 
-    /** Horizontal cylinder; the caps are drawn left and right of the layout box. */
+    /** Horizontal cylinder filling the box, caps included. */
     private static Path tiltedCylinder(double width, double height) {
         double ry = height / 2;
         double rx = ry / (2.5 + height / 50);
+        double body = width - 2 * rx;
         return new Path(List.of(
-                Segment.move(-width / 2, height / 2),
+                Segment.move(-body / 2, height / 2),
                 Segment.arcBy(rx, ry, true, 0, -height),
-                Segment.lineBy(width, 0),
+                Segment.lineBy(body, 0),
                 Segment.arcBy(rx, ry, true, 0, height),
-                Segment.move(width / 2, -height / 2),
+                Segment.move(body / 2, -height / 2),
                 Segment.arcBy(rx, ry, false, 0, height),
-                Segment.lineBy(-width, 0)));
+                Segment.lineBy(-body, 0)));
     }
 
     /** Rectangle with a notch cut into the left side; the notch depth is a quarter of the label box height. */

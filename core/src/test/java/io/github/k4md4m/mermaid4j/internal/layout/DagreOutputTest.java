@@ -86,13 +86,13 @@ class DagreOutputTest {
     }
 
     @Test
-    void mapsNodesWithoutCylinderCaps() {
+    void mapsNodesWithCylinderCaps() {
         List<NodeBox> nodes = DagreOutput.of(chart, positioned()).nodes();
 
         assertEquals(List.of("UI", "Cache", "API", "Auth", "Orders", "DB"),
                 nodes.stream().map(NodeBox::id).toList());
         assertBox(nodes.get(0), 123, 156.9423, 180, 54);
-        assertBox(nodes.get(1), 378, 81.9712, 135, 51.9808);
+        assertBox(nodes.get(1), 378, 81.9712, 135, 77.9423);
     }
 
     @Test

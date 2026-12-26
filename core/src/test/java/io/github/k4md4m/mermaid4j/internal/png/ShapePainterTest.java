@@ -56,12 +56,11 @@ class ShapePainterTest {
     }
 
     @Test
-    void cylinderCapsReachBeyondTheLayoutBox() {
+    void cylinderCapsStayInsideTheLayoutBox() {
         Path2D.Double p = ShapePainter.toPath((ShapeOutline.Path) ShapeOutline.of(NodeShape.CYLINDER, 100, 40)
                 .parts().get(0));
-        double ry = 50 / (2.5 + 100.0 / 50);
-        assertEquals(-20 - ry, p.getBounds2D().getMinY(), 1e-6);
-        assertEquals(20 + ry, p.getBounds2D().getMaxY(), 1e-6);
+        assertEquals(-20, p.getBounds2D().getMinY(), 1e-6);
+        assertEquals(20, p.getBounds2D().getMaxY(), 1e-6);
         assertEquals(-50, p.getBounds2D().getMinX(), 1e-6);
         assertEquals(50, p.getBounds2D().getMaxX(), 1e-6);
     }

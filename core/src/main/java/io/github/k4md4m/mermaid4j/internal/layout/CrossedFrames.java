@@ -77,7 +77,6 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
             return unchanged(chart);
         }
         boolean vertical = chart.direction() == Direction.TB || chart.direction() == Direction.BT;
-        Map<String, double[]> drawn = drawnSizes(chart, sizes);
         Map<String, SubgraphBlocks.Block> blocks = new LinkedHashMap<>();
         Map<String, String> owner = new HashMap<>();
         Map<String, Map<Integer, Point>> ports = new HashMap<>();
@@ -85,7 +84,7 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
             if (!crossed.get(sub.id())) {
                 continue;
             }
-            SubgraphBlocks.CrossedBlock interior = SubgraphBlocks.crossedInterior(chart, sub, drawn);
+            SubgraphBlocks.CrossedBlock interior = SubgraphBlocks.crossedInterior(chart, sub, sizes);
             blocks.put(sub.id(), padded(interior, vertical));
             ports.put(sub.id(), interior.ports());
             for (String id : interior.block().rects().keySet()) {
@@ -148,17 +147,6 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
 
     private static boolean same(Line a, Line b) {
         return a.block().equals(b.block()) && Math.abs(a.cross() - b.cross()) <= 0.5;
-    }
-
-    /** The sizes of the nodes as drawn, which ELK sees: cylinder caps reach past the layout box. */
-    private static Map<String, double[]> drawnSizes(Flowchart chart, Map<String, double[]> sizes) {
-        Map<String, double[]> drawn = new HashMap<>(sizes);
-        for (FlowNode node : chart.nodes()) {
-            double[] size = sizes.get(node.id());
-            double[] over = NodeSizing.overflow(node.shape(), size[0], size[1]);
-            drawn.put(node.id(), new double[] {size[0] + 2 * over[0], size[1] + 2 * over[1]});
-        }
-        return drawn;
     }
 
     private static CrossedFrames unchanged(Flowchart chart) {

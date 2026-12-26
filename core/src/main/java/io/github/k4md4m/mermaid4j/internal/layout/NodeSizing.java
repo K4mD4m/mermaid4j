@@ -148,24 +148,6 @@ final class NodeSizing {
         return widest;
     }
 
-    /**
-     * Returns how far the drawn shape reaches past its layout box on each side. Cylinder caps are drawn outside
-     * the box Mermaid hands to the layout: by one vertical radius for the upright cylinders, by one horizontal
-     * radius for the horizontal one.
-     *
-     * @param shape the node shape
-     * @param width the layout width
-     * @param height the layout height
-     * @return {horizontal, vertical} overflow per side
-     */
-    static double[] overflow(NodeShape shape, double width, double height) {
-        return switch (shape) {
-            case CYLINDER, LINED_CYLINDER -> new double[] {0, capRadius(width)};
-            case H_CYLINDER -> new double[] {capRadius(height), 0};
-            default -> new double[] {0, 0};
-        };
-    }
-
     // Document shapes: the layout box is the bounding box of the drawn outline, which includes the wave. Mermaid
     // pads the label by 16/12 (doc, lin-doc, docs: 16/36 vertically) or 15 (tag-doc), then adds the wave amplitude
     // (an eighth or a quarter of the padded height) below the box; WaveShapes inverts these formulas.
@@ -194,14 +176,14 @@ final class NodeSizing {
     private static double[] cylinder(double lw, double lh, double padX, double padY) {
         double w = lw + padX;
         double ry = w / 2 / (2.5 + w / 50);
-        return new double[] {w, lh + padY + ry, lw, lh};
+        return new double[] {w, lh + padY + 3 * ry, lw, lh};
     }
 
-    /** Horizontal cylinder: the caps are on the sides, so the width grows by three horizontal radii. */
+    /** Horizontal cylinder: the caps are on the sides, so they add three horizontal radii to the width. */
     private static double[] tiltedCylinder(double lw, double lh) {
         double h = lh + 12;
         double rx = h / 2 / (2.5 + h / 50);
-        return new double[] {lw + 12 + rx, h, lw, lh};
+        return new double[] {lw + 12 + 3 * rx, h, lw, lh};
     }
 
     /** Cap clearance: how far a half circle of radius {@code h / 2} must sit from the label corners. */
