@@ -175,6 +175,13 @@ class MermaidTest {
     }
 
     @Test
+    void renderPngHidesFormattingTagsInMarkdownSubgraphTitles() {
+        String chart = "flowchart TB\nsubgraph S [\"`%s`\"]\nA\nend";
+        assertArrayEquals(Mermaid.renderPng(String.format(chart, "marked")),
+                Mermaid.renderPng(String.format(chart, "<b>marked</b>")));
+    }
+
+    @Test
     void keepsLongSubgraphTitlesInsideFrameAndViewBox() {
         String title = "This is a very long subgraph title which is far wider than its only node inside the box";
         String sub = "subgraph S [" + title + "]\n";
