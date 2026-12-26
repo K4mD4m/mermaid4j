@@ -179,7 +179,7 @@ public final class FlowchartPng {
     /** One row for a plain title, Markdown rows for a Markdown title. */
     private static List<List<MarkdownRows.Word>> titleRows(FlowSubgraph sub) {
         if (sub.titleType() == LabelType.MARKDOWN) {
-            String text = LabelText.parse(sub.title()).displayText();
+            String text = LabelText.parse(sub.title()).plainText();
             return MarkdownRows.split(text, true, Double.MAX_VALUE, LABEL_FONT_SIZE);
         }
         return TextPainter.titleRow(sub.title());
