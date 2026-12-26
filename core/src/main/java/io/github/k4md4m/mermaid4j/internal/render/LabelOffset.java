@@ -85,6 +85,8 @@ public final class LabelOffset {
             case BRACE_LEFT -> x = box.width() / 2 - (lw + BRACE_LEFT_PADDING);
             case ASYMMETRIC -> x = box.height() / 8 - lw / 2;
             case H_CYLINDER -> x = -lw / 2 - box.height() / 2 / (2.5 + box.height() / 50);
+            // Centred in the body below the tab.
+            case FOLDER -> y += OutlineGeometry.folderTab(box.height()) / 2;
             default -> {
             }
         }
