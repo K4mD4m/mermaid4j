@@ -19,6 +19,7 @@ import io.github.k4md4m.mermaid4j.internal.render.EdgeHops;
 import io.github.k4md4m.mermaid4j.internal.render.LabelOffset;
 import io.github.k4md4m.mermaid4j.internal.render.ShapeOutline;
 import io.github.k4md4m.mermaid4j.internal.render.ViewBox;
+import io.github.k4md4m.mermaid4j.internal.text.LabelText;
 import io.github.k4md4m.mermaid4j.internal.text.MarkdownRows;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -178,7 +179,8 @@ public final class FlowchartPng {
     /** One row for a plain title, Markdown rows for a Markdown title. */
     private static List<List<MarkdownRows.Word>> titleRows(FlowSubgraph sub) {
         if (sub.titleType() == LabelType.MARKDOWN) {
-            return MarkdownRows.split(sub.title(), true, Double.MAX_VALUE, LABEL_FONT_SIZE);
+            String text = LabelText.parse(sub.title()).plainText();
+            return MarkdownRows.split(text, true, Double.MAX_VALUE, LABEL_FONT_SIZE);
         }
         return TextPainter.titleRow(sub.title());
     }
