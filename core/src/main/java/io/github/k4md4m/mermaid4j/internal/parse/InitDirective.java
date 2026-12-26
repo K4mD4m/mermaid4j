@@ -156,7 +156,7 @@ final class InitDirective {
     }
 
     /** Returns a whole, non-negative number cut to {@link #MAX_SPACING}, or {@code null} for anything else. */
-    private static Integer spacing(Object value) {
+    static Integer spacing(Object value) {
         if (value instanceof Double d && Double.isFinite(d) && d >= 0 && d == Math.floor(d)) {
             return (int) Math.min(d, MAX_SPACING);
         }
