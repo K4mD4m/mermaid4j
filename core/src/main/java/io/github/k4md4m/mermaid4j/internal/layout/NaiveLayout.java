@@ -74,18 +74,18 @@ public final class NaiveLayout {
         Map<String, SubgraphBlocks.Block> blocks = SubgraphBlocks.build(full, sizeById);
         CrossedFrames frames = CrossedFrames.of(full, sizeById);
         if (frames.blocks().isEmpty() && CrossedRoot.applies(full)) {
-            Layout rooted = rooted(full, sizeById, collapsedIds, blocks);
+            Layout rooted = rooted(full, sizeById, blocks);
             if (rooted != null) {
                 return rooted;
             }
         }
         blocks.putAll(frames.blocks());
         Flowchart chart = reduce(full, blocks, sizeById, frames.edges());
-        return arrange(full, chart, sizeById, collapsedIds, blocks, frames, null);
+        return arrange(full, chart, sizeById, blocks, frames, null);
     }
 
     /** The layout with the root level placed by {@link CrossedRoot}, or null when the chart does not fit it. */
-    private static Layout rooted(Flowchart full, Map<String, double[]> sizes, Set<String> collapsedIds,
+    private static Layout rooted(Flowchart full, Map<String, double[]> sizes,
             Map<String, SubgraphBlocks.Block> selfContained) {
         CrossedFrames frames = CrossedFrames.forRoot(full, sizes);
         if (frames.blocks().isEmpty()) {
@@ -99,15 +99,12 @@ public final class NaiveLayout {
         if (root == null) {
             return null;
         }
-        Layout layout = arrange(full, chart, sizeById, collapsedIds, blocks, frames, root);
+        Layout layout = arrange(full, chart, sizeById, blocks, frames, root);
         return root.fits(layout) ? layout : null;
     }
 
     private static Layout arrange(Flowchart full, Flowchart chart, Map<String, double[]> sizeById,
-            Set<String> collapsedIds, Map<String, SubgraphBlocks.Block> blocks, CrossedFrames frames,
-            CrossedRoot root) {
-        Set<String> fixed = new HashSet<>(collapsedIds);
-        fixed.addAll(blocks.keySet());
+            Map<String, SubgraphBlocks.Block> blocks, CrossedFrames frames, CrossedRoot root) {
         List<FlowNode> nodes = chart.nodes();
         int n = nodes.size();
         Map<String, Integer> index = new HashMap<>();
@@ -131,10 +128,9 @@ public final class NaiveLayout {
             // the edges of a CrossedRoot are not sorted into channels
             open[r] = root == null && gaps[r] == SPACING;
         }
-        Placement placement =
-                placeAll(chart, index, rank, sizes, room, fixed, blocks, gaps, frames.offsets(), root, lanes);
-        Channels channels = channels(full, index, rank, open, ports(full, placement.byId(), lanes), placement.byId(),
-                lanes);
+        Map<String, double[]> byId =
+                placeAll(chart, index, rank, sizes, room, blocks, gaps, frames.offsets(), root, lanes);
+        Channels channels = channels(full, index, rank, open, ports(full, byId, lanes), byId, lanes);
         boolean widened = false;
         for (int r = 0; r < gaps.length; r++) {
             if (channels.slots()[r] == 0) {
@@ -150,21 +146,14 @@ public final class NaiveLayout {
         }
         if (widened) {
             // cross-axis positions and slots do not depend on the gaps; only the rank ends move
-            placement = placeAll(chart, index, rank, sizes, room, fixed, blocks, gaps, frames.offsets(), root,
-                    lanes);
-            channels = channels(full, index, rank, open, ports(full, placement.byId(), lanes), placement.byId(),
-                    lanes);
+            byId = placeAll(chart, index, rank, sizes, room, blocks, gaps, frames.offsets(), root, lanes);
+            channels = channels(full, index, rank, open, ports(full, byId, lanes), byId, lanes);
         }
-        Map<String, double[]> byId = placement.byId();
-        double[][] over = placement.over();
         List<NodeBox> boxes = new ArrayList<>();
-        double[][] boxOver = new double[full.nodes().size()][];
-        for (int i = 0; i < boxOver.length; i++) {
-            FlowNode node = full.nodes().get(i);
+        for (FlowNode node : full.nodes()) {
             double[] r = byId.get(node.id());
             double[] s = sizeById.get(node.id());
             boxes.add(new NodeBox(node.id(), r[0] + r[2] / 2, r[1] + r[3] / 2, s[0], s[1], s[2], s[3]));
-            boxOver[i] = index.containsKey(node.id()) ? over[index.get(node.id())] : new double[] {0, 0};
         }
         // edges are routed on the frames of the layout, which are pulled in only afterwards
         boolean vertical = chart.direction() == Direction.TB || chart.direction() == Direction.BT;
@@ -184,7 +173,7 @@ public final class NaiveLayout {
             }
             clusterBoxes.add(new ClusterBox(sub.id(), r[0], r[1], r[2], r[3], titleWidth, LINE_HEIGHT));
         }
-        return withBounds(boxes, boxOver, routes, clusterBoxes);
+        return withBounds(boxes, routes, clusterBoxes);
     }
 
     /**
@@ -210,10 +199,6 @@ public final class NaiveLayout {
             }
         }
         return GroupFrames.pullIn(boxes.get(sub.id()), members, points, titleWidth + CLUSTER_PADDING);
-    }
-
-    /** Node and subgraph rectangles {x, y, width, height} by id, and how far each node's shape overflows its box. */
-    private record Placement(Map<String, double[]> byId, double[][] over) {
     }
 
     /** How many self-loops each node has, by id; nodes without one are absent. */
@@ -246,8 +231,8 @@ public final class NaiveLayout {
     }
 
     /** Places the nodes with the given gaps, then the subgraphs and blocks, and moves the content to the origin. */
-    private static Placement placeAll(Flowchart chart, Map<String, Integer> index, int[] rank, double[][] sizes,
-            Map<String, double[]> room, Set<String> fixed, Map<String, SubgraphBlocks.Block> blocks, double[] gaps,
+    private static Map<String, double[]> placeAll(Flowchart chart, Map<String, Integer> index, int[] rank,
+            double[][] sizes, Map<String, double[]> room, Map<String, SubgraphBlocks.Block> blocks, double[] gaps,
             List<double[]> offsets, CrossedRoot root, LongEdgeLayout lanes) {
         List<FlowNode> nodes = chart.nodes();
         double[][] centers = place(chart, index, rank, sizes, room, gaps);
@@ -260,11 +245,10 @@ public final class NaiveLayout {
         }
         Map<String, double[]> rects = new HashMap<>();
         List<double[]> clusterRects = clusters(chart, index, centers, sizes, rects);
-        double[][] over = overflows(chart, sizes, fixed);
         if (lanes != null) {
             clusterRects.add(lanes.leftmost());
         }
-        double[] shift = shift(centers, sizes, reachBefore(chart, over, room), clusterRects);
+        double[] shift = shift(centers, sizes, reachBefore(chart, room), clusterRects);
 
         Map<String, double[]> byId = new HashMap<>();
         for (FlowSubgraph sub : chart.subgraphs()) {
@@ -283,7 +267,7 @@ public final class NaiveLayout {
                 byId.put(e.getKey(), new double[] {origin[0] + r[0], origin[1] + r[1], r[2], r[3]});
             }
         }
-        return new Placement(byId, over);
+        return byId;
     }
 
     /**
@@ -749,24 +733,23 @@ public final class NaiveLayout {
         return result;
     }
 
-    /** Per node, how far its shape and its room reach before its box: {horizontal, vertical}. */
-    private static double[][] reachBefore(Flowchart chart, double[][] over, Map<String, double[]> room) {
+    /** Per node, how far its room reaches before its box: {horizontal, vertical}. */
+    private static double[][] reachBefore(Flowchart chart, Map<String, double[]> room) {
         int cross = chart.direction() == Direction.TB || chart.direction() == Direction.BT ? 0 : 1;
-        double[][] reach = new double[over.length][];
-        for (int i = 0; i < over.length; i++) {
-            reach[i] = over[i].clone();
-            reach[i][cross] = Math.max(reach[i][cross], room.getOrDefault(chart.nodes().get(i).id(), new double[2])[0]);
+        double[][] reach = new double[chart.nodes().size()][2];
+        for (int i = 0; i < reach.length; i++) {
+            reach[i][cross] = room.getOrDefault(chart.nodes().get(i).id(), new double[2])[0];
         }
         return reach;
     }
 
     /** Returns the translation that moves the top-left of the content to the origin. */
-    private static double[] shift(double[][] centers, double[][] sizes, double[][] over, List<double[]> clusters) {
+    private static double[] shift(double[][] centers, double[][] sizes, double[][] reach, List<double[]> clusters) {
         double minX = Double.MAX_VALUE;
         double minY = Double.MAX_VALUE;
         for (int i = 0; i < centers.length; i++) {
-            minX = Math.min(minX, centers[i][0] - sizes[i][0] / 2 - over[i][0]);
-            minY = Math.min(minY, centers[i][1] - sizes[i][1] / 2 - over[i][1]);
+            minX = Math.min(minX, centers[i][0] - sizes[i][0] / 2 - reach[i][0]);
+            minY = Math.min(minY, centers[i][1] - sizes[i][1] / 2 - reach[i][1]);
         }
         for (double[] c : clusters) {
             minX = Math.min(minX, c[0]);
@@ -1121,24 +1104,10 @@ public final class NaiveLayout {
                 onAxes(far, second, vertical), onAxes(near, second, vertical));
     }
 
-    /** Per node, how far the drawn shape reaches past its layout box on each side: {horizontal, vertical}. */
-    private static double[][] overflows(Flowchart chart, double[][] sizes, Set<String> collapsedIds) {
-        double[][] over = new double[sizes.length][];
-        for (int i = 0; i < sizes.length; i++) {
-            FlowNode node = chart.nodes().get(i);
-            over[i] = collapsedIds.contains(node.id()) ? new double[] {0, 0}
-                    : NodeSizing.overflow(node.shape(), sizes[i][0], sizes[i][1]);
-        }
-        return over;
-    }
-
-    static Layout withBounds(List<NodeBox> nodes, double[][] over, List<EdgeRoute> routes,
-            List<ClusterBox> clusters) {
+    static Layout withBounds(List<NodeBox> nodes, List<EdgeRoute> routes, List<ClusterBox> clusters) {
         double[] box = {Double.MAX_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE};
-        for (int i = 0; i < nodes.size(); i++) {
-            NodeBox b = nodes.get(i);
-            grow(box, b.cx() - b.width() / 2 - over[i][0], b.cy() - b.height() / 2 - over[i][1],
-                    b.width() + 2 * over[i][0], b.height() + 2 * over[i][1]);
+        for (NodeBox b : nodes) {
+            grow(box, b.cx() - b.width() / 2, b.cy() - b.height() / 2, b.width(), b.height());
         }
         for (ClusterBox c : clusters) {
             grow(box, c.x(), c.y(), c.width(), c.height());

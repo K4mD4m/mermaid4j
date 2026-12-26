@@ -91,7 +91,7 @@ class ShapeOutlineTest {
     @Test
     void cylinderUsesRelativeArcsWithRawArguments() {
         String d = path(NodeShape.CYLINDER).data();
-        assertTrue(d.startsWith("M -50,-20 a 50,11.111 0 0 0 100,0 a 50,11.111 0 0 0 -100,0 l 0,40 "), d);
+        assertTrue(d.startsWith("M -50,-8.889 a 50,11.111 0 0 0 100,0 a 50,11.111 0 0 0 -100,0 l 0,17.778 "), d);
         ShapeOutline.Segment arc = path(NodeShape.CYLINDER).segments().get(1);
         assertEquals(ShapeOutline.Segment.Op.ARC, arc.op());
         assertTrue(arc.relative());

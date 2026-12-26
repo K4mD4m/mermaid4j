@@ -19,7 +19,7 @@ class NodeSizingTest {
         assertArrayEquals(new double[] {30, 30, 0, 0}, NodeSizing.measure(NodeShape.ROUND, " "), 0.01);
         assertArrayEquals(new double[] {30, 30, 0, 0}, NodeSizing.measure(NodeShape.DIAMOND, " "), 0.01);
         assertArrayEquals(new double[] {32, 32, 0, 0}, NodeSizing.measure(NodeShape.CIRCLE, " "), 0.01);
-        assertArrayEquals(new double[] {24, 28.027, 0, 0}, NodeSizing.measure(NodeShape.CYLINDER, " "), 0.01);
+        assertArrayEquals(new double[] {24, 36.081, 0, 0}, NodeSizing.measure(NodeShape.CYLINDER, " "), 0.01);
         assertArrayEquals(new double[] {32, 24, 0, 0},
                 NodeSizing.measure(NodeShape.RECT, " ", Map.of(), false), 0.01);
     }
@@ -68,29 +68,20 @@ class NodeSizingTest {
     }
 
     @Test
-    void cylindersAddOneCapRadiusToTheHeight() {
+    void cylindersAddThreeCapRadiiToTheHeight() {
         double[] m = NodeSizing.measure(NodeShape.CYLINDER, "Database");
         assertEquals(144, m[0], 0.01);
-        assertEquals(21 + 24 + 72 / (2.5 + 144 / 50.0), m[1], 0.01);
+        assertEquals(21 + 24 + 3 * 72 / (2.5 + 144 / 50.0), m[1], 0.01);
         double[] lined = NodeSizing.measure(NodeShape.LINED_CYLINDER, "Disk storage");
         assertEquals(152, lined[0], 0.01);
-        assertEquals(82.718, lined[1], 0.01);
+        assertEquals(110.155, lined[1], 0.01);
     }
 
     @Test
-    void horizontalCylinderGrowsByOneCapRadius() {
+    void horizontalCylinderGrowsByThreeCapRadii() {
         double[] m = NodeSizing.measure(NodeShape.H_CYLINDER, "Direct access storage");
-        assertEquals(139.542, m[0], 0.01);
+        assertEquals(154.626, m[0], 0.01);
         assertEquals(54, m[1], 0.01);
-    }
-
-    @Test
-    void cylinderCapsOverflowTheLayoutBox() {
-        double[] up = NodeSizing.overflow(NodeShape.CYLINDER, 144, 58.38);
-        assertEquals(0, up[0], 0.001);
-        assertEquals(13.383, up[1], 0.01);
-        assertEquals(7.542, NodeSizing.overflow(NodeShape.H_CYLINDER, 139.54, 54)[0], 0.01);
-        assertEquals(0, NodeSizing.overflow(NodeShape.RECT, 100, 40)[1], 0.001);
     }
 
     @Test

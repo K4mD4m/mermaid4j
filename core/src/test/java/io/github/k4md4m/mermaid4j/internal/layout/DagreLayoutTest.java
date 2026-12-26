@@ -134,7 +134,7 @@ class DagreLayoutTest {
     }
 
     @Test
-    void givesNeoCylinderItsCapsOutsideTheBox() {
+    void givesNeoCylinderABoxWithItsCaps() {
         Flowchart chart = parse(DAGRE + "flowchart TB\n  a[(Data)] --> b\n");
         double[] size = NodeSizing.measure(chart.nodes().get(0).shape(), "Data", chart.nodes().get(0).metadata(), true);
 
@@ -142,8 +142,7 @@ class DagreLayoutTest {
 
         NodeBox cylinder = layout.nodes().get(0);
         assertEquals(size[1], cylinder.height(), 0.01);
-        double cap = NodeSizing.overflow(chart.nodes().get(0).shape(), size[0], size[1])[1];
-        assertEquals(8 + cap + size[1] / 2, cylinder.cy(), 0.01);
+        assertEquals(8 + size[1] / 2, cylinder.cy(), 0.01);
     }
 
     @ParameterizedTest
