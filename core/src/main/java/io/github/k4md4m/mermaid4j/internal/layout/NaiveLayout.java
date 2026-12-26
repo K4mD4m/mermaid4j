@@ -76,12 +76,12 @@ public final class NaiveLayout {
         if (frames.blocks().isEmpty() && CrossedRoot.applies(full)) {
             Layout rooted = rooted(full, sizeById, blocks);
             if (rooted != null) {
-                return rooted;
+                return OutlineEnds.apply(rooted, full);
             }
         }
         blocks.putAll(frames.blocks());
         Flowchart chart = reduce(full, blocks, sizeById, frames.edges());
-        return arrange(full, chart, sizeById, blocks, frames, null);
+        return OutlineEnds.apply(arrange(full, chart, sizeById, blocks, frames, null), full);
     }
 
     /** The layout with the root level placed by {@link CrossedRoot}, or null when the chart does not fit it. */
@@ -769,11 +769,9 @@ public final class NaiveLayout {
             root.overridePorts(ports, boxes);
         }
         Map<Integer, LabelRows.Lane> labelLanes = rows.lanes(ports, boxes, rankEnds);
-        Set<String> diamonds = new HashSet<>();
+        Map<String, NodeShape> shapes = new HashMap<>();
         for (FlowNode node : chart.nodes()) {
-            if (node.shape() == NodeShape.DIAMOND) {
-                diamonds.add(node.id());
-            }
+            shapes.put(node.id(), node.shape());
         }
         boolean vertical = chart.direction() == Direction.TB || chart.direction() == Direction.BT;
         List<EdgeRoute> routes = new ArrayList<>();
@@ -799,7 +797,8 @@ public final class NaiveLayout {
                 Double tp = ports.get(i + ":to");
                 ported = fp != null || tp != null;
                 points = ported
-                        ? ported(from, to, fp, tp, vertical, diamonds.contains(edge.from()), diamonds.contains(edge.to()), channels.tracks().get(i))
+                        ? ported(from, to, fp, tp, vertical, shapes.get(edge.from()), shapes.get(edge.to()),
+                                channels.tracks().get(i))
                         : straight(from, to);
                 List<Point> crossing = null;
                 if (ported && lane == null) {
@@ -940,18 +939,22 @@ public final class NaiveLayout {
         return ports;
     }
 
-    /** A straight edge whose ends sit at the given cross-axis ports; a null port falls back to the box border. */
+    /**
+     * A straight edge whose ends sit at the given cross-axis ports; a null port falls back to the box border.
+     * Diamond ends are on the outline already here; {@link OutlineEnds#apply} moves the other shapes on the
+     * finished layout.
+     */
     private static List<Point> ported(double[] from, double[] to, Double fp, Double tp, boolean vertical,
-            boolean fromDiamond, boolean toDiamond, Track track) {
+            NodeShape fromShape, NodeShape toShape, Track track) {
         int main = vertical ? 1 : 0;
         boolean forward = to[main] + to[main + 2] / 2 > from[main] + from[main + 2] / 2;
         double fm = forward ? from[main] + from[main + 2] : from[main];
         double tm = forward ? to[main] : to[main] + to[main + 2];
-        if (fromDiamond && fp != null) {
-            fm = onDiamond(from, main, fp, forward);
+        if (fromShape == NodeShape.DIAMOND && fp != null) {
+            fm = OutlineEnds.main(fromShape, from, main, fp, forward);
         }
-        if (toDiamond && tp != null) {
-            tm = onDiamond(to, main, tp, !forward);
+        if (toShape == NodeShape.DIAMOND && tp != null) {
+            tm = OutlineEnds.main(toShape, to, main, tp, !forward);
         }
         Point a = fp == null ? null : vertical ? new Point(fp, fm) : new Point(fm, fp);
         Point b = tp == null ? null : vertical ? new Point(tp, tm) : new Point(tm, tp);
@@ -1000,14 +1003,6 @@ public final class NaiveLayout {
 
     static Point onAxes(double cross, double main, boolean vertical) {
         return vertical ? new Point(cross, main) : new Point(main, cross);
-    }
-
-    /** Main-axis coordinate where a diamond's outline meets the cross-axis position {@code port}. */
-    private static double onDiamond(double[] box, int main, double port, boolean positiveSide) {
-        int cross = 1 - main;
-        double half = box[cross + 2] / 2;
-        double depth = Math.max(0, 1 - Math.abs(port - center(box, cross)) / half) * box[main + 2] / 2;
-        return center(box, main) + (positiveSide ? depth : -depth);
     }
 
     private static double center(double[] box, int axis) {
