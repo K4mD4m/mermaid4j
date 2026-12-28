@@ -126,6 +126,7 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
             case NOTCHED_PENTAGON -> List.of(notchedPentagon(width, height));
             case BANG -> List.of(OutlineGeometry.bang(width, height));
             case FOLDER -> List.of(OutlineGeometry.folder(width, height));
+            case CLOUD -> List.of(CloudGeometry.path(CloudGeometry.inner(width, height)));
             default -> List.of(box(width, height));
         });
     }
@@ -600,7 +601,22 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
          * @return the segment, with the large-arc flag off
          */
         public static Segment arcBy(double rx, double ry, boolean sweep, double dx, double dy) {
-            return new Segment(Op.ARC, true, rx, ry, 0, 0, sweep ? 1 : 0, dx, dy);
+            return arcBy(rx, ry, 0, sweep, dx, dy);
+        }
+
+        /**
+         * Creates an elliptical arc relative to the current point.
+         *
+         * @param rx the horizontal radius
+         * @param ry the vertical radius
+         * @param rotation the rotation of the ellipse in degrees
+         * @param sweep the sweep flag: {@code true} draws the arc in the positive angle direction
+         * @param dx the x offset of the end
+         * @param dy the y offset of the end
+         * @return the segment, with the large-arc flag off
+         */
+        public static Segment arcBy(double rx, double ry, double rotation, boolean sweep, double dx, double dy) {
+            return new Segment(Op.ARC, true, rx, ry, rotation, 0, sweep ? 1 : 0, dx, dy);
         }
 
         /**

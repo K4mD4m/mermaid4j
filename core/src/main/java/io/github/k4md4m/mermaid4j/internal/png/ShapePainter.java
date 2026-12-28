@@ -56,7 +56,7 @@ final class ShapePainter {
             return switch (shape) {
                 case SMALL_CIRCLE, FRAMED_CIRCLE -> SMALL;
                 // The reference draws these without the outer-path class, so no CSS rule matches.
-                case FORK, FILLED_CIRCLE, BRACE_LEFT, BRACE_RIGHT, BRACES, FLAG, BANG, FOLDER -> NONE;
+                case FORK, FILLED_CIRCLE, BRACE_LEFT, BRACE_RIGHT, BRACES, FLAG, BANG, FOLDER, CLOUD -> NONE;
                 default -> NORMAL;
             };
         }
