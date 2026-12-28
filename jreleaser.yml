@@ -1,0 +1,60 @@
+# Release configuration, used by .github/workflows/release.yml. The version comes from the tag
+# (JRELEASER_PROJECT_VERSION); credentials and keys come from environment variables only.
+project:
+  name: mermaid4j
+  description: Render Mermaid diagrams to SVG/PNG in pure Java.
+  longDescription: A Java library that renders Mermaid diagrams to SVG and PNG without a browser or Node.js.
+  license: Apache-2.0
+  inceptionYear: '2026'
+  authors:
+    - K4mD4m
+  links:
+    homepage: https://github.com/K4mD4m/mermaid4j
+  languages:
+    java:
+      groupId: io.github.k4md4m
+      artifactId: mermaid4j
+      version: '17'
+
+release:
+  github:
+    owner: K4mD4m
+    name: mermaid4j
+    tagName: 'v{{projectVersion}}'
+    # The owner pushes the tag; the release never creates or moves one.
+    skipTag: true
+    overwrite: false
+    changelog:
+      formatted: ALWAYS
+      preset: conventional-commits
+      contributors:
+        enabled: false
+
+signing:
+  active: ALWAYS
+  armored: true
+
+checksum:
+  algorithms:
+    - SHA-256
+
+files:
+  artifacts:
+    - path: 'build/staging-deploy/io/github/k4md4m/mermaid4j/{{projectVersion}}/mermaid4j-{{projectVersion}}.jar'
+
+catalog:
+  sbom:
+    syft:
+      active: ALWAYS
+      formats:
+        - CYCLONEDX_JSON
+
+deploy:
+  maven:
+    mavenCentral:
+      sonatype:
+        active: ALWAYS
+        url: https://central.sonatype.com/api/v1/publisher
+        applyMavenCentralRules: true
+        stagingRepositories:
+          - build/staging-deploy
