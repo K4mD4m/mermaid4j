@@ -16,7 +16,7 @@ import java.util.Set;
 /**
  * The user styles of a node, an edge or a subgraph as they are written into {@code style} attributes. Only {@code fill},
  * {@code stroke}, {@code stroke-width}, {@code stroke-dasharray}, {@code color}, {@code opacity},
- * {@code stroke-opacity}, {@code font-weight}, {@code font-style} and {@code text-decoration} are kept, and only with
+ * {@code stroke-opacity}, {@code fill-opacity}, {@code font-weight}, {@code font-style} and {@code text-decoration} are kept, and only with
  * a hex colour, a colour name, {@code rgb()}, {@code rgba()}, numbers, or for the last three one of a closed list of
  * keywords. A number may end in {@code px}, except as an opacity; a negative opacity is written as {@code 0}.
  * {@code !important}, {@code px} and keywords are matched without regard to case and written in lower case.
@@ -29,6 +29,7 @@ record InlineStyle(Map<String, String> declarations) {
     private static final String IMPORTANT = "!important";
     private static final String COLOR = "color";
     private static final String FILL = "fill";
+    private static final String FILL_OPACITY = "fill-opacity";
     private static final String FONT_WEIGHT = "font-weight";
     private static final String FONT_STYLE = "font-style";
     private static final String TEXT_DECORATION = "text-decoration";
@@ -109,7 +110,7 @@ record InlineStyle(Map<String, String> declarations) {
     private String join(boolean unfilled) {
         StringBuilder b = new StringBuilder();
         declarations.forEach((key, value) -> {
-            if (!isText(key) && !(unfilled && key.equals(FILL))) {
+            if (!isText(key) && !(unfilled && (key.equals(FILL) || key.equals(FILL_OPACITY)))) {
                 append(b, key, value);
             }
         });
@@ -140,7 +141,7 @@ record InlineStyle(Map<String, String> declarations) {
             case FILL, "stroke", COLOR -> color(value);
             case "stroke-width" -> width(value);
             case "stroke-dasharray" -> dashes(value);
-            case "opacity", "stroke-opacity" -> opacity(value);
+            case "opacity", "stroke-opacity", FILL_OPACITY -> opacity(value);
             case FONT_WEIGHT -> keyword(value, WEIGHTS);
             case FONT_STYLE -> keyword(value, FONT_STYLES);
             case TEXT_DECORATION -> keyword(value, DECORATIONS);

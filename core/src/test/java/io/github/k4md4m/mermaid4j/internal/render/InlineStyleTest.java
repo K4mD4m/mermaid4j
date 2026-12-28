@@ -84,7 +84,7 @@ class InlineStyleTest {
     @ValueSource(strings = {
         "fill:url(#a)", "fill:red;x:y", "fill:red\"", "fill:red'", "fill:expression(x)",
         "fill:\\75rl", "fill:#ff", "fill:#ggg", "fill:", "stroke-width:4em", "stroke-width:-1", "opacity:-x", "opacity:--1", "stroke-dasharray:5 -1", "stroke-width:.",
-        "stroke-dasharray:5,,5", "stroke-dasharray:5, ,5", "stroke-dasharray:5,", "stroke-dasharray:5 x", "fill-opacity:0", "background:red", "nocolon"
+        "stroke-dasharray:5,,5", "stroke-dasharray:5, ,5", "stroke-dasharray:5,", "stroke-dasharray:5 x", "background:red", "nocolon"
     })
     void dropsEverythingOutsideTheAllowList(String declaration) {
         assertEquals("", of(declaration).shape());
@@ -138,6 +138,25 @@ class InlineStyleTest {
         assertEquals(expected, InlineStyle.of(Map.of(), edge).outline());
         assertEquals(expected, of(Map.of("c", def("c", styles)), List.of("c")).shape());
         assertEquals("", of(styles).label());
+    }
+
+    @Test
+    void keepsFillOpacity() {
+        String expected = "fill-opacity:0.2 !important";
+        FlowNode node = new FlowNode("A", NodeShape.RECT, "A", List.of(), List.of("fill-opacity:0.2"));
+        assertEquals(expected, InlineStyle.of(Map.of(), node).shape());
+        assertEquals("", InlineStyle.of(Map.of(), node).outline());
+        assertEquals("", InlineStyle.of(Map.of(), node).label());
+        FlowSubgraph subgraph = new FlowSubgraph("s", "s", List.of(), Optional.empty(),
+                Map.of(), LabelType.TEXT, List.of(), List.of("fill-opacity:0.2"));
+        assertEquals(expected, InlineStyle.of(Map.of(), subgraph).shape());
+        assertEquals(expected, of(Map.of("c", def("c", "fill-opacity:0.2")), List.of("c")).shape());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0.5px", "url(x)", "0.5;fill:red", ""})
+    void rejectsInvalidFillOpacity(String value) {
+        assertEquals("", of("fill-opacity:" + value).shape());
     }
 
     @ParameterizedTest
