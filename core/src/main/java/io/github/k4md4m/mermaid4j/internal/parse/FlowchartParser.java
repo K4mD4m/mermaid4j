@@ -99,13 +99,13 @@ public final class FlowchartParser {
     }
 
     /**
-     * Feeds the body to the statement parser. A physical line that ends inside an open double-quoted
-     * string, label bracket, flag label, {@code |...|} edge label or inline edge text is joined with the
-     * following lines, so these may span lines; the scan state is carried along. A semicolon on an appended line ends the joined
-     * text, so that what follows keeps its own line number. As Mermaid's link tokens take in the
-     * surrounding line breaks, a node or edge statement is also joined with the next one, across blank
-     * and comment lines, when it ends with an operator or the next one starts with an operator. Each
-     * line is scanned a bounded number of times.
+     * Feeds the body to the statement parser. A physical line that ends inside an open double-quoted string,
+     * label bracket, flag label, {@code |...|} edge label or inline edge text is joined with the following
+     * lines, so these may span lines; the scan state is carried along. A semicolon on an appended line ends
+     * the joined text, so that what follows keeps its own line number. As Mermaid's link tokens take in the
+     * surrounding line breaks, a node or edge statement is also joined with the next one, across blank and
+     * comment lines, when it ends with an operator or the next one starts with an operator. Each line is
+     * scanned a bounded number of times.
      */
     private static void readBody(StatementParser statements, String[] lines, int headerLine) {
         StringBuilder pending = new StringBuilder();
@@ -632,9 +632,10 @@ public final class FlowchartParser {
     }
 
     /**
-     * Tracks what is still open at the end of a line: a double-quoted string, the brackets of a label,
-     * a flag label, a pipe edge label or inline edge text. Brackets count only where {@link StatementParser} reads a label, so they are
-     * ignored in inline edge text, in {@code @{ }} metadata and in style and click statements.
+     * Tracks what is still open at the end of a line: a double-quoted string, the brackets of a label, a flag
+     * label, a pipe edge label or inline edge text. Brackets count only where {@link StatementParser} reads a
+     * label, so they are ignored in inline edge text, in {@code @{ }} metadata and in style and click
+     * statements.
      */
     private static final class LineScan {
 
