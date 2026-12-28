@@ -7,6 +7,7 @@ import io.github.k4md4m.mermaid4j.internal.layout.EdgeRoute;
 import io.github.k4md4m.mermaid4j.internal.layout.Point;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.parse.FlowchartParser;
+import io.github.k4md4m.mermaid4j.internal.render.FlowchartTheme;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
@@ -21,8 +22,10 @@ class EdgePainterTest {
         java.awt.Graphics2D g = image.createGraphics();
         g.setColor(java.awt.Color.WHITE);
         g.fillRect(0, 0, 40, 20);
+        FlowchartTheme theme = FlowchartTheme.of("redux-color");
         EdgePainter.paintLabelBackground(g, new io.github.k4md4m.mermaid4j.internal.layout.EdgeRoute(0,
-                List.of(new Point(0, 0), new Point(1, 1)), new Point(20, 10), 20, 10), htmlLabels);
+                List.of(new Point(0, 0), new Point(1, 1)), new Point(20, 10), 20, 10),
+                htmlLabels ? theme.labelBackground().color() : theme.svgLabelBackground());
         g.dispose();
         return (image.getRGB(20, 10) >> 16) & 0xFF;
     }

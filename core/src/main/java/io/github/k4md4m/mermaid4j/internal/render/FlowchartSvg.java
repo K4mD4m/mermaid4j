@@ -75,7 +75,7 @@ public final class FlowchartSvg {
                 "viewBox", viewBox,
                 "role", "graphics-document document",
                 "aria-roledescription", "flowchart-v2");
-        w.start("style").text(style(defaultTheme(chart))).end();
+        w.start("style").text(style(theme(chart))).end();
         w.start("g");
         markers(w, chart);
         w.start("g", "class", "root");
@@ -89,27 +89,24 @@ public final class FlowchartSvg {
         return w.finish();
     }
 
-    private static boolean defaultTheme(Flowchart chart) {
-        return "default".equals(chart.config().theme());
+    private static FlowchartTheme theme(Flowchart chart) {
+        return FlowchartTheme.of(chart.config().theme());
     }
 
-    /**
-     * Returns the stylesheet: the colours of the reference theme {@code default}, or else those of
-     * {@code redux-color}, the theme used when none is set. Fonts are named, never embedded.
-     */
-    private static String style(boolean classicColors) {
-        String font = classicColors ? "\"trebuchet ms\",verdana,arial,sans-serif"
-                : "\"Recursive Variable\",arial,sans-serif";
-        String fontSize = classicColors ? "16px" : "14px";
-        String text = classicColors ? "#333333" : "#28253D";
-        String title = classicColors ? "#333333" : "#000000";
-        String line = classicColors ? "#333333" : "#000000";
-        String nodeFill = classicColors ? "#ECECFF" : "#ffffff";
-        String nodeStroke = classicColors ? "#9370DB" : "#28253D";
-        String width = classicColors ? "1px" : "2px";
-        String clusterFill = classicColors ? "#ffffde" : "#F9F9FB";
-        String clusterStroke = classicColors ? "#aaaa33" : "#BDBCCC";
-        String labelBackground = classicColors ? "rgba(232,232,232,0.8)" : "hsl(-120,0%,80%)";
+    /** Returns the stylesheet of a theme. Fonts are named, never embedded. */
+    private static String style(FlowchartTheme theme) {
+        boolean classic = theme.defaultStyle();
+        String font = classic ? "\"trebuchet ms\",verdana,arial,sans-serif" : "\"Recursive Variable\",arial,sans-serif";
+        String fontSize = classic ? "16px" : "14px";
+        String text = theme.text().css();
+        String title = theme.clusterTitle().css();
+        String line = theme.line().css();
+        String nodeFill = theme.nodeFill().css();
+        String nodeStroke = theme.nodeBorder().css();
+        String width = classic ? "1px" : "2px";
+        String clusterFill = theme.clusterFill().css();
+        String clusterStroke = theme.clusterBorder().css();
+        String labelBackground = theme.labelBackground().css();
         String css = String.join("",
                 "#my-svg{font-family:" + font + ";font-size:" + fontSize + ";fill:" + text + ";}",
                 "#my-svg p{margin:0;}",
@@ -130,7 +127,7 @@ public final class FlowchartSvg {
                 "#my-svg .cluster span{color:" + title + ";}",
                 "#my-svg .edgeLabel p{background-color:" + labelBackground + ";}",
                 "#my-svg .flowchartTitleText{text-anchor:middle;font-size:18px;fill:" + text + ";}");
-        return classicColors ? css : css + ClusterPalette.styleRules(SVG_ID);
+        return classic ? css : css + ClusterPalette.styleRules(SVG_ID);
     }
 
     private static void title(SvgWriter w, String title, Layout layout) {
@@ -164,9 +161,9 @@ public final class FlowchartSvg {
         w.end();
     }
 
-    /** Returns the colour number of each subgraph; empty for theme {@code default}, which has one colour. */
+    /** Returns the colour number of each subgraph; empty for a theme that has one subgraph colour. */
     private static Map<String, Integer> colorIndices(Flowchart chart) {
-        return defaultTheme(chart) ? Map.of() : ClusterPalette.indices(chart);
+        return theme(chart).defaultStyle() ? Map.of() : ClusterPalette.indices(chart);
     }
 
     /** Returns the attributes with {@code data-color-id} added for a numbered subgraph. */

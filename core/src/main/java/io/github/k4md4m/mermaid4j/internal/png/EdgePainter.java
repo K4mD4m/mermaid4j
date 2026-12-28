@@ -29,10 +29,6 @@ import java.util.List;
 final class EdgePainter {
 
     private static final Color INK = Color.BLACK;
-    /** The reference label background, opaque. */
-    private static final Color LABEL_BACKGROUND = Color.decode("#cccccc");
-    /** The reference background of an SVG label: the same grey at half opacity. */
-    private static final Color HALF_LABEL_BACKGROUND = new Color(0xcc, 0xcc, 0xcc, 128);
     private static final double WIDTH = 2;
     static final double THICK_WIDTH = 3.5;
     // SVG's default miter limit; java.awt's own is 10.
@@ -162,18 +158,6 @@ final class EdgePainter {
     private static Color faded(Color ink, double opacity) {
         return opacity >= 1 ? ink
                 : new Color(ink.getRed(), ink.getGreen(), ink.getBlue(), (int) Math.round(ink.getAlpha() * opacity));
-    }
-
-    /**
-     * Fills the label background of an edge in the colour of the neo look.
-     *
-     * @param g the graphics to paint on, in diagram coordinates
-     * @param route the route of the edge
-     * @param htmlLabels whether the labels are HTML, whose background is opaque
-     */
-    static void paintLabelBackground(Graphics2D g, EdgeRoute route, boolean htmlLabels) {
-        // SVG labels (htmlLabels off) draw the background as a rect at half opacity; HTML labels are opaque.
-        paintLabelBackground(g, route, htmlLabels ? LABEL_BACKGROUND : HALF_LABEL_BACKGROUND);
     }
 
     /**

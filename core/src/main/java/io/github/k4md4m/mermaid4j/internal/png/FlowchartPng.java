@@ -15,6 +15,7 @@ import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.model.Stroke;
 import io.github.k4md4m.mermaid4j.internal.parse.LimitException;
 import io.github.k4md4m.mermaid4j.internal.render.ClusterPalette;
+import io.github.k4md4m.mermaid4j.internal.render.FlowchartTheme;
 import io.github.k4md4m.mermaid4j.internal.render.EdgeHops;
 import io.github.k4md4m.mermaid4j.internal.render.LabelOffset;
 import io.github.k4md4m.mermaid4j.internal.render.ShapeOutline;
@@ -48,21 +49,12 @@ public final class FlowchartPng {
     static final double MAX_WIDTH = 784;
     private static final int BODY_MARGIN = 8;
     private static final String PIXEL_LIMIT = "png pixels";
-    // Colours and widths of the reference stylesheet's neo look.
+    // The frame of icons and images in every theme, and the stroke widths of the two looks.
     private static final Color NODE_FILL = Color.decode("#ffffff");
     private static final Color NO_FILL = new Color(0, 0, 0, 0);
     private static final Color NODE_STROKE = Color.decode("#28253D");
     private static final double NODE_STROKE_WIDTH = 2;
     private static final double CLUSTER_STROKE = 1;
-    // Colours of the reference stylesheet of theme "default".
-    private static final Color DEFAULT_NODE_FILL = Color.decode("#ECECFF");
-    private static final Color DEFAULT_NODE_STROKE = Color.decode("#9370DB");
-    private static final Color DEFAULT_INK = Color.decode("#333333");
-    private static final ClusterPalette.Pair DEFAULT_CLUSTER =
-            new ClusterPalette.Pair(Color.decode("#ffffde"), Color.decode("#aaaa33"));
-    // rgba(232,232,232) in the layers the reference stacks; SVG labels have a single fainter rect.
-    private static final Color DEFAULT_LABEL_BACKGROUND = new Color(232, 232, 232, 222);
-    private static final Color DEFAULT_SVG_LABEL_BACKGROUND = new Color(232, 232, 232, 102);
     private static final double DEFAULT_STROKE_WIDTH = 1;
     private static final double LABEL_FONT_SIZE = 14;
     private static final double TITLE_FONT_SIZE = 18;
@@ -172,7 +164,7 @@ public final class FlowchartPng {
                 continue;
             }
             TextPainter.paintBlock(g, titleRows(sub), LABEL_FONT_SIZE, rows(chart),
-                    c.x() + c.width() / 2, c.y() + c.titleHeight() / 2, style(chart, sub).withColor(labelInk(chart)));
+                    c.x() + c.width() / 2, c.y() + c.titleHeight() / 2, style(chart, sub).withColor(theme(chart).clusterTitle().color()));
         }
     }
 
@@ -189,17 +181,15 @@ public final class FlowchartPng {
         return sub == null ? PngStyle.NONE : PngStyle.resolve(chart.classDefs(), sub.classes(), sub.styles());
     }
 
-    /** Whether theme "default" is written; other charts are painted with the colours of the neo look. */
-    private static boolean defaultTheme(Flowchart chart) {
-        return "default".equals(chart.config().theme());
-    }
-
-    private static Color labelInk(Flowchart chart) {
-        return defaultTheme(chart) ? DEFAULT_INK : TextPainter.INK;
+    private static FlowchartTheme theme(Flowchart chart) {
+        return FlowchartTheme.of(chart.config().theme());
     }
 
     private static ClusterPalette.Pair clusterColors(Flowchart chart, Map<String, Integer> indices, String id) {
-        return defaultTheme(chart) ? DEFAULT_CLUSTER : ClusterPalette.pair(indices.getOrDefault(id, 0));
+        FlowchartTheme theme = theme(chart);
+        return theme.defaultStyle()
+                ? new ClusterPalette.Pair(theme.clusterFill().color(), theme.clusterBorder().color())
+                : ClusterPalette.pair(indices.getOrDefault(id, 0));
     }
 
     private static Map<String, FlowSubgraph> subgraphs(Flowchart chart) {
@@ -225,11 +215,12 @@ public final class FlowchartPng {
         Map<Integer, List<EdgeHops.Hop>> hops = "dagre".equals(chart.config().layout())
                 ? Map.of() : EdgeHops.find(layout.edges());
         int position = 0;
+        FlowchartTheme theme = theme(chart);
         for (EdgeRoute route : layout.edges()) {
             FlowEdge edge = chart.edges().get(route.index());
             PngStyle style = PngStyle.resolve(chart.classDefs(), edge.classes(), edge.styles());
-            if (defaultTheme(chart)) {
-                style = style.withStroke(DEFAULT_INK,
+            if (theme.defaultStyle()) {
+                style = style.withStroke(theme.line().color(),
                         edge.stroke() == Stroke.THICK ? EdgePainter.THICK_WIDTH : DEFAULT_STROKE_WIDTH);
             }
             EdgePainter.paint(g, chart, edge, route, style, hops.getOrDefault(position++, List.of()),
@@ -237,12 +228,8 @@ public final class FlowchartPng {
         }
         for (EdgeRoute route : layout.edges()) {
             if (!chart.edges().get(route.index()).label().isEmpty()) {
-                if (defaultTheme(chart)) {
-                    EdgePainter.paintLabelBackground(g, route, chart.config().htmlLabels()
-                            ? DEFAULT_LABEL_BACKGROUND : DEFAULT_SVG_LABEL_BACKGROUND);
-                } else {
-                    EdgePainter.paintLabelBackground(g, route, chart.config().htmlLabels());
-                }
+                EdgePainter.paintLabelBackground(g, route, chart.config().htmlLabels()
+                        ? theme.labelBackground().color() : theme.svgLabelBackground());
             }
         }
         for (EdgeRoute route : layout.edges()) {
@@ -251,7 +238,7 @@ public final class FlowchartPng {
                 TextPainter.paintBlock(g, TextPainter.edgeRows(edge.label(), edge.labelType() == LabelType.MARKDOWN,
                         EDGE_WRAP_WIDTH, LABEL_FONT_SIZE), LABEL_FONT_SIZE, rows(chart), route.label().x(),
                         route.label().y(),
-                        PngStyle.resolve(chart.classDefs(), edge.classes(), edge.styles()).withColor(labelInk(chart)));
+                        PngStyle.resolve(chart.classDefs(), edge.classes(), edge.styles()).withColor(theme.text().color()));
             }
         }
     }
@@ -263,11 +250,12 @@ public final class FlowchartPng {
         for (FlowNode n : chart.nodes()) {
             nodes.putIfAbsent(n.id(), n);
         }
-        boolean themed = defaultTheme(chart);
+        FlowchartTheme theme = theme(chart);
+        boolean themed = theme.defaultStyle();
         // The classic look of the theme stylesheet neither shadows nodes nor strokes any shape twice.
         boolean flat = themed && "classic".equals(chart.config().look());
-        Color nodeFill = themed ? DEFAULT_NODE_FILL : NODE_FILL;
-        Color nodeStroke = themed ? DEFAULT_NODE_STROKE : NODE_STROKE;
+        Color nodeFill = theme.nodeFill().color();
+        Color nodeStroke = theme.nodeBorder().color();
         double nodeStrokeWidth = themed ? DEFAULT_STROKE_WIDTH : NODE_STROKE_WIDTH;
         for (NodeBox box : layout.nodes()) {
             AffineTransform saved = g.getTransform();
@@ -338,7 +326,7 @@ public final class FlowchartPng {
                 TextPainter.paintBlock(g, TextPainter.plainRows(sub.title(), NODE_WRAP_WIDTH, LABEL_FONT_SIZE),
                         LABEL_FONT_SIZE, TextPainter.Rows.html(LABEL_FONT_SIZE), 0,
                         -(COLLAPSED_SEPARATOR_GAP + COLLAPSED_INDICATOR_ROW) / 2,
-                        style.withColor(labelInk(chart)));
+                        style.withColor(theme(chart).text().color()));
             }
             return;
         }
@@ -353,11 +341,12 @@ public final class FlowchartPng {
             // Above or below the picture, flush with the edge of the outer box.
             boolean top = "t".equals(node.metadata().get("pos"));
             cy = (top ? -box.height() / 2 : box.height() / 2 - box.labelHeight()) + box.labelHeight() / 2;
-            MediaPainter.paintLabelBackground(g, box.labelWidth(), box.labelHeight(), cy);
+            MediaPainter.paintLabelBackground(g, box.labelWidth(), box.labelHeight(), cy,
+                    theme(chart).mediaLabelBackground());
         }
         TextPainter.paintBlock(g, TextPainter.edgeRows(node.label(), node.labelType() == LabelType.MARKDOWN,
                 NODE_WRAP_WIDTH, LABEL_FONT_SIZE),
-                LABEL_FONT_SIZE, rows(chart), cx, cy, style.withColor(labelInk(chart)));
+                LABEL_FONT_SIZE, rows(chart), cx, cy, style.withColor(theme(chart).text().color()));
     }
 
     /** How far the picture of an icon or image node lies from the node centre; 0 for other nodes. */
