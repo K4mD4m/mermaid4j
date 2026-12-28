@@ -75,6 +75,16 @@ class DagreLayoutTest {
         }
     }
 
+    @Test
+    void standsForkUprightInLeftToRightChart() {
+        Layout layout = DagreLayout.of(parse(DAGRE + "flowchart LR\n  A --> F@{shape: fork}\n  F --> B"))
+                .orElseThrow();
+
+        NodeBox fork = layout.nodes().stream().filter(n -> n.id().equals("F")).findFirst().orElseThrow();
+        assertEquals(10, fork.width());
+        assertEquals(70, fork.height());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"TB", "BT", "RL"})
     void separatesNodesAndEdgesInEveryDirection(String direction) {
