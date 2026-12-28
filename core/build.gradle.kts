@@ -2,6 +2,7 @@ import java.util.zip.ZipFile
 
 plugins {
     `java-library`
+    `maven-publish`
 }
 
 description = "Render Mermaid diagrams to SVG/PNG in pure Java."
@@ -79,4 +80,48 @@ tasks.javadoc {
 tasks.test {
     useJUnitPlatform()
     systemProperty("java.awt.headless", "true")
+}
+
+// The release workflow stages the artifacts here; JReleaser signs and uploads them to Maven Central.
+publishing {
+    publications {
+        create<MavenPublication>("maven") {
+            artifactId = "mermaid4j"
+            from(components["java"])
+            pom {
+                name = "mermaid4j"
+                description = project.description
+                url = "https://github.com/K4mD4m/mermaid4j"
+                inceptionYear = "2026"
+                licenses {
+                    license {
+                        name = "Apache-2.0"
+                        url = "https://www.apache.org/licenses/LICENSE-2.0.txt"
+                    }
+                }
+                developers {
+                    developer {
+                        id = "K4mD4m"
+                        name = "K4mD4m"
+                        url = "https://github.com/K4mD4m"
+                    }
+                }
+                scm {
+                    url = "https://github.com/K4mD4m/mermaid4j"
+                    connection = "scm:git:https://github.com/K4mD4m/mermaid4j.git"
+                    developerConnection = "scm:git:ssh://git@github.com/K4mD4m/mermaid4j.git"
+                }
+                issueManagement {
+                    system = "GitHub"
+                    url = "https://github.com/K4mD4m/mermaid4j/issues"
+                }
+            }
+        }
+    }
+    repositories {
+        maven {
+            name = "staging"
+            url = uri(rootProject.layout.buildDirectory.dir("staging-deploy"))
+        }
+    }
 }
