@@ -61,7 +61,7 @@ final class DagreInput {
         boolean classic = "classic".equals(chart.config().look());
         for (FlowNode node : chart.nodes()) {
             if (!subgraphIds.contains(node.id())) {
-                graph.setNode(node.id(), nodeData(node, classic, chart.config().htmlLabels()));
+                graph.setNode(node.id(), nodeData(node, classic, chart));
             }
         }
         if (!setParents(graph, reversed)) {
@@ -93,10 +93,12 @@ final class DagreInput {
         return true;
     }
 
-    private static NodeData nodeData(FlowNode node, boolean classic, boolean htmlLabels) {
-        double[] size = classic
+    private static NodeData nodeData(FlowNode node, boolean classic, Flowchart chart) {
+        double[] measured = classic
                 ? ClassicNodeSizing.measure(node.shape(), node.label(), node.metadata())
-                : NodeSizing.measure(node.shape(), node.label(), node.metadata(), htmlLabels);
+                : NodeSizing.measure(node.shape(), node.label(), node.metadata(), chart.config().htmlLabels());
+        // no subgraph has a direction of its own here
+        double[] size = NodeSizing.acrossFlow(node.shape(), measured, chart.direction());
         NodeData data = new NodeData();
         data.width = size[0];
         data.height = size[1];

@@ -66,10 +66,11 @@ public final class NaiveLayout {
         Set<String> collapsedIds = new HashSet<>();
         Flowchart full = collapse(source, collapsedIds);
         Map<String, double[]> sizeById = new HashMap<>();
+        Map<String, FlowSubgraph> parents = parents(full);
         for (FlowNode node : full.nodes()) {
             sizeById.put(node.id(), collapsedIds.contains(node.id()) ? collapsedSize(node.label())
-                    : NodeSizing.measure(node.shape(), node.label(), node.metadata(),
-                            source.config().htmlLabels()));
+                    : NodeSizing.acrossFlow(node.shape(), NodeSizing.measure(node.shape(), node.label(),
+                            node.metadata(), source.config().htmlLabels()), flowAround(node.id(), parents, full)));
         }
         Map<String, SubgraphBlocks.Block> blocks = SubgraphBlocks.build(full, sizeById);
         CrossedFrames frames = CrossedFrames.of(full, sizeById);
@@ -82,6 +83,31 @@ public final class NaiveLayout {
         blocks.putAll(frames.blocks());
         Flowchart chart = reduce(full, blocks, sizeById, frames.edges());
         return OutlineEnds.apply(arrange(full, chart, sizeById, blocks, frames, null), full);
+    }
+
+    private static Map<String, FlowSubgraph> parents(Flowchart chart) {
+        Map<String, FlowSubgraph> parents = new HashMap<>();
+        for (FlowSubgraph sub : chart.subgraphs()) {
+            for (String member : sub.members()) {
+                parents.putIfAbsent(member, sub);
+            }
+        }
+        return parents;
+    }
+
+    /**
+     * The direction Mermaid draws a node for: that of its nearest subgraph with a direction of its own, else the
+     * chart's. It holds even where the layout cannot follow the direction of the subgraph.
+     */
+    private static Direction flowAround(String id, Map<String, FlowSubgraph> parents, Flowchart chart) {
+        // subgraphs with repeated ids can contain each other
+        Set<String> seen = new HashSet<>();
+        for (FlowSubgraph sub = parents.get(id); sub != null && seen.add(sub.id()); sub = parents.get(sub.id())) {
+            if (sub.direction().isPresent()) {
+                return sub.direction().get();
+            }
+        }
+        return chart.direction();
     }
 
     /** The layout with the root level placed by {@link CrossedRoot}, or null when the chart does not fit it. */

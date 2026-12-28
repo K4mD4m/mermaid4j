@@ -24,6 +24,37 @@ class NaiveLayoutTest {
     }
 
     @Test
+    void forkStandsAcrossTheFlow() {
+        String chart = "\n  A --> F@{shape: fork}\n  F --> B\n  F --> C";
+        for (String direction : List.of("LR", "RL")) {
+            assertSize(10, 70, node(layout("flowchart " + direction + chart), "F"));
+        }
+        for (String direction : List.of("TB", "BT")) {
+            assertSize(70, 10, node(layout("flowchart " + direction + chart), "F"));
+        }
+        String fork = "F@{shape: fork}";
+        assertSize(10, 70, node(layout("flowchart TB\nsubgraph S\ndirection LR\n" + fork + "\nend"), "F"));
+        assertSize(70, 10, node(layout("flowchart LR\nsubgraph S\ndirection TB\n" + fork + "\nend"), "F"));
+        String source = "flowchart LR" + chart;
+        assertEquals(410, ViewBox.of(FlowchartParser.parse(source), layout(source)).width(), 0.5);
+    }
+
+    @Test
+    void forkFollowsTheNearestDirectionAroundIt() {
+        String inner = "\nsubgraph S\nsubgraph T\nF@{shape: fork}\nend\nend";
+
+        assertSize(10, 70, node(layout("flowchart TB\nsubgraph O\ndirection LR" + inner + "\nend"), "F"));
+        // the direction holds although an edge crosses the border of the subgraph
+        assertSize(10, 70, node(layout("flowchart TB\nsubgraph S\ndirection LR\nF@{shape: fork}\nend\nF --> B"),
+                "F"));
+    }
+
+    private static void assertSize(double width, double height, NodeBox box) {
+        assertEquals(width, box.width());
+        assertEquals(height, box.height());
+    }
+
+    @Test
     void placesSingleNodeAtOrigin() {
         Layout l = layout("flowchart TD\n  A");
         NodeBox a = node(l, "A");

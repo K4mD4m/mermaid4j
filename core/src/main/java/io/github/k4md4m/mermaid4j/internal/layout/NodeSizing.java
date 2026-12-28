@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.k4md4m.mermaid4j.internal.layout;
 
+import io.github.k4md4m.mermaid4j.internal.model.Direction;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.text.LabelText;
 import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
@@ -267,6 +268,15 @@ final class NodeSizing {
         double body = lh + 30;
         double tab = Math.max(8, Math.min(14, 0.16 * body));
         return new double[] {Math.max(lw + 30, 90), body + tab, lw, lh};
+    }
+
+    /**
+     * The measured size turned for the direction of the flow: the fork and join bar lies across it, so it
+     * stands upright in a flow that runs sideways. Every other shape keeps its size.
+     */
+    static double[] acrossFlow(NodeShape shape, double[] size, Direction flow) {
+        boolean sideways = flow == Direction.LR || flow == Direction.RL;
+        return shape == NodeShape.FORK && sideways ? new double[] {size[1], size[0], size[2], size[3]} : size;
     }
 
     /** Shapes that ignore their label: {width, height, 0, 0}, or {@code null} for the others. */
