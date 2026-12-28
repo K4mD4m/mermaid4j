@@ -208,6 +208,17 @@ class FlowchartPngTest {
     private static final String WIDE = "  classDef wide stroke-width:6px\n";
 
     @Test
+    void paintsNodesInThemeColours() throws IOException {
+        String[] themes = {"neutral", "forest", "dark", "default"};
+        int[] fills = {0xEEEEEE, 0xCDE498, 0x1F2020, 0xECECFF};
+        for (int i = 0; i < themes.length; i++) {
+            Rendered r = render("---\nconfig:\n  theme: " + themes[i] + "\n---\nflowchart TD\n  A[Box]");
+            NodeBox n = r.layout().nodes().get(0);
+            assertEquals(fills[i], r.rgb(n.cx() + n.width() / 2 - 6, n.cy()), themes[i]);
+        }
+    }
+
+    @Test
     void defaultThemePaintsNodeAndSubgraphColours() throws IOException {
         Rendered r = render(DEFAULT_CLASSIC + "flowchart TD\n  subgraph S\n    A\n  end\n  subgraph T\n    B\n  end\n"
                 + WIDE + "  class A,B,S,T wide");

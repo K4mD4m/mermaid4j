@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: Apache-2.0
+package io.github.k4md4m.mermaid4j.internal.render;
+
+import java.awt.Color;
+
+/**
+ * The colours of a flowchart theme, shared by the SVG and the PNG writer. Values are those of the theme files of
+ * Mermaid 12.4.1.
+ *
+ * @param defaultStyle whether the diagram is drawn like theme {@code default}: 1 px strokes, the trebuchet font
+ *        stack and one colour for all subgraphs, instead of the neo look of {@code redux-color}
+ * @param nodeFill the fill of nodes
+ * @param nodeBorder the border of nodes
+ * @param line edge lines and arrowheads
+ * @param clusterFill the fill of subgraphs; {@code redux-color} paints its PNG from {@link ClusterPalette}
+ * @param clusterBorder the border of subgraphs, with the same exception
+ * @param clusterTitle subgraph titles
+ * @param text label text and, in the SVG, the diagram title
+ * @param labelBackground the background of HTML edge labels
+ * @param svgLabelBackground the PNG background of SVG text edge labels
+ * @param mediaLabelBackground the PNG background of icon and image labels
+ */
+public record FlowchartTheme(boolean defaultStyle, Ink nodeFill, Ink nodeBorder, Ink line, Ink clusterFill,
+        Ink clusterBorder, Ink clusterTitle, Ink text, Ink labelBackground, Color svgLabelBackground,
+        Color mediaLabelBackground) {
+
+    /**
+     * One colour in both of its forms.
+     *
+     * @param css the value written to the SVG stylesheet
+     * @param color the colour painted in the PNG
+     */
+    public record Ink(String css, Color color) {
+    }
+
+    private static final Color GREY = new Color(204, 204, 204);
+    private static final Color HALF_GREY = new Color(204, 204, 204, 128);
+
+    // The PNG paints subgraph titles of this theme in its text colour, not in the black of the stylesheet.
+    private static final FlowchartTheme STANDARD = new FlowchartTheme(false,
+            ink("#ffffff", 0xffffff), ink("#28253D", 0x28253d), ink("#000000", 0x000000),
+            ink("#F9F9FB", 0xf9f9fb), ink("#BDBCCC", 0xbdbccc), ink("#000000", 0x28253d),
+            ink("#28253D", 0x28253d), ink("hsl(-120,0%,80%)", 0xcccccc), HALF_GREY, GREY);
+
+    // The PNG label backgrounds are rgba(232,232,232) in the layers the reference stacks.
+    private static final FlowchartTheme DEFAULT = new FlowchartTheme(true,
+            ink("#ECECFF", 0xececff), ink("#9370DB", 0x9370db), ink("#333333", 0x333333),
+            ink("#ffffde", 0xffffde), ink("#aaaa33", 0xaaaa33), ink("#333333", 0x333333),
+            ink("#333333", 0x333333), new Ink("rgba(232,232,232,0.8)", new Color(232, 232, 232, 222)),
+            new Color(232, 232, 232, 102), GREY);
+
+    private static final FlowchartTheme NEUTRAL = opaqueLabels(
+            ink("#eee", 0xeeeeee), ink("#999", 0x999999), ink("#666", 0x666666),
+            ink("hsl(0,0%,98.92%)", 0xfcfcfc), ink("#707070", 0x707070), ink("#333", 0x333333),
+            ink("#000000", 0x000000), ink("white", 0xffffff));
+
+    private static final FlowchartTheme FOREST = opaqueLabels(
+            ink("#cde498", 0xcde498), ink("#13540c", 0x13540c), ink("#000000", 0x000000),
+            ink("#cdffb2", 0xcdffb2), ink("#6eaa49", 0x6eaa49), ink("#333", 0x333333),
+            ink("#000000", 0x000000), ink("#e8e8e8", 0xe8e8e8));
+
+    private static final FlowchartTheme DARK = opaqueLabels(
+            ink("#1f2020", 0x1f2020), ink("#ccc", 0xcccccc), ink("lightgrey", 0xd3d3d3),
+            ink("hsl(180,1.587%,28.353%)", 0x474949),
+            new Ink("rgba(255,255,255,0.25)", new Color(255, 255, 255, 64)), ink("#F9FFFE", 0xf9fffe),
+            ink("#ccc", 0xcccccc), ink("hsl(0,0%,34.41%)", 0x585858));
+
+    /**
+     * Returns the theme of a name.
+     *
+     * @param name the theme name of the diagram configuration
+     * @return the theme {@code default}, {@code neutral}, {@code forest} or {@code dark}; any other name gives the
+     *         colours of {@code redux-color}, the theme used when none is set
+     */
+    public static FlowchartTheme of(String name) {
+        return switch (name) {
+            case "default" -> DEFAULT;
+            case "neutral" -> NEUTRAL;
+            case "forest" -> FOREST;
+            case "dark" -> DARK;
+            default -> STANDARD;
+        };
+    }
+
+    /** A theme drawn like {@code default} whose label backgrounds are one opaque colour. */
+    private static FlowchartTheme opaqueLabels(Ink nodeFill, Ink nodeBorder, Ink line, Ink clusterFill,
+            Ink clusterBorder, Ink clusterTitle, Ink text, Ink background) {
+        Color c = background.color();
+        // The reference draws the rect behind an SVG text label at half opacity.
+        return new FlowchartTheme(true, nodeFill, nodeBorder, line, clusterFill, clusterBorder, clusterTitle, text,
+                background, new Color(c.getRed(), c.getGreen(), c.getBlue(), 128), c);
+    }
+
+    private static Ink ink(String css, int rgb) {
+        return new Ink(css, new Color(rgb));
+    }
+}
