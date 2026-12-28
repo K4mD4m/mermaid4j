@@ -824,6 +824,7 @@ final class StatementParser {
                     throw error("expected a class name after ':::'");
                 }
                 addClass(id, name);
+                metadataAfterClass(id);
             }
             if (!open.isEmpty()) {
                 open.peek().members.add(id);
@@ -835,6 +836,22 @@ final class StatementParser {
             } else {
                 return group;
             }
+        }
+    }
+
+    /** Mermaid's grammar also allows {@code @{ ... }} after a class name, but no brackets there. */
+    private void metadataAfterClass(String id) {
+        int at = pos;
+        while (at < text.length() && (text.charAt(at) == ' ' || text.charAt(at) == '\t')) {
+            at++;
+        }
+        if (!text.startsWith("@{", at)) {
+            return;
+        }
+        NodeShapes.Match meta = NodeShapes.match(text, at);
+        if (meta != null) {
+            nodes.put(id, NodeShapes.apply(nodes.get(id), id, meta));
+            pos = meta.end();
         }
     }
 
