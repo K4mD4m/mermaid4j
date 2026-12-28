@@ -643,4 +643,15 @@ class FlowchartSvgTest {
         assertEquals(0, gaps.get(1), 0.01);
         assertEquals(0, gaps.get(2), 0.01);
     }
+
+    @Test
+    void edgeCurveAppliesToDagreOnly() throws Exception {
+        String chart = "flowchart LR\nA e1@--> B\nA --> C\n";
+        String curve = "e1@{ curve: linear }";
+        String dagre = "---\nconfig:\n  layout: dagre\n---\n";
+        Document doc = parse(Mermaid.render(dagre + chart + curve));
+        assertFalse(path(doc, "e1").contains("C"), path(doc, "e1"));
+        assertTrue(path(doc, "L_A_C_0").contains("C"), path(doc, "L_A_C_0"));
+        assertEquals(path(parse(Mermaid.render(chart)), "e1"), path(parse(Mermaid.render(chart + curve)), "e1"));
+    }
 }

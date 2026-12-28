@@ -35,6 +35,12 @@ class EdgePathMatchTest {
         assertTrue(compare("flowchart TB\nA-->C\nA-->D\nB-->C\nB-->D").contains(" A"));
     }
 
+    @Test
+    void matchesOnLinearDagreEdges() {
+        String d = compare("---\nconfig:\n  layout: dagre\n---\nflowchart TB\nA e1@--> B\ne1@{ curve: linear }");
+        assertTrue(d.contains("L") && !d.contains("C"), d);
+    }
+
     /** Compares every edge and returns the SVG path data of all of them. */
     private static String compare(String source) {
         Flowchart chart = FlowchartParser.parse(source);
