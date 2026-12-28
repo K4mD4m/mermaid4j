@@ -66,17 +66,21 @@ final class TextPainter {
 
     /**
      * Rows of a node, collapsed-group or plain label, split like the layout sizes them: at line breaks and at
-     * the wrapping width, with markers and tags other than {@code <br>} kept as text.
+     * the wrapping width, with markers and tags other than {@code <br>} kept as text. An HTML row that ended at
+     * a wrap keeps the space it was broken at, as in the browser, so it is centred with that space.
      *
      * @param source the label as written in the diagram
      * @param wrap the width at which rows wrap
      * @param fontPx the font size in pixels
+     * @param html whether the label is an HTML label, not SVG text
      * @return the rows, each a single regular word
      */
-    static List<List<MarkdownRows.Word>> plainRows(String source, double wrap, double fontPx) {
+    static List<List<MarkdownRows.Word>> plainRows(String source, double wrap, double fontPx, boolean html) {
         List<List<MarkdownRows.Word>> rows = new ArrayList<>();
-        for (String line : TextMeasurer.lines(LabelText.parse(source).displayText(), wrap, fontPx)) {
-            rows.add(List.of(new MarkdownRows.Word(line, false, false)));
+        for (TextMeasurer.Line line
+                : TextMeasurer.wrappedLines(LabelText.parse(source).displayText(), wrap, fontPx)) {
+            String text = html && line.wrappedAtSpace() ? line.text() + " " : line.text();
+            rows.add(List.of(new MarkdownRows.Word(text, false, false)));
         }
         return rows;
     }
@@ -89,12 +93,14 @@ final class TextPainter {
      * @param markdown whether the label is Markdown
      * @param wrap the width at which rows wrap
      * @param fontPx the font size in pixels
+     * @param html whether the label is an HTML label, not SVG text
      * @return the rows
      */
-    static List<List<MarkdownRows.Word>> edgeRows(String source, boolean markdown, double wrap, double fontPx) {
+    static List<List<MarkdownRows.Word>> edgeRows(String source, boolean markdown, double wrap, double fontPx,
+            boolean html) {
         return markdown
                 ? MarkdownRows.split(LabelText.parse(source).displayText(), true, wrap, fontPx)
-                : plainRows(source, wrap, fontPx);
+                : plainRows(source, wrap, fontPx, html);
     }
 
     /**
