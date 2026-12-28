@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -672,5 +673,15 @@ class FlowchartPngTest {
             }
         }
         assertTrue(blue);
+    }
+
+    @Test
+    void leavesThePixelRightOfTheFolderTabWhite() throws IOException {
+        Rendered r = render("flowchart TD\n  A@{ shape: folder, label: F }\n  style A fill:#ff0000");
+        NodeBox box = r.layout().nodes().get(0);
+        double right = box.cx() + box.width() / 2 - 4;
+        double top = box.cy() - box.height() / 2;
+        assertEquals(WHITE, r.rgb(right, top + 4));
+        assertEquals(0xFF0000, r.rgb(right, top + 14));
     }
 }

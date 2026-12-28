@@ -109,6 +109,8 @@ final class NodeSizing {
             case CIRCLE -> circle(circleWidth, lh, 0);
             case DOUBLE_CIRCLE -> circle(circleWidth, lh, DOUBLE_CIRCLE_GAP);
             case STADIUM -> stadium(lw, lh);
+            case BANG -> bang(lw, lh);
+            case FOLDER -> folder(lw, lh);
             default -> new double[] {lw + 32, lh + 24, lw, lh};
         };
     }
@@ -253,6 +255,18 @@ final class NodeSizing {
         double capWidth = Math.sqrt(Math.max(0, inscribed * inscribed - lh * lh));
         double w = Math.max(lw + h / 4 + 40, Math.max(1.5 * h + (h - inscribed), lw + 40 + h - capWidth));
         return new double[] {w, h, lw, lh};
+    }
+
+    /** Bang: the path spans 75 by 60 more than the label; its tips reach a quarter beyond that in each direction. */
+    private static double[] bang(double lw, double lh) {
+        return new double[] {1.25 * (lw + 75), 1.25 * (lh + 60), lw, lh};
+    }
+
+    /** Folder: the padded label, at least 90 wide, under a tab of 0.16 times its height kept between 8 and 14. */
+    private static double[] folder(double lw, double lh) {
+        double body = lh + 30;
+        double tab = Math.max(8, Math.min(14, 0.16 * body));
+        return new double[] {Math.max(lw + 30, 90), body + tab, lw, lh};
     }
 
     /** Shapes that ignore their label: {width, height, 0, 0}, or {@code null} for the others. */

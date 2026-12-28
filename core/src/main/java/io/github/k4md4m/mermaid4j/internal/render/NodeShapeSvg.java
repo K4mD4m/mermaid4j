@@ -13,7 +13,7 @@ import java.util.List;
 /**
  * Draws the outline of a node shape around the origin of the node group. The element type follows
  * Mermaid: {@code rect}, {@code circle}, {@code polygon} (with the same number of points), a single
- * {@code path} for cylinders and a {@code g} for every other shape. Shapes with a more complicated
+ * {@code path} for cylinders, bangs and folders and a {@code g} for every other shape. Shapes with a more complicated
  * outline are simplified to boxes.
  */
 final class NodeShapeSvg {
@@ -43,6 +43,8 @@ final class NodeShapeSvg {
                     styled(style, "class", "label-container", "points", path(parts, 0).points()));
             case CYLINDER, LINED_CYLINDER, H_CYLINDER -> w.empty("path",
                     styled(style, "class", OUTER_PATH, "d", path(parts, 0).data()));
+            case BANG, FOLDER -> w.empty("path",
+                    styled(style, "class", CONTAINER, "d", path(parts, 0).data()));
             case CIRCLE -> w.empty("circle", styled(style, "class", CONTAINER, "r", num(circle(parts, 0))));
             case SMALL_CIRCLE -> w.empty("circle",
                     styled(style, "class", "state-start", "r", num(circle(parts, 0))));

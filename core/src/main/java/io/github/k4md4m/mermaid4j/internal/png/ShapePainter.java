@@ -55,8 +55,8 @@ final class ShapePainter {
         static Shadow of(NodeShape shape) {
             return switch (shape) {
                 case SMALL_CIRCLE, FRAMED_CIRCLE -> SMALL;
-                // The reference wraps these in a group without the outer-path class, so no CSS rule matches.
-                case FORK, FILLED_CIRCLE, BRACE_LEFT, BRACE_RIGHT, BRACES, FLAG -> NONE;
+                // The reference draws these without the outer-path class, so no CSS rule matches.
+                case FORK, FILLED_CIRCLE, BRACE_LEFT, BRACE_RIGHT, BRACES, FLAG, BANG, FOLDER -> NONE;
                 default -> NORMAL;
             };
         }
