@@ -547,6 +547,41 @@ class FlowchartSvgTest {
     }
 
     @Test
+    void writesColoursOfNeutralForestAndDark() {
+        // Node fill, node border, line, subgraph fill, subgraph border, subgraph title, text, label background.
+        String[][] themes = {
+            {"neutral", "#eee", "#999", "#666", "hsl(0,0%,98.92%)", "#707070", "#333", "#000000", "white"},
+            {"forest", "#cde498", "#13540c", "#000000", "#cdffb2", "#6eaa49", "#333", "#000000", "#e8e8e8"},
+            {"dark", "#1f2020", "#ccc", "lightgrey", "hsl(180,1.587%,28.353%)", "rgba(255,255,255,0.25)",
+                "#F9FFFE", "#ccc", "hsl(0,0%,34.41%)"},
+        };
+        for (String[] t : themes) {
+            String svg = svg("---\nconfig:\n  theme: " + t[0] + "\n---\nflowchart LR\n  subgraph one\n    A-->|x|B\n  end");
+            for (String rule : List.of(
+                    "font-size:16px;fill:" + t[7] + ";",
+                    "fill:" + t[1] + ";stroke:" + t[2] + ";stroke-width:1px;",
+                    ".flowchart-link{stroke:" + t[3] + ";",
+                    ".marker{fill:" + t[3] + ";stroke:" + t[3] + ";}",
+                    ".cluster rect{fill:" + t[4] + ";stroke:" + t[5] + ";",
+                    ".cluster span{color:" + t[6] + ";}",
+                    ".edgeLabel{color:" + t[7] + ";}",
+                    ".edgeLabel p{background-color:" + t[8] + ";}")) {
+                assertTrue(svg.contains(rule), t[0] + " " + rule);
+            }
+            assertTrue(svg.contains("trebuchet ms"), t[0]);
+            assertFalse(svg.contains("data-color-id"), t[0]);
+        }
+    }
+
+    @Test
+    void keepsColoursOfThemeDefault() {
+        String svg = svg("---\nconfig:\n  theme: default\n---\nflowchart LR\n  subgraph one\n    A-->|x|B\n  end");
+        assertTrue(svg.contains("fill:#ECECFF;stroke:#9370DB;stroke-width:1px;")
+                && svg.contains(".cluster rect{fill:#ffffde;stroke:#aaaa33;")
+                && svg.contains("background-color:rgba(232,232,232,0.8);"), svg);
+    }
+
+    @Test
     void marksCollapsedSubgraphWithItsColor() throws Exception {
         Document doc = parse(svg("flowchart LR\n  subgraph one\n    A\n  end\n  one@{ view: collapsed }"));
         assertEquals("color-0", withClass(doc, "g", "node").get(0).getAttribute("data-color-id"));
