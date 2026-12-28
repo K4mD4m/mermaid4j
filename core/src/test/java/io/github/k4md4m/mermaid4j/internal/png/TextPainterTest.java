@@ -328,4 +328,46 @@ class TextPainterTest {
         List<List<MarkdownRows.Word>> rows = TextPainter.edgeRows("x #35;#35;#35; y", true, 200, 14);
         assertEquals(List.of("x", "###", "y"), rows.get(0).stream().map(w -> w.text().strip()).toList());
     }
+
+    private static BufferedImage paintStyled(String declaration, TextPainter.Rows stack) {
+        BufferedImage image = canvas();
+        Graphics2D g = image.createGraphics();
+        TextPainter.paintBlock(g, List.of(row("a b", false, false)), 14, stack, SIZE / 2.0, SIZE / 2.0,
+                PngStyle.parse(List.of(declaration)));
+        g.dispose();
+        return image;
+    }
+
+    @Test
+    void styleMakesRowsBold() {
+        TextPainter.Rows html = TextPainter.Rows.html(14);
+        long regular = inkPixels(paintStyled("font-weight:normal", html));
+        assertTrue(inkPixels(paintStyled("font-weight:bold", html)) > regular);
+        TextPainter.Rows svg = TextPainter.Rows.svg(14);
+        assertEquals(inkPixels(paintStyled("font-weight:normal", svg)),
+                inkPixels(paintStyled("font-weight:bold", svg)));
+    }
+
+    @Test
+    void styleUnderlinesRows() {
+        TextPainter.Rows html = TextPainter.Rows.html(14);
+        int[] plain = bounds(paintStyled("text-decoration:none", html));
+        BufferedImage underlined = paintStyled("text-decoration:underline", html);
+        assertTrue(bounds(underlined)[1] > plain[1], "line lies below the letters");
+        BufferedImage struck = paintStyled("text-decoration:line-through", html);
+        int middle = SIZE / 2;
+        // The space between the letters has ink only if a line crosses it.
+        assertTrue(!hasInkInColumn(paintStyled("text-decoration:none", html), middle));
+        assertTrue(hasInkInColumn(underlined, middle));
+        assertTrue(hasInkInColumn(struck, middle));
+    }
+
+    private static boolean hasInkInColumn(BufferedImage image, int x) {
+        for (int y = 0; y < image.getHeight(); y++) {
+            if (ink(image.getRGB(x, y))) {
+                return true;
+            }
+        }
+        return false;
+    }
 }

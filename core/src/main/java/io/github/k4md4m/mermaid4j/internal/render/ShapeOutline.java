@@ -124,6 +124,8 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
             case HOURGLASS -> List.of(box(width, height), hourglass(width, height));
             case BRACE_LEFT -> List.of(box(width, height), OutlineGeometry.braceLeft(width, height));
             case NOTCHED_PENTAGON -> List.of(notchedPentagon(width, height));
+            case BANG -> List.of(OutlineGeometry.bang(width, height));
+            case FOLDER -> List.of(OutlineGeometry.folder(width, height));
             default -> List.of(box(width, height));
         });
     }

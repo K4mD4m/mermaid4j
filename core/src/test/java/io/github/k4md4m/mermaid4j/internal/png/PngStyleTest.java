@@ -109,4 +109,18 @@ class PngStyleTest {
             assertTrue(PngStyle.parse(List.of("opacity:" + bad)).opacity().isEmpty(), bad);
         }
     }
+
+    @Test
+    void readsFontWeightStyleAndDecoration() {
+        PngStyle style = PngStyle.parse(List.of("font-weight:600", "font-style:OBLIQUE", "text-decoration:underline"));
+        assertTrue(style.bold() && style.italic() && style.underline() && !style.lineThrough());
+        PngStyle kept = style.withColor(Color.RED).withStroke(Color.RED, 1);
+        assertTrue(kept.bold() && kept.italic() && kept.underline());
+        PngStyle struck = PngStyle.parse(List.of("font-weight:500", "text-decoration:line-through", "font-style:x"));
+        assertTrue(!struck.bold() && !struck.italic() && !struck.underline() && struck.lineThrough());
+        PngStyle reset = PngStyle.parse(List.of("font-weight:bold", "font-weight:lighter",
+                "text-decoration:underline", "text-decoration:none"));
+        assertTrue(!reset.bold() && !reset.underline());
+        assertTrue(PngStyle.parse(List.of("font-weight:bolder", "font-weight:heavy")).bold());
+    }
 }

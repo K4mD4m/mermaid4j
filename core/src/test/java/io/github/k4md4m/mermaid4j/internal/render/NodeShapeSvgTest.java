@@ -149,6 +149,16 @@ class NodeShapeSvgTest {
         }
     }
 
+    @Test
+    void bangAndFolderAreOneBarePath() throws Exception {
+        for (NodeShape s : new NodeShape[] {NodeShape.BANG, NodeShape.FOLDER}) {
+            Element e = shape(s);
+            assertEquals("path", e.getTagName(), s.name());
+            assertEquals("basic label-container", e.getAttribute("class"), s.name());
+            assertTrue(e.getAttribute("d").endsWith("Z"), s.name());
+        }
+    }
+
     /** Bounding box {minX, minY, maxX, maxY} of the absolute points of a path made of M and L commands. */
     private static double[] pathBox(String d) {
         double[] box = {1e9, 1e9, -1e9, -1e9};

@@ -272,4 +272,18 @@ class NodeSizingTest {
         assertEquals(Math.max(TextMeasurer.width("one", 14), TextMeasurer.width("two", 14)), m[2], 1e-9);
         assertEquals(MediaBox.size(NodeShape.ICON, Map.of())[0], m[0], 1e-9);
     }
+
+    @Test
+    void sizesBangLikeMermaid() {
+        double[] m = NodeSizing.measure(NodeShape.BANG, "Bang text");
+        assertArrayEquals(new double[] {243.75, 101.25, 120, 21}, m, 0.01);
+    }
+
+    @Test
+    void sizesFolderLikeMermaid() {
+        assertArrayEquals(new double[] {150, 59.16, 120, 21}, NodeSizing.measure(NodeShape.FOLDER, "F"), 0.01);
+        assertArrayEquals(new double[] {90, 38, 0, 0}, NodeSizing.measure(NodeShape.FOLDER, " "), 0.01);
+        assertArrayEquals(new double[] {150, 128, 120, 84},
+                NodeSizing.measure(NodeShape.FOLDER, "a<br>b<br>c<br>d"), 0.01);
+    }
 }

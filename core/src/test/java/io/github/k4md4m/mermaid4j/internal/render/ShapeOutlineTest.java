@@ -187,6 +187,24 @@ class ShapeOutlineTest {
         assertEquals(12, ShapeOutline.mediaShift(16, true), 1e-9);
     }
 
+    @Test
+    void bangOutlineFillsItsBox() {
+        ShapeOutline outline = ShapeOutline.drawn(NodeShape.BANG, 250, 100);
+        assertEquals(1, outline.parts().size());
+        ShapeOutline.Path p = (ShapeOutline.Path) outline.parts().get(0);
+        assertTrue(p.data().startsWith("M -100,-40 a 30,30 0 0 0 50,-8 a 30,30 0 0 0 50,0"), p.data());
+        assertTrue(p.data().contains("a 24,24 0 0 0 0,27.2"), p.data());
+        // Every arc ends at a tip; the tips span the box, shifted right and down by a fortieth of the path size.
+        assertArrayEquals(new double[] {-120, -48, 130, 52}, endPointBounds(p), 1e-9);
+    }
+
+    @Test
+    void folderHasATab() {
+        ShapeOutline outline = ShapeOutline.drawn(NodeShape.FOLDER, 150, 58);
+        assertEquals("M -75,-29 L -18,-29 L -18,-21 L 75,-21 L 75,29 L -75,29 Z",
+                ((ShapeOutline.Path) outline.parts().get(0)).data());
+    }
+
     /** Walks a path and returns the bounding box of its end points as {minX, minY, maxX, maxY}. */
     private static double[] endPointBounds(ShapeOutline.Path p) {
         double[] b = {1e9, 1e9, -1e9, -1e9};

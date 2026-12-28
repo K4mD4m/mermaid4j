@@ -7,9 +7,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Geometry of the curly braces, the bolt, the flag, the delay, the curved trapezoid and the bow-tie rectangle shapes. The width
- * and height passed in are the bounding box of the drawn outline (what the layout uses); the outline is centred
- * in it. Mermaid draws these with point lists, here the quarter and half circles are real arcs.
+ * Geometry of the curly braces, the bolt, the flag, the delay, the curved trapezoid, the bow-tie rectangle, the bang
+ * and the folder shapes. The width and height passed in are the size of the node box; the outline is centred in it,
+ * except for the bang, which like Mermaid's is shifted a little right and down. Curves are real arcs.
  */
 final class OutlineGeometry {
 
@@ -18,6 +18,43 @@ final class OutlineGeometry {
     private static final int WAVE_STEPS = 50;
 
     private OutlineGeometry() {
+    }
+
+    /**
+     * Explosion shape: inward arcs between tips. The path is centred on a box 1.25 times smaller than the node
+     * box; its tips reach a tenth of that box beyond the left and top and 0.15 beyond the right and bottom.
+     */
+    static Path bang(double width, double height) {
+        double w = width / 1.25;
+        double h = height / 1.25;
+        double r = 0.15 * w;
+        // Radius factor, then the offset to the next tip as fractions of w and h.
+        double[][] arcs = {{1, 0.25, -0.1}, {1, 0.25, 0}, {1, 0.25, 0}, {1, 0.25, 0.1}, {1, 0.15, 0.33},
+            {0.8, 0, 0.34}, {1, -0.15, 0.33}, {1, -0.25, 0.15}, {1, -0.25, 0}, {1, -0.25, 0}, {1, -0.25, -0.15},
+            {1, -0.1, -0.33}, {0.8, 0, -0.34}, {1, 0.1, -0.33}};
+        Pen pen = new Pen(-w / 2, -h / 2);
+        for (double[] a : arcs) {
+            pen.arc(a[0] * r, false, a[1] * w, a[2] * h);
+        }
+        pen.close();
+        return pen.path();
+    }
+
+    /** Height of the folder tab, recovered from the total height: 0.16 of the body, kept between 8 and 14. */
+    static double folderTab(double height) {
+        return Math.max(8, Math.min(14, height * 0.16 / 1.16));
+    }
+
+    /** A rectangle with a raised tab on the left of its top edge. */
+    static Path folder(double width, double height) {
+        double l = -width / 2;
+        double r = width / 2;
+        double t = -height / 2;
+        double shoulder = t + folderTab(height);
+        double tabEnd = l + Math.max(0.38 * width, 28);
+        return new Path(List.of(Segment.move(l, t), Segment.line(tabEnd, t), Segment.line(tabEnd, shoulder),
+                Segment.line(r, shoulder), Segment.line(r, height / 2), Segment.line(l, height / 2),
+                Segment.close()));
     }
 
     /** The radius of the braces: a tenth of the brace height (the box height without the two radii, so a twelfth of {@code height}), at least 5. */
@@ -166,6 +203,10 @@ final class OutlineGeometry {
 
         void arc(double r, boolean sweep, double dx, double dy) {
             segments.add(Segment.arcBy(r, r, sweep, dx, dy));
+        }
+
+        void close() {
+            segments.add(Segment.close());
         }
 
         Path path() {

@@ -150,4 +150,28 @@ class InlineStyleTest {
     void invalidValueDoesNotReplaceEarlierValidOne() {
         assertEquals("fill:red !important", of("fill:red", "fill:url(x)").shape());
     }
+
+    @Test
+    void writesFontStylesOnTheLabelOnly() {
+        InlineStyle style = of("fill:red", "font-weight:BOLD", "color:blue", "font-style:italic",
+                "text-decoration:line-through !important");
+        assertEquals("font-weight:bold !important;color:blue !important;font-style:italic !important;"
+                + "text-decoration:line-through !important", style.label());
+        assertEquals("fill:red !important", style.shape());
+        assertEquals("", style.outline());
+        assertEquals("fill:blue !important", style.svgLabel());
+        assertEquals("font-weight:900 !important", of("font-weight:900").label());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "font-weight:950", "font-weight:650", "font-weight:bold;fill:url(x)", "font-weight:bold x",
+        "font-style:oblique 10deg", "font-style:expression(1)", "text-decoration:underline overline",
+        "text-decoration:blink", "font-size:30px", "font-family:serif", "font-weight:"
+    })
+    void dropsUnknownFontValues(String declaration) {
+        InlineStyle style = of(declaration);
+        assertEquals("", style.label());
+        assertEquals("", style.shape());
+    }
 }
