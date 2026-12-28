@@ -127,6 +127,35 @@ class TextPainterTest {
     }
 
     @Test
+    void wrappedMarkdownRowKeepsTheWrapSpaceInHtmlOnly() {
+        String source = "alpha beta gamma delta epsilon zeta eta theta iota kappa";
+        List<List<MarkdownRows.Word>> html = TextPainter.edgeRows(source, true, 120, 14, true);
+        List<List<MarkdownRows.Word>> svg = TextPainter.edgeRows(source, true, 120, 14, false);
+        assertTrue(html.size() > 1, "wrapped");
+        assertEquals(svg.size(), html.size());
+        for (int i = 0; i < html.size(); i++) {
+            String text = text(html.get(i));
+            assertEquals(i < html.size() - 1, text.endsWith(" "), text);
+            assertEquals(text(svg.get(i)) + (i < html.size() - 1 ? " " : ""), text);
+        }
+    }
+
+    @Test
+    void markdownRowSplitByBrTagHasNoTrailingSpace() {
+        List<List<MarkdownRows.Word>> rows = TextPainter.edgeRows("one<br>two", true, 200, 14, true);
+        assertEquals(2, rows.size());
+        assertEquals("one", text(rows.get(0)));
+    }
+
+    private static String text(List<MarkdownRows.Word> row) {
+        StringBuilder sb = new StringBuilder();
+        for (MarkdownRows.Word w : row) {
+            sb.append(w.text());
+        }
+        return sb.toString();
+    }
+
+    @Test
     void markdownEdgeRowsCarryBoldAndItalic() {
         List<List<MarkdownRows.Word>> rows =
                 TextPainter.edgeRows("plain **strong** _slanted_", true, 200, 14, true);

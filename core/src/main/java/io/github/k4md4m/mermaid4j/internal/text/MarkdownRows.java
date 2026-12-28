@@ -32,6 +32,27 @@ public final class MarkdownRows {
      * @return the rows, each a list of words
      */
     public static List<List<Word>> split(String source, boolean markdown, double maxWidth, double fontSize) {
+        return split(source, markdown, maxWidth, fontSize, false);
+    }
+
+    /**
+     * Like {@link #split(String, boolean, double, double)}, but a row that ended at a wrap between words keeps
+     * the space it was broken at as a final word, as a browser keeps it on an HTML line. A row ended by a
+     * line break or after a hyphen does not.
+     *
+     * @param source the label text
+     * @param markdown whether to interpret Markdown markers
+     * @param maxWidth the width in px at which a row wraps into a new row
+     * @param fontSize the font size in px used to measure words
+     * @return the rows, each a list of words
+     */
+    public static List<List<Word>> splitKeepingWrapSpaces(String source, boolean markdown, double maxWidth,
+            double fontSize) {
+        return split(source, markdown, maxWidth, fontSize, true);
+    }
+
+    private static List<List<Word>> split(String source, boolean markdown, double maxWidth, double fontSize,
+            boolean keepWrapSpaces) {
         List<List<Word>> rows = new ArrayList<>();
         boolean bold = false;
         boolean italic = false;
@@ -49,7 +70,7 @@ public final class MarkdownRows {
                     if (cur.length() > 0) {
                         if (limited) {
                             row = addWrapped(rows, row, new Word(cur.toString(), curBold, curItalic),
-                                    maxWidth, fontSize);
+                                    maxWidth, fontSize, keepWrapSpaces);
                         } else {
                             row.add(new Word((row.isEmpty() ? "" : " ") + cur, curBold, curItalic));
                         }
@@ -80,7 +101,7 @@ public final class MarkdownRows {
 
     /** Adds a word to the last row, wrapping it between its pieces, and returns the row it ends on. */
     private static List<Word> addWrapped(List<List<Word>> rows, List<Word> row, Word word,
-            double maxWidth, double fontSize) {
+            double maxWidth, double fontSize, boolean keepWrapSpaces) {
         StringBuilder part = new StringBuilder();
         for (String piece : TextMeasurer.pieces(word.text())) {
             String space = part.length() == 0 && !row.isEmpty() ? " " : "";
@@ -89,6 +110,9 @@ public final class MarkdownRows {
                 if (part.length() > 0) {
                     row.add(new Word(part.toString(), word.bold(), word.italic()));
                     part.setLength(0);
+                }
+                if (keepWrapSpaces && !space.isEmpty()) {
+                    row.add(new Word(" ", word.bold(), word.italic()));
                 }
                 rows.add(row);
                 row = new ArrayList<>();
