@@ -84,6 +84,7 @@ final class ShapePainter {
             double strokeWidth, Shadow shadow, boolean twice, DashBudget budget) {
         stroke = style.stroke().orElse(stroke);
         fill = style.fill().orElse(outline.ink() == ShapeOutline.Ink.SOLID ? stroke : fill);
+        fill = faded(fill, style.fillOpacity().orElse(1));
         strokeWidth = style.strokeWidth().orElse(strokeWidth);
         List<Shape> shapes = outline.parts().stream().map(ShapePainter::toShape).toList();
         List<Shape> strokes = outline.ink() == ShapeOutline.Ink.EDGES

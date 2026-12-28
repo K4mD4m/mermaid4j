@@ -188,6 +188,21 @@ class ShapePainterTest {
     }
 
     @Test
+    void fillOpacityFadesTheFill() {
+        assertSamePixels(paintStyled("fill:#ff0000,fill-opacity:0.2", Color.WHITE, Color.BLUE),
+                paintStyled("fill:#ff000033", Color.WHITE, Color.BLUE));
+        // The default fill fades too.
+        assertSamePixels(paintStyled("fill-opacity:0.2", Color.RED, Color.BLUE),
+                paintStyled("fill:#ff000033", Color.WHITE, Color.BLUE));
+        BufferedImage img = paintStyled("fill-opacity:0", Color.RED, Color.BLUE);
+        assertColour(0x0000FF, img.getRGB(19, 30), "stroke");
+    }
+
+    private static void assertSamePixels(BufferedImage expected, BufferedImage actual) {
+        assertArrayEquals(expected.getRGB(0, 0, 60, 60, null, 0, 60), actual.getRGB(0, 0, 60, 60, null, 0, 60));
+    }
+
+    @Test
     void opacityOneChangesNothing() {
         BufferedImage plain = paintStyled("", Color.RED, Color.BLUE);
         BufferedImage one = paintStyled("opacity:1,stroke-opacity:1", Color.RED, Color.BLUE);
