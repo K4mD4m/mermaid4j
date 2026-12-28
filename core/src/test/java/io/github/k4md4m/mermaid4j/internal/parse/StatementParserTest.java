@@ -16,6 +16,7 @@ import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.FlowSubgraph;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.LabelType;
+import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.model.Stroke;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -220,6 +221,35 @@ class StatementParserTest {
         String source = "graph TD\nA -. " + ".".repeat(40_000) + " B";
         assertTimeoutPreemptively(Duration.ofSeconds(2),
                 () -> assertThrows(ParseException.class, () -> FlowchartParser.parse(source)));
+    }
+
+    @Test
+    void readsMetadataAfterClassName() {
+        for (String statement : List.of("A:::k@{ shape: circle } --> B", "A:::k @{ shape: circle } --> B")) {
+            Flowchart chart = FlowchartParser.parse("flowchart LR\n" + statement);
+            FlowNode a = chart.nodes().get(0);
+            assertEquals(NodeShape.CIRCLE, a.shape());
+            assertEquals("A", a.label());
+            assertEquals(List.of("k"), a.classes());
+            assertEquals(List.of("L_A_B_0"), chart.edges().stream().map(FlowEdge::id).toList());
+        }
+
+        FlowNode bracketed = FlowchartParser.parse("flowchart LR\nA[x]:::k@{ shape: circle }").nodes().get(0);
+        assertEquals(NodeShape.CIRCLE, bracketed.shape());
+        assertEquals("x", bracketed.label());
+        assertEquals(List.of("k"), bracketed.classes());
+
+        Flowchart group = FlowchartParser.parse("flowchart LR\nA --> B:::k@{ label: \"q\" } & C");
+        FlowNode b = group.nodes().get(1);
+        assertEquals(NodeShape.RECT, b.shape());
+        assertEquals("q", b.label());
+        assertEquals(List.of("k"), b.classes());
+        assertEquals(List.of("L_A_B_0", "L_A_C_0"), group.edges().stream().map(FlowEdge::id).toList());
+    }
+
+    @Test
+    void rejectsBracketsAfterClassName() {
+        assertThrows(ParseException.class, () -> FlowchartParser.parse("flowchart LR\nA:::k[x]"));
     }
 
     private static FlowSubgraph sub(Flowchart chart, String id) {
