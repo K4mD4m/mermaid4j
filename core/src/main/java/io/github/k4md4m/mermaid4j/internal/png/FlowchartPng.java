@@ -236,8 +236,8 @@ public final class FlowchartPng {
             FlowEdge edge = chart.edges().get(route.index());
             if (!edge.label().isEmpty()) {
                 TextPainter.paintBlock(g, TextPainter.edgeRows(edge.label(), edge.labelType() == LabelType.MARKDOWN,
-                        EDGE_WRAP_WIDTH, LABEL_FONT_SIZE), LABEL_FONT_SIZE, rows(chart), route.label().x(),
-                        route.label().y(),
+                        EDGE_WRAP_WIDTH, LABEL_FONT_SIZE, chart.config().htmlLabels()),
+                        LABEL_FONT_SIZE, rows(chart), route.label().x(), route.label().y(),
                         PngStyle.resolve(chart.classDefs(), edge.classes(), edge.styles()).withColor(theme.text().color()));
             }
         }
@@ -323,7 +323,8 @@ public final class FlowchartPng {
             FlowSubgraph sub = subgraphs.get(box.id());
             if (sub != null && sub.collapsed()) {
                 // A collapsed group keeps room for its separator and indicator row below the title.
-                TextPainter.paintBlock(g, TextPainter.plainRows(sub.title(), NODE_WRAP_WIDTH, LABEL_FONT_SIZE),
+                TextPainter.paintBlock(g, TextPainter.plainRows(sub.title(), NODE_WRAP_WIDTH, LABEL_FONT_SIZE,
+                        chart.config().htmlLabels()),
                         LABEL_FONT_SIZE, TextPainter.Rows.html(LABEL_FONT_SIZE), 0,
                         -(COLLAPSED_SEPARATOR_GAP + COLLAPSED_INDICATOR_ROW) / 2,
                         style.withColor(theme(chart).text().color()));
@@ -345,7 +346,7 @@ public final class FlowchartPng {
                     theme(chart).mediaLabelBackground());
         }
         TextPainter.paintBlock(g, TextPainter.edgeRows(node.label(), node.labelType() == LabelType.MARKDOWN,
-                NODE_WRAP_WIDTH, LABEL_FONT_SIZE),
+                NODE_WRAP_WIDTH, LABEL_FONT_SIZE, chart.config().htmlLabels()),
                 LABEL_FONT_SIZE, rows(chart), cx, cy, style.withColor(theme(chart).text().color()));
     }
 

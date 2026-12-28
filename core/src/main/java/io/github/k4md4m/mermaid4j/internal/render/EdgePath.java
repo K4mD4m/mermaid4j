@@ -10,8 +10,8 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * The geometry of the line of an edge: shortened under an arrow head, then with rounded bends and hops, or
- * as a curve for the dagre layout.
+ * The geometry of the line of an edge: shortened under an arrow head, then with rounded bends and hops, or,
+ * for the dagre layout, as the curve the edge names.
  */
 public final class EdgePath {
 
@@ -60,14 +60,25 @@ public final class EdgePath {
      * @param route the points of the route, at least two
      * @param start the marker at the start
      * @param end the marker at the end
-     * @param dagre whether the dagre layout made the route, which draws it as a curve without hops
+     * @param dagre whether the dagre layout made the route, which draws it without hops
+     * @param curve the curve the edge names, empty if none; only a dagre route follows it: {@code linear},
+     *        {@code step}, {@code stepBefore}, {@code stepAfter}, and a B-spline for every other name
      * @param hops the hops of the route, ordered along it
      * @return the commands that draw the line
      */
     public static List<Command> of(List<Point> route, ArrowHead start, ArrowHead end, boolean dagre,
-            List<EdgeHops.Hop> hops) {
+            String curve, List<EdgeHops.Hop> hops) {
         List<Point> points = trim(route, start, end);
-        return dagre ? basis(points) : rounded(points, hops);
+        if (!dagre) {
+            return rounded(points, hops);
+        }
+        return switch (curve) {
+            case "linear" -> linear(points);
+            case "step" -> step(points, 0.5);
+            case "stepBefore" -> step(points, 0);
+            case "stepAfter" -> step(points, 1);
+            default -> basis(points);
+        };
     }
 
     /**
@@ -171,6 +182,42 @@ public final class EdgePath {
                 path.add(new Command(Kind.ARC, List.of(h.after()), Optional.of(h)));
             }
         }
+    }
+
+    /** Straight lines through the points. */
+    private static List<Command> linear(List<Point> points) {
+        List<Command> path = new ArrayList<>();
+        path.add(new Command(Kind.MOVE, points.get(0)));
+        for (int i = 1; i < points.size(); i++) {
+            path.add(new Command(Kind.LINE, points.get(i)));
+        }
+        return path;
+    }
+
+    /**
+     * Horizontal and vertical lines, as d3's step curves draw them: between two points the line changes its y
+     * at the fraction {@code t} of the way from the first x to the second.
+     */
+    private static List<Command> step(List<Point> points, double t) {
+        List<Command> path = new ArrayList<>();
+        path.add(new Command(Kind.MOVE, points.get(0)));
+        for (int i = 1; i < points.size(); i++) {
+            Point a = points.get(i - 1);
+            Point b = points.get(i);
+            if (t == 0) {
+                path.add(new Command(Kind.LINE, new Point(a.x(), b.y())));
+                path.add(new Command(Kind.LINE, b));
+            } else {
+                double x = a.x() * (1 - t) + b.x() * t;
+                path.add(new Command(Kind.LINE, new Point(x, a.y())));
+                path.add(new Command(Kind.LINE, new Point(x, b.y())));
+            }
+        }
+        // A change halfway leaves a horizontal piece to the last point.
+        if (t > 0 && t < 1) {
+            path.add(new Command(Kind.LINE, points.get(points.size() - 1)));
+        }
+        return path;
     }
 
     /** A uniform cubic B-spline through the points, as d3's {@code curveBasis} draws it. */

@@ -87,7 +87,7 @@ class TextPainterTest {
 
     @Test
     void paintsInkInTheTextColour() {
-        BufferedImage image = paint(TextPainter.plainRows("Hello", 120, 14), TextPainter.Rows.html(14));
+        BufferedImage image = paint(TextPainter.plainRows("Hello", 120, 14, true), TextPainter.Rows.html(14));
         assertTrue(bounds(image) != null, "text is drawn");
         int darkest = 255;
         for (int y = 0; y < SIZE; y++) {
@@ -101,7 +101,7 @@ class TextPainterTest {
     @Test
     void nodeRowsWrapAtTheLayoutWidthAndKeepMarkersAsText() {
         String source = "one two three four five six seven eight **nine** <x> ten";
-        List<List<MarkdownRows.Word>> rows = TextPainter.plainRows(source, 120, 14);
+        List<List<MarkdownRows.Word>> rows = TextPainter.plainRows(source, 120, 14, true);
         assertEquals(TextMeasurer.lines(source, 120, 14).size(), rows.size());
         assertTrue(rows.size() > 2, "wrapped into several rows");
         StringBuilder all = new StringBuilder();
@@ -118,7 +118,7 @@ class TextPainterTest {
     @Test
     void edgeRowsWrapAt200() {
         String source = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron";
-        List<List<MarkdownRows.Word>> rows = TextPainter.edgeRows(source, false, 200, 14);
+        List<List<MarkdownRows.Word>> rows = TextPainter.edgeRows(source, false, 200, 14, true);
         assertTrue(rows.size() > 1);
         for (List<MarkdownRows.Word> r : rows) {
             assertTrue(TextMeasurer.width(r.get(0).text(), 14) <= 200, r.get(0).text());
@@ -128,7 +128,8 @@ class TextPainterTest {
 
     @Test
     void markdownEdgeRowsCarryBoldAndItalic() {
-        List<List<MarkdownRows.Word>> rows = TextPainter.edgeRows("plain **strong** _slanted_", true, 200, 14);
+        List<List<MarkdownRows.Word>> rows =
+                TextPainter.edgeRows("plain **strong** _slanted_", true, 200, 14, true);
         assertEquals(1, rows.size());
         List<MarkdownRows.Word> words = rows.get(0);
         assertEquals(3, words.size());
@@ -312,8 +313,32 @@ class TextPainterTest {
 
     @Test
     void lineBreakTagsSplitNodeAndEdgeLabelsIntoTwoRows() {
-        assertEquals(2, TextPainter.plainRows("a<br>b", 200, 14).size());
-        assertEquals(2, TextPainter.edgeRows("a<br>b", false, 200, 14).size());
+        assertEquals(2, TextPainter.plainRows("a<br>b", 200, 14, true).size());
+        assertEquals(2, TextPainter.edgeRows("a<br>b", false, 200, 14, true).size());
+    }
+
+    @Test
+    void htmlRowEndedByAWrapIsCentredWithItsTrailingSpace() {
+        List<List<MarkdownRows.Word>> rows = TextPainter.plainRows("Hello world", 50, 14, true);
+        assertEquals(List.of("Hello ", "world"), texts(rows));
+        assertEquals(List.of("Hello ", "world"),
+                texts(TextPainter.edgeRows("Hello world", false, 50, 14, true)));
+        TextPainter.Rows html = TextPainter.Rows.html(14);
+        int bare = bounds(paint(List.of(row("Hello", false, false)), html))[2];
+        int wrapped = bounds(paint(List.of(rows.get(0)), html))[2];
+        double space = TextMeasurer.width("Hello ", 14) - TextMeasurer.width("Hello", 14);
+        assertEquals(bare - space / 2, wrapped, 0.5);
+    }
+
+    @Test
+    void rowsNotEndedByAWrapAtASpaceGetNoTrailingSpace() {
+        assertEquals(List.of("Hello", "world"), texts(TextPainter.plainRows("Hello<br>world", 200, 14, true)));
+        assertEquals(List.of("Hello-", "world"), texts(TextPainter.plainRows("Hello-world", 50, 14, true)));
+        assertEquals(List.of("Hello", "world"), texts(TextPainter.plainRows("Hello world", 50, 14, false)));
+    }
+
+    private static List<String> texts(List<List<MarkdownRows.Word>> rows) {
+        return rows.stream().map(r -> r.get(0).text()).toList();
     }
 
     @Test
@@ -325,7 +350,7 @@ class TextPainterTest {
 
     @Test
     void markdownEdgeRowsDecodeEntityCodes() {
-        List<List<MarkdownRows.Word>> rows = TextPainter.edgeRows("x #35;#35;#35; y", true, 200, 14);
+        List<List<MarkdownRows.Word>> rows = TextPainter.edgeRows("x #35;#35;#35; y", true, 200, 14, true);
         assertEquals(List.of("x", "###", "y"), rows.get(0).stream().map(w -> w.text().strip()).toList());
     }
 
