@@ -10,6 +10,7 @@ import io.github.k4md4m.mermaid4j.internal.model.ArrowHead;
 import java.awt.geom.Path2D;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 class EdgePathTest {
@@ -65,7 +66,7 @@ class EdgePathTest {
     void ofTrimsTheRouteAndJumpsOverHops() {
         EdgeHops.Hop hop = new EdgeHops.Hop(0, 20, new Point(14, 0), new Point(26, 0), 6, 1);
         List<EdgePath.Command> path = EdgePath.of(List.of(new Point(0, 0), new Point(100, 0)), ArrowHead.NONE,
-                ArrowHead.POINT, false, List.of(hop));
+                ArrowHead.POINT, false, "linear", List.of(hop));
         assertEquals(List.of(EdgePath.Kind.MOVE, EdgePath.Kind.LINE, EdgePath.Kind.ARC, EdgePath.Kind.LINE),
                 path.stream().map(EdgePath.Command::kind).toList());
         assertEquals(new Point(14, 0), path.get(1).points().get(0));
@@ -79,8 +80,36 @@ class EdgePathTest {
         EdgeHops.Hop hop = new EdgeHops.Hop(0, 20, new Point(14, 0), new Point(26, 0), 6, 1);
         List<EdgePath.Command> path = EdgePath.of(
                 List.of(new Point(0, 0), new Point(50, 0), new Point(50, 50)), ArrowHead.NONE, ArrowHead.NONE,
-                true, List.of(hop));
+                true, "", List.of(hop));
         assertEquals(List.of(EdgePath.Kind.MOVE, EdgePath.Kind.LINE, EdgePath.Kind.CUBIC, EdgePath.Kind.CUBIC,
                 EdgePath.Kind.LINE), path.stream().map(EdgePath.Command::kind).toList());
+    }
+
+    @Test
+    void drawsLinearAndStepCurves() {
+        assertEquals("M0,0 L10,20 L30,60", dagre("linear"));
+        assertEquals("M0,0 L5,0 L5,20 L20,20 L20,60 L30,60", dagre("step"));
+        assertEquals("M0,0 L0,20 L10,20 L10,60 L30,60", dagre("stepBefore"));
+        assertEquals("M0,0 L10,0 L10,20 L30,20 L30,60", dagre("stepAfter"));
+    }
+
+    @Test
+    void unknownCurveIsBasis() {
+        List<Point> route = List.of(new Point(0, 0), new Point(10, 20), new Point(30, 60));
+        for (String curve : List.of("", "basis", "Linear", "cardinal", "rounded")) {
+            assertEquals(EdgePath.basis(route),
+                    EdgePath.of(route, ArrowHead.NONE, ArrowHead.NONE, true, curve, List.of()), curve);
+        }
+    }
+
+    /** The commands of a three-point dagre route, as move and line letters with their points. */
+    private static String dagre(String curve) {
+        List<EdgePath.Command> path = EdgePath.of(
+                List.of(new Point(0, 0), new Point(10, 20), new Point(30, 60)), ArrowHead.NONE, ArrowHead.NONE,
+                true, curve, List.of());
+        return path.stream()
+                .map(c -> (c.kind() == EdgePath.Kind.MOVE ? "M" : c.kind() == EdgePath.Kind.LINE ? "L" : "?")
+                        + (int) c.points().get(0).x() + "," + (int) c.points().get(0).y())
+                .collect(Collectors.joining(" "));
     }
 }
