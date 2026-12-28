@@ -13,8 +13,8 @@ import java.util.OptionalDouble;
 
 /**
  * The few style properties the PNG renderer honours: {@code fill}, {@code stroke}, {@code stroke-width},
- * {@code stroke-dasharray}, {@code color}, {@code opacity}, {@code stroke-opacity}, {@code font-weight},
- * {@code font-style} and {@code text-decoration}. Everything else, and every value that does not parse, is ignored
+ * {@code stroke-dasharray}, {@code color}, {@code opacity}, {@code stroke-opacity}, {@code fill-opacity},
+ * {@code font-weight}, {@code font-style} and {@code text-decoration}. Everything else, and every value that does not parse, is ignored
  * so that the theme default applies. Input is parsed by hand, without regular expressions.
  *
  * @param fill the fill colour
@@ -24,6 +24,7 @@ import java.util.OptionalDouble;
  * @param color the text colour
  * @param opacity the opacity of a shape, or of a line and its markers, 0 to 1
  * @param strokeOpacity the further opacity of the stroke or line alone, 0 to 1
+ * @param fillOpacity the further opacity of the fill alone, 0 to 1
  * @param bold whether the label uses the bold font
  * @param italic whether the label is slanted
  * @param underline whether a line is drawn under each row of the label
@@ -31,7 +32,8 @@ import java.util.OptionalDouble;
  */
 record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble strokeWidth,
         Optional<List<Float>> dashes, Optional<Color> color, OptionalDouble opacity,
-        OptionalDouble strokeOpacity, boolean bold, boolean italic, boolean underline, boolean lineThrough) {
+        OptionalDouble strokeOpacity, OptionalDouble fillOpacity,
+        boolean bold, boolean italic, boolean underline, boolean lineThrough) {
 
     /** The widest stroke that is drawn. */
     static final double MAX_STROKE_WIDTH = 20;
@@ -74,7 +76,7 @@ record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble str
     /** A style that sets nothing. */
     static final PngStyle NONE = new PngStyle(Optional.empty(), Optional.empty(), OptionalDouble.empty(),
             Optional.empty(), Optional.empty(), OptionalDouble.empty(), OptionalDouble.empty(),
-            false, false, false, false);
+            OptionalDouble.empty(), false, false, false, false);
 
     PngStyle {
         dashes = dashes.map(List::copyOf);
@@ -83,14 +85,16 @@ record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble str
     /** This style with {@code fallback} as the text colour if it sets none. */
     PngStyle withColor(Color fallback) {
         return new PngStyle(fill, stroke, strokeWidth, dashes, color.or(() -> Optional.of(fallback)),
-                opacity, strokeOpacity, bold, italic, underline, lineThrough);
+                opacity, strokeOpacity, fillOpacity, bold, italic,
+                underline, lineThrough);
     }
 
     /** This style with the given line colour and width where it sets none. */
     PngStyle withStroke(Color fallback, double fallbackWidth) {
         return new PngStyle(fill, stroke.or(() -> Optional.of(fallback)),
                 OptionalDouble.of(strokeWidth.orElse(fallbackWidth)), dashes, color,
-                opacity, strokeOpacity, bold, italic, underline, lineThrough);
+                opacity, strokeOpacity, fillOpacity, bold, italic,
+                underline, lineThrough);
     }
 
     /**
@@ -169,6 +173,7 @@ record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble str
         Slot<Color> color = new Slot<>();
         Slot<Double> opacity = new Slot<>();
         Slot<Double> strokeOpacity = new Slot<>();
+        Slot<Double> fillOpacity = new Slot<>();
         Slot<Boolean> bold = new Slot<>();
         Slot<Boolean> italic = new Slot<>();
         Slot<String> decoration = new Slot<>();
@@ -192,6 +197,7 @@ record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble str
                 case "stroke-dasharray" -> dashes.offer(parseDashes(value), important);
                 case "opacity" -> opacity.offer(parseOpacity(value), important);
                 case "stroke-opacity" -> strokeOpacity.offer(parseOpacity(value), important);
+                case "fill-opacity" -> fillOpacity.offer(parseOpacity(value), important);
                 case "font-weight" -> bold.offer(parseWeight(value), important);
                 case "font-style" -> italic.offer(parseFontStyle(value), important);
                 case "text-decoration" -> decoration.offer(parseDecoration(value), important);
@@ -200,8 +206,8 @@ record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble str
         }
         return new PngStyle(Optional.ofNullable(fill.value), Optional.ofNullable(stroke.value),
                 optional(width.value), Optional.ofNullable(dashes.value), Optional.ofNullable(color.value),
-                optional(opacity.value), optional(strokeOpacity.value), Boolean.TRUE.equals(bold.value),
-                Boolean.TRUE.equals(italic.value), "underline".equals(decoration.value),
+                optional(opacity.value), optional(strokeOpacity.value), optional(fillOpacity.value),
+                Boolean.TRUE.equals(bold.value), Boolean.TRUE.equals(italic.value), "underline".equals(decoration.value),
                 "line-through".equals(decoration.value));
     }
 
