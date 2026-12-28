@@ -7,9 +7,13 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.k4md4m.mermaid4j.Mermaid;
+import io.github.k4md4m.mermaid4j.internal.model.ArrowHead;
+import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.LabelType;
+import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
+import io.github.k4md4m.mermaid4j.internal.model.Stroke;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
@@ -151,6 +155,49 @@ class MultiLineStringsTest {
     @Test
     void readsManyLinesAfterUnclosedBracketQuickly() {
         String source = "flowchart LR\nA[" + "\nx -->".repeat(50_000);
+        ParseLimits limits = new ParseLimits(source.length(), 10, 10, 10);
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+            assertThrows(ParseException.class, () -> FlowchartParser.parse(source, limits));
+        });
+    }
+
+    @Test
+    void readsInlineEdgeTextOverLines() {
+        String[][] operators = {{"--", "-->"}, {"==", "==>"}, {"-.", ".->"}};
+        Stroke[] strokes = {Stroke.NORMAL, Stroke.THICK, Stroke.DOTTED};
+        for (int k = 0; k < operators.length; k++) {
+            String source = "A " + operators[k][0] + " first\n%% c\nsecond " + operators[k][1] + " B\nC";
+            Flowchart chart = parse(source);
+            FlowEdge edge = chart.edges().get(0);
+            assertEquals("first\nsecond", edge.label(), source);
+            assertEquals(strokes[k], edge.stroke(), source);
+            assertEquals(ArrowHead.POINT, edge.endHead(), source);
+            assertEquals("A", edge.from());
+            assertEquals("B", edge.to());
+            assertEquals(3, chart.nodes().size(), source);
+        }
+        assertEquals("text", parse("A --\ntext\n--> B").edges().get(0).label());
+        assertEquals("a\nb", parse("A\n-- a\nb --> B").edges().get(0).label());
+    }
+
+    @Test
+    void readsFlagLabelOverLines() {
+        Flowchart chart = parse("A>first\n%% c\nsecond] --> B");
+        assertEquals("first\nsecond", chart.nodes().get(0).label());
+        assertEquals(NodeShape.ASYMMETRIC, chart.nodes().get(0).shape());
+        assertEquals(1, chart.edges().size());
+    }
+
+    @Test
+    void reportsStartLineOfUnclosedEdgeText() {
+        for (String open : new String[] {"B -- x", "B == x", "B -. x", "B --", "B>x"}) {
+            assertLine(3, "A\n" + open + "\nC\nD");
+        }
+    }
+
+    @Test
+    void readsManyLinesAfterUnclosedEdgeTextQuickly() {
+        String source = "flowchart LR\nA -- x" + "\ny ==>".repeat(50_000);
         ParseLimits limits = new ParseLimits(source.length(), 10, 10, 10);
         assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
             assertThrows(ParseException.class, () -> FlowchartParser.parse(source, limits));

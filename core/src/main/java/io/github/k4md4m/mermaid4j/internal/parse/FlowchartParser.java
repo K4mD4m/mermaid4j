@@ -100,8 +100,8 @@ public final class FlowchartParser {
 
     /**
      * Feeds the body to the statement parser. A physical line that ends inside an open double-quoted
-     * string, label bracket or {@code |...|} edge label is joined with the following lines, so these
-     * may span lines; the scan state is carried along. A semicolon on an appended line ends the joined
+     * string, label bracket, flag label, {@code |...|} edge label or inline edge text is joined with the
+     * following lines, so these may span lines; the scan state is carried along. A semicolon on an appended line ends the joined
      * text, so that what follows keeps its own line number. As Mermaid's link tokens take in the
      * surrounding line breaks, a node or edge statement is also joined with the next one, across blank
      * and comment lines, when it ends with an operator or the next one starts with an operator. Each
@@ -122,8 +122,7 @@ public final class FlowchartParser {
                 StringBuilder joined = new StringBuilder(text);
                 while (scan.isOpen()) {
                     if (++i == lines.length) {
-                        throw new ParseException("Line " + (start + 1) + ": "
-                                + (scan.quoted ? "unterminated string" : "unclosed label"));
+                        throw new ParseException("Line " + (start + 1) + ": " + scan.unclosed());
                     }
                     // As in Mermaid, a comment line inside a label is dropped.
                     if (!scan.quoted && lines[i].stripLeading().startsWith("%%")) {
@@ -633,8 +632,8 @@ public final class FlowchartParser {
     }
 
     /**
-     * Tracks what is still open at the end of a line: a double-quoted string, the brackets of a label
-     * or a pipe edge label. Brackets count only where {@link StatementParser} reads a label, so they are
+     * Tracks what is still open at the end of a line: a double-quoted string, the brackets of a label,
+     * a flag label, a pipe edge label or inline edge text. Brackets count only where {@link StatementParser} reads a label, so they are
      * ignored in inline edge text, in {@code @{ }} metadata and in style and click statements.
      */
     private static final class LineScan {
@@ -658,7 +657,15 @@ public final class FlowchartParser {
         private boolean hasTitle;
 
         boolean isOpen() {
-            return quoted || depth > 0 || pipe;
+            return quoted || depth > 0 || pipe || flag || inline != null;
+        }
+
+        /** Names what is still open, for the error at the end of the input. */
+        String unclosed() {
+            if (quoted) {
+                return "unterminated string";
+            }
+            return inline != null ? "unterminated edge text" : "unclosed label";
         }
 
         /** A {@code %%} inside a label or edge text is part of that text. */
@@ -741,7 +748,7 @@ public final class FlowchartParser {
             if (metadata) {
                 scanMetadata(c);
             } else if (flag) {
-                // Nothing in a flag label opens anything; a flag over several lines is not joined.
+                // Nothing in a flag label opens anything.
                 flag = c != ']';
             } else if (pipe) {
                 pipe = c != '|';
