@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
+import io.github.k4md4m.mermaid4j.internal.render.CloudGeometry;
 import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -285,5 +286,12 @@ class NodeSizingTest {
         assertArrayEquals(new double[] {90, 38, 0, 0}, NodeSizing.measure(NodeShape.FOLDER, " "), 0.01);
         assertArrayEquals(new double[] {150, 128, 120, 84},
                 NodeSizing.measure(NodeShape.FOLDER, "a<br>b<br>c<br>d"), 0.01);
+    }
+
+    @Test
+    void sizesCloudLikeMermaid() {
+        double[] m = NodeSizing.measure(NodeShape.CLOUD, "Cloud text");
+        assertArrayEquals(CloudGeometry.box(m[2] + 15, m[3] + 15), new double[] {m[0], m[1]}, 1e-9);
+        assertArrayEquals(new double[] {173.77, 121.89, 120, 42}, NodeSizing.measure(NodeShape.CLOUD, "a<br>b"), 0.05);
     }
 }

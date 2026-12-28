@@ -79,7 +79,7 @@ class NodeShapeSvgTest {
 
     @Test
     void otherShapesUseGroupWithOnePath() throws Exception {
-        for (NodeShape s : new NodeShape[] {NodeShape.STADIUM, NodeShape.ASYMMETRIC, NodeShape.CLOUD,
+        for (NodeShape s : new NodeShape[] {NodeShape.STADIUM, NodeShape.ASYMMETRIC,
             NodeShape.DOCUMENT, NodeShape.FORK, NodeShape.HOURGLASS, NodeShape.BOLT}) {
             Element e = shape(s);
             assertEquals("g", e.getTagName(), s.name());
@@ -157,6 +157,14 @@ class NodeShapeSvgTest {
             assertEquals("basic label-container", e.getAttribute("class"), s.name());
             assertTrue(e.getAttribute("d").endsWith("Z"), s.name());
         }
+    }
+
+    @Test
+    void cloudIsOneBarePath() throws Exception {
+        Element e = shape(NodeShape.CLOUD);
+        assertEquals("path", e.getTagName());
+        assertEquals("basic label-container", e.getAttribute("class"));
+        assertTrue(e.getAttribute("d").endsWith("Z"));
     }
 
     /** Bounding box {minX, minY, maxX, maxY} of the absolute points of a path made of M and L commands. */

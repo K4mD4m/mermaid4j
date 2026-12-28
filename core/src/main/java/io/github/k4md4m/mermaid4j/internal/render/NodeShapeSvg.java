@@ -43,7 +43,7 @@ final class NodeShapeSvg {
                     styled(style, "class", "label-container", "points", path(parts, 0).points()));
             case CYLINDER, LINED_CYLINDER, H_CYLINDER -> w.empty("path",
                     styled(style, "class", OUTER_PATH, "d", path(parts, 0).data()));
-            case BANG, FOLDER -> w.empty("path",
+            case BANG, FOLDER, CLOUD -> w.empty("path",
                     styled(style, "class", CONTAINER, "d", path(parts, 0).data()));
             case CIRCLE -> w.empty("circle", styled(style, "class", CONTAINER, "r", num(circle(parts, 0))));
             case SMALL_CIRCLE -> w.empty("circle",

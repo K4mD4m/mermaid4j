@@ -343,6 +343,18 @@ class FlowchartPngTest {
         }
     }
 
+    @Test
+    void cloudLeavesTheCornersOfItsBoxWhite() throws IOException {
+        Rendered r = render("flowchart TD\n  A@{ shape: cloud, label: \"Cloud text\" }");
+        NodeBox n = r.layout().nodes().get(0);
+        double dx = n.width() / 2 - 2;
+        double dy = n.height() / 2 - 2;
+        assertEquals(WHITE, r.rgb(n.cx() - dx, n.cy() - dy));
+        assertEquals(WHITE, r.rgb(n.cx() + dx, n.cy() - dy));
+        assertEquals(WHITE, r.rgb(n.cx() - dx, n.cy() + dy));
+        assertEquals(WHITE, r.rgb(n.cx() + dx, n.cy() + dy));
+    }
+
     private static boolean isInk(int rgb) {
         return channel(rgb, 16) < 0xB0 && channel(rgb, 8) < 0xB0 && channel(rgb, 0) < 0xB0;
     }

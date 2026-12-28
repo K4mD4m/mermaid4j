@@ -3,6 +3,7 @@ package io.github.k4md4m.mermaid4j.internal.layout;
 
 import io.github.k4md4m.mermaid4j.internal.model.Direction;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
+import io.github.k4md4m.mermaid4j.internal.render.CloudGeometry;
 import io.github.k4md4m.mermaid4j.internal.text.LabelText;
 import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
 import java.util.List;
@@ -112,6 +113,7 @@ final class NodeSizing {
             case STADIUM -> stadium(lw, lh);
             case BANG -> bang(lw, lh);
             case FOLDER -> folder(lw, lh);
+            case CLOUD -> cloud(lw, lh);
             default -> new double[] {lw + 32, lh + 24, lw, lh};
         };
     }
@@ -261,6 +263,12 @@ final class NodeSizing {
     /** Bang: the path spans 75 by 60 more than the label; its tips reach a quarter beyond that in each direction. */
     private static double[] bang(double lw, double lh) {
         return new double[] {1.25 * (lw + 75), 1.25 * (lh + 60), lw, lh};
+    }
+
+    /** Cloud: the box that bounds the ten arcs drawn around the label padded by 15 px. */
+    private static double[] cloud(double lw, double lh) {
+        double[] box = CloudGeometry.boxOfLabel(lw, lh);
+        return new double[] {box[0], box[1], lw, lh};
     }
 
     /** Folder: the padded label, at least 90 wide, under a tab of 0.16 times its height kept between 8 and 14. */
