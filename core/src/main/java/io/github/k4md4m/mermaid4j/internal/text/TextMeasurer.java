@@ -82,6 +82,15 @@ public final class TextMeasurer {
     }
 
     /**
+     * A wrapped line.
+     *
+     * @param text the line, without the space it was broken at
+     * @param wrappedAtSpace whether the line ended because the next word did not fit, at a space between words;
+     *        false for the last line, a line ended by a line break and a break inside a word
+     */
+    public record Line(String text, boolean wrappedAtSpace) {}
+
+    /**
      * Tells whether a code point is default-ignorable: an invisible format character or variation selector
      * that takes no room and leaves no ink.
      *
@@ -217,9 +226,26 @@ public final class TextMeasurer {
         return wrap(text, maxWidthPx, line -> width(line, fontSizePx));
     }
 
+    /**
+     * Wraps text like {@link #lines} and tells which lines ended at a wrap. A browser that keeps the spaces of
+     * a wrapped label ({@code white-space: break-spaces}) leaves the space at such a break on the line.
+     *
+     * @param text the text, possibly with line breaks
+     * @param maxWidthPx the maximum line width in pixels
+     * @param fontSizePx the font size in pixels
+     * @return the lines, never empty
+     */
+    public static List<Line> wrappedLines(String text, double maxWidthPx, double fontSizePx) {
+        return breakLines(text, maxWidthPx, line -> width(line, fontSizePx));
+    }
+
     /** The wrapping of {@link #lines}, with the widths of the caller's font. */
     static List<String> wrap(String text, double maxWidthPx, ToDoubleFunction<String> width) {
-        List<String> result = new ArrayList<>();
+        return breakLines(text, maxWidthPx, width).stream().map(Line::text).toList();
+    }
+
+    private static List<Line> breakLines(String text, double maxWidthPx, ToDoubleFunction<String> width) {
+        List<Line> result = new ArrayList<>();
         for (String paragraph : text.split("\n", -1)) {
             wrapParagraph(paragraph, maxWidthPx, width, result);
         }
@@ -227,7 +253,7 @@ public final class TextMeasurer {
     }
 
     private static void wrapParagraph(String paragraph, double maxWidthPx, ToDoubleFunction<String> width,
-            List<String> out) {
+            List<Line> out) {
         StringBuilder line = new StringBuilder();
         String[] words = paragraph.split(" +");
         int last = words.length - 1;
@@ -248,7 +274,7 @@ public final class TextMeasurer {
                     // An inner word is followed by a space in the HTML label, and that space counts too.
                     String after = i < last && j == pieces.size() - 1 ? " " : "";
                     if (width.applyAsDouble(line + space + pieces.get(j) + after) > maxWidthPx) {
-                        out.add(line.toString());
+                        out.add(new Line(line.toString(), j == 0));
                         line.setLength(0);
                         space = "";
                     }
@@ -256,7 +282,7 @@ public final class TextMeasurer {
                 line.append(space).append(pieces.get(j));
             }
         }
-        out.add(line.toString());
+        out.add(new Line(line.toString(), false));
     }
 
     /** Cuts a word where the browser may end a row inside it; a word without such a place is one piece. */
