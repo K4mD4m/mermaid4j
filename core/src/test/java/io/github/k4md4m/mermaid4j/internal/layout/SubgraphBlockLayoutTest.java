@@ -153,6 +153,21 @@ class SubgraphBlockLayoutTest {
         assertStraightChain(new SubgraphBlockLayout.Crossing("c", false), "TB");
     }
 
+    @Test
+    void keepsASkipEdgeClearOfTheMemberItPasses() {
+        assertClearOfMiddle(new Link("a", "c"));
+        assertClearOfMiddle(new Link("c", "a"));
+    }
+
+    private static void assertClearOfMiddle(Link skip) {
+        var items = List.of(new Item("a", 160, 45), new Item("b", 60, 45), new Item("c", 160, 45));
+        var centers = SubgraphBlockLayout.layoutCrossed(items,
+                List.of(new Link("a", "b"), new Link("b", "c"), skip),
+                List.of(new SubgraphBlockLayout.Crossing("a", true)), "TB").block().centers();
+        assertTrue(centers.get("b").x() + 30 < centers.get("a").x());
+        assertTrue(centers.get("b").x() + 30 < centers.get("c").x());
+    }
+
     private static void assertStraightChain(SubgraphBlockLayout.Crossing crossing, String direction) {
         var items = List.of(new Item("a", 60, 40), new Item("b", 140, 90), new Item("c", 100, 60));
         var placed = SubgraphBlockLayout.layoutCrossed(items,
