@@ -4,6 +4,7 @@ package io.github.k4md4m.mermaid4j.internal.parse;
 import io.github.k4md4m.mermaid4j.internal.model.Direction;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.FlowchartConfig;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -146,7 +147,8 @@ public final class FlowchartParser {
             if (code.isEmpty()) {
                 continue;
             }
-            int first = separator(code, false);
+            List<Integer> separators = separators(code);
+            int first = separators.isEmpty() ? -1 : separators.get(0);
             boolean continues = joinable && (awaitsNode
                     ? StatementParser.isNodeStatement(first < 0 ? code : code.substring(0, first))
                     : startsWithOperator(code.stripLeading()));
@@ -164,7 +166,7 @@ public final class FlowchartParser {
                 pending.append(fresh);
                 pendingLine = start + 1;
             }
-            int last = separator(code, true);
+            int last = separators.isEmpty() ? -1 : separators.get(separators.size() - 1);
             // A continuation without a semicolon is still the same node or edge statement.
             joinable = continues && last < 0 || StatementParser.isNodeStatement(code.substring(last + 1));
             awaitsNode = joinable && endsWithOperator(code);
@@ -172,22 +174,11 @@ public final class FlowchartParser {
         statements.read(pending.toString(), pendingLine);
     }
 
-    /** Returns the index of the first or last semicolon outside double quotes, or -1. */
-    private static int separator(String code, boolean last) {
-        boolean quoted = false;
-        int found = -1;
-        for (int k = 0; k < code.length(); k++) {
-            char c = code.charAt(k);
-            if (c == '"') {
-                quoted = !quoted;
-            } else if (!quoted && c == ';') {
-                if (!last) {
-                    return k;
-                }
-                found = k;
-            }
-        }
-        return found;
+    /** Returns the indexes of the semicolons that separate statements, in order. */
+    static List<Integer> separators(String code) {
+        LineScan scan = new LineScan();
+        scan.feed(code);
+        return scan.separators;
     }
 
     /**
@@ -651,6 +642,8 @@ public final class FlowchartParser {
         private static final List<String> UNJOINED = List.of("style", "classDef", "class", "linkStyle", "click");
 
         boolean quoted;
+        /** The indexes of the statement separators of the lines scanned so far, each within its line. */
+        final List<Integer> separators = new ArrayList<>();
         /** Where the comment of the last scanned line starts, or -1. */
         int comment;
         private Statement statement = Statement.UNKNOWN;
@@ -694,7 +687,9 @@ public final class FlowchartParser {
                 } else if (c == '%' && line.startsWith("%%", k) && !inText()) {
                     comment = k;
                     break;
-                } else if (c == ';') {
+                } else if (c == ';' && !metadata) {
+                    // As in Mermaid, a semicolon in metadata belongs to it.
+                    separators.add(k);
                     cut = cut < 0 ? k + 1 : cut;
                     reset();
                 } else {

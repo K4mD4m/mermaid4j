@@ -215,23 +215,15 @@ final class StatementParser {
         }
     }
 
-    /** Splits at semicolons outside double quotes; comments are already cut off. */
+    /** Splits at the semicolons that separate statements; comments are already cut off. */
     private static List<String> splitStatements(String line) {
         List<String> parts = new ArrayList<>();
-        StringBuilder cur = new StringBuilder();
-        boolean quoted = false;
-        for (int k = 0; k < line.length(); k++) {
-            char c = line.charAt(k);
-            if (c == '"') {
-                quoted = !quoted;
-            } else if (!quoted && c == ';') {
-                parts.add(cur.toString());
-                cur.setLength(0);
-                continue;
-            }
-            cur.append(c);
+        int start = 0;
+        for (int end : FlowchartParser.separators(line)) {
+            parts.add(line.substring(start, end));
+            start = end + 1;
         }
-        parts.add(cur.toString());
+        parts.add(line.substring(start));
         return parts;
     }
 
