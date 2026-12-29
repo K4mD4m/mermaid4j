@@ -18,8 +18,9 @@ import java.util.Set;
  * {@code stroke}, {@code stroke-width}, {@code stroke-dasharray}, {@code color}, {@code opacity},
  * {@code stroke-opacity}, {@code fill-opacity}, {@code font-weight}, {@code font-style} and {@code text-decoration} are kept, and only with
  * a hex colour, a colour name, {@code rgb()}, {@code rgba()}, numbers, or for the last three one of a closed list of
- * keywords. A number may end in {@code px}, except as an opacity; a negative opacity is written as {@code 0}.
- * {@code !important}, {@code px} and keywords are matched without regard to case and written in lower case.
+ * keywords. A stroke width may end in {@code px} or {@code pt}, a dash length in {@code px} and an opacity in
+ * {@code %}; a negative opacity is written as {@code 0}. {@code !important}, the units {@code px} and {@code pt} of
+ * a number and keywords are matched without regard to case and written in lower case.
  * Everything else is dropped, so that no text from the input can add further CSS.
  *
  * @param declarations the accepted values by property name, in the order the properties first appear
@@ -200,7 +201,9 @@ record InlineStyle(Map<String, String> declarations) {
     /** The width with a lower-case unit, or {@code null}. */
     private static String width(String value) {
         String lower = value.toLowerCase(Locale.ROOT);
-        return isNumber(lower) ? lower : null;
+        boolean points = lower.endsWith("pt");
+        boolean valid = points ? isPlainNumber(lower.substring(0, lower.length() - 2)) : isNumber(lower);
+        return valid ? lower : null;
     }
 
     /** {@code none} or the dash list with single spaces or commas, or {@code null}. */
@@ -209,12 +212,13 @@ record InlineStyle(Map<String, String> declarations) {
         return lower.equals("none") || isDashList(lower) ? lower : null;
     }
 
-    /** A plain number, {@code 0} for a negative one, or {@code null}. */
+    /** A plain number or percentage, {@code 0} for a negative one, or {@code null}. */
     private static String opacity(String value) {
-        if (value.startsWith("-")) {
-            return isPlainNumber(value.substring(1)) ? "0" : null;
+        String number = value.endsWith("%") ? value.substring(0, value.length() - 1) : value;
+        if (number.startsWith("-")) {
+            return isPlainNumber(number.substring(1)) ? "0" : null;
         }
-        return isPlainNumber(value) ? value : null;
+        return isPlainNumber(number) ? value : null;
     }
 
     /** A hex colour of 3, 4, 6 or 8 digits, or a word of ASCII letters. */

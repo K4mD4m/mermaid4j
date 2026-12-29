@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.k4md4m.mermaid4j.internal.layout.SubgraphBlockLayout.Block;
 import io.github.k4md4m.mermaid4j.internal.layout.SubgraphBlockLayout.Item;
 import io.github.k4md4m.mermaid4j.internal.layout.SubgraphBlockLayout.Link;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -157,6 +158,57 @@ class SubgraphBlockLayoutTest {
     void keepsASkipEdgeClearOfTheMemberItPasses() {
         assertClearOfMiddle(new Link("a", "c"));
         assertClearOfMiddle(new Link("c", "a"));
+    }
+
+    @Test
+    void ranksCycleFromFirstMember() {
+        var items = List.of(node("A"), node("B"), node("C"));
+        assertOneColumn(SubgraphBlockLayout.layout(items,
+                List.of(new Link("A", "B"), new Link("B", "A"), new Link("B", "C")), "TB"), "A", "B", "C");
+        assertOneColumn(SubgraphBlockLayout.layout(List.of(node("A"), node("B"), node("C"), node("D")),
+                List.of(new Link("A", "B"), new Link("B", "C"), new Link("C", "B"), new Link("C", "D")), "TB"),
+                "A", "B", "C", "D");
+        Block ring = SubgraphBlockLayout.layout(items,
+                List.of(new Link("A", "B"), new Link("B", "C"), new Link("C", "A")), "TB");
+        assertTrue(ring.centers().get("A").y() < ring.centers().get("B").y());
+        assertTrue(ring.centers().get("B").y() < ring.centers().get("C").y());
+    }
+
+    @Test
+    void ranksCycleFromFirstMemberWhenABorderIsCrossed() {
+        var links = List.of(new Link("A", "B"), new Link("B", "A"), new Link("B", "C"));
+        assertOneColumn(SubgraphBlockLayout.layoutCrossed(List.of(node("A"), node("B"), node("C")), links,
+                List.of(), "TB").block(), "A", "B", "C");
+    }
+
+    @Test
+    void ignoresSelfLoopAndTakesLongestPathAroundACycle() {
+        var links = List.of(new Link("A", "A"), new Link("A", "C"), new Link("A", "B"), new Link("B", "C"),
+                new Link("C", "A"));
+        var centers = SubgraphBlockLayout.layout(List.of(node("A"), node("B"), node("C")), links, "TB").centers();
+        assertTrue(centers.get("A").y() < centers.get("B").y());
+        assertTrue(centers.get("B").y() < centers.get("C").y());
+    }
+
+    @Test
+    void ranksLongCycleWithoutDeepRecursion() {
+        List<Item> items = new ArrayList<>();
+        List<Link> links = new ArrayList<>();
+        for (int i = 0; i < 20_000; i++) {
+            items.add(node("n" + i));
+            links.add(new Link("n" + i, "n" + (i + 1) % 20_000));
+        }
+        var centers = SubgraphBlockLayout.layout(items, links, "TB").centers();
+        assertTrue(centers.get("n0").y() < centers.get("n19999").y());
+    }
+
+    private static void assertOneColumn(Block block, String... ids) {
+        for (int i = 1; i < ids.length; i++) {
+            Point above = block.centers().get(ids[i - 1]);
+            Point below = block.centers().get(ids[i]);
+            assertEquals(above.x(), below.x(), 1e-9);
+            assertEquals(69, below.y() - above.y(), 1e-9);
+        }
     }
 
     private static void assertClearOfMiddle(Link skip) {
