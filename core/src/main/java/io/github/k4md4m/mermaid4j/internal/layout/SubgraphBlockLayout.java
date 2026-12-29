@@ -7,9 +7,12 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Lays out the members of a self-contained subgraph as one block.
@@ -617,41 +620,66 @@ final class SubgraphBlockLayout {
         return false;
     }
 
+    /**
+     * Longest path from a source. As for charts without subgraphs, a depth-first search along the edges, with
+     * members and edges in declaration order, finds the edges that run back; they do not count.
+     */
     private static Map<String, Integer> ranks(List<Item> items, List<Link> links) {
-        Map<String, List<String>> incoming = new HashMap<>();
+        Map<String, List<String>> out = new HashMap<>();
         for (Item item : items) {
-            incoming.put(item.id(), new ArrayList<>());
+            out.put(item.id(), new ArrayList<>());
         }
         for (Link link : links) {
-            if (incoming.containsKey(link.from()) && incoming.containsKey(link.to())
-                    && !link.from().equals(link.to())) {
-                incoming.get(link.to()).add(link.from());
+            if (out.containsKey(link.from()) && out.containsKey(link.to()) && !link.from().equals(link.to())) {
+                out.get(link.from()).add(link.to());
             }
         }
         Map<String, Integer> rank = new HashMap<>();
-        Map<String, Boolean> active = new HashMap<>();
-        for (Item item : items) {
-            rankOf(item.id(), incoming, rank, active);
+        for (String id : forwardOrder(items, out)) {
+            int next = rank.computeIfAbsent(id, key -> 0) + 1;
+            for (String to : out.get(id)) {
+                rank.merge(to, next, Math::max);
+            }
         }
         return rank;
     }
 
-    /** Longest path from a source; an edge closing a cycle is ignored. */
-    private static int rankOf(String id, Map<String, List<String>> incoming, Map<String, Integer> rank,
-            Map<String, Boolean> active) {
-        Integer known = rank.get(id);
-        if (known != null) {
-            return known;
-        }
-        active.put(id, true);
-        int best = 0;
-        for (String from : incoming.get(id)) {
-            if (!active.containsKey(from)) {
-                best = Math.max(best, rankOf(from, incoming, rank, active) + 1);
+    /**
+     * Removes the edges that run back from {@code out} and returns the members so that every remaining edge
+     * leads forward.
+     */
+    private static Iterable<String> forwardOrder(List<Item> items, Map<String, List<String>> out) {
+        Deque<String> order = new ArrayDeque<>();
+        Deque<String> path = new ArrayDeque<>();
+        // the edges still to follow of every member reached; onPath tells which of them are on the path
+        Map<String, Iterator<String>> open = new HashMap<>();
+        Set<String> onPath = new HashSet<>();
+        for (Item item : items) {
+            if (open.containsKey(item.id())) {
+                continue;
+            }
+            String enter = item.id();
+            while (enter != null || !path.isEmpty()) {
+                if (enter != null) {
+                    path.push(enter);
+                    onPath.add(enter);
+                    open.put(enter, out.get(enter).iterator());
+                    enter = null;
+                }
+                Iterator<String> edges = open.get(path.peek());
+                if (!edges.hasNext()) {
+                    onPath.remove(path.peek());
+                    order.push(path.pop());
+                    continue;
+                }
+                String to = edges.next();
+                if (onPath.contains(to)) {
+                    edges.remove();
+                } else if (!open.containsKey(to)) {
+                    enter = to;
+                }
             }
         }
-        active.remove(id);
-        rank.put(id, best);
-        return best;
+        return order;
     }
 }
