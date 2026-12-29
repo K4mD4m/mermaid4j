@@ -105,6 +105,15 @@ class FlowchartPngTest {
         assertArrayEquals(new int[] {1, 1}, FlowchartPng.canvasSize(new ViewBox(0, 0, 0, 0.001)));
     }
 
+    @Test
+    void diagramPaddingSetsTheCanvasSize() throws IOException {
+        byte[] png = Mermaid.renderPng(
+                "---\nconfig:\n  flowchart:\n    diagramPadding: 40\n---\nflowchart LR\n A[One] --> B[Two]");
+        BufferedImage image = ImageIO.read(new ByteArrayInputStream(png));
+        assertEquals(424, image.getWidth());
+        assertEquals(125, image.getHeight());
+    }
+
     private static final int WHITE = 0xFFFFFF;
 
     private record Rendered(BufferedImage image, ViewBox box, Layout layout) {

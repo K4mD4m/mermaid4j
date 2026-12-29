@@ -17,8 +17,8 @@ final class InitDirective {
     static final int MAX_DEPTH = 16;
 
     /**
-     * Largest node or rank spacing that is used; larger values are cut to it, as the source is untrusted
-     * and the diagram grows with the spacing.
+     * Largest node spacing, rank spacing or diagram padding that is used; larger values are cut to it, as the
+     * source is untrusted and the diagram grows with them.
      */
     static final int MAX_SPACING = 10_000;
 
@@ -31,14 +31,21 @@ final class InitDirective {
 
     /**
      * The keys a source sets; {@code null} stands for a key that is not set. The spacings are whole numbers
-     * from 0 to {@link #MAX_SPACING}; the curve is the name as written.
+     * from 0 to {@link #MAX_SPACING}; the curve is the name as written; the diagram padding is at most
+     * {@link #MAX_SPACING} and may be negative.
      */
     record Settings(String look, String layout, String theme, Boolean htmlLabels, Boolean flowchartHtmlLabels,
-            Integer nodeSpacing, Integer rankSpacing, String curve) {
+            Integer nodeSpacing, Integer rankSpacing, String curve, Double diagramPadding) {
 
         static final Settings NONE = new Settings(null, null, null, null, null);
 
-        /** Settings that leave the spacings and the curve unset. */
+        /** Settings that leave the diagram padding unset. */
+        Settings(String look, String layout, String theme, Boolean htmlLabels, Boolean flowchartHtmlLabels,
+                Integer nodeSpacing, Integer rankSpacing, String curve) {
+            this(look, layout, theme, htmlLabels, flowchartHtmlLabels, nodeSpacing, rankSpacing, curve, null);
+        }
+
+        /** Settings that leave the spacings, the curve and the diagram padding unset. */
         Settings(String look, String layout, String theme, Boolean htmlLabels, Boolean flowchartHtmlLabels) {
             this(look, layout, theme, htmlLabels, flowchartHtmlLabels, null, null, null);
         }
@@ -48,7 +55,7 @@ final class InitDirective {
             return new Settings(pick(other.look, look), pick(other.layout, layout), pick(other.theme, theme),
                     pick(other.htmlLabels, htmlLabels), pick(other.flowchartHtmlLabels, flowchartHtmlLabels),
                     pick(other.nodeSpacing, nodeSpacing), pick(other.rankSpacing, rankSpacing),
-                    pick(other.curve, curve));
+                    pick(other.curve, curve), pick(other.diagramPadding, diagramPadding));
         }
 
         /** Fills in the defaults; the global {@code htmlLabels} wins over the flowchart one. */
@@ -57,7 +64,8 @@ final class InitDirective {
             return new FlowchartConfig(pick(look, def.look()), pick(layout, def.layout()), pick(theme, def.theme()),
                     pick(htmlLabels, pick(flowchartHtmlLabels, def.htmlLabels())),
                     spacing(nodeSpacing, def.nodeSpacing()), spacing(rankSpacing, def.rankSpacing()),
-                    curve != null && CURVES.contains(curve) ? curve : def.curve());
+                    curve != null && CURVES.contains(curve) ? curve : def.curve(),
+                    pick(diagramPadding, def.diagramPadding()));
         }
 
         /** As in Mermaid, 0 stands for the default too. */
@@ -146,7 +154,7 @@ final class InitDirective {
             return new Settings(string(map.get("look")), string(map.get("layout")), string(map.get("theme")),
                     bool(map.get("htmlLabels")), bool(nested.get("htmlLabels")),
                     spacing(nested.get("nodeSpacing")), spacing(nested.get("rankSpacing")),
-                    string(nested.get("curve")));
+                    string(nested.get("curve")), padding(nested.get("diagramPadding")));
         } catch (IllegalArgumentException malformed) {
             return Settings.NONE;
         }
@@ -169,6 +177,26 @@ final class InitDirective {
             return (int) Math.min(d, MAX_SPACING);
         }
         return null;
+    }
+
+    /**
+     * Returns a finite number cut to {@link #MAX_SPACING}, or {@code null} for anything else. A string that
+     * is a plain number counts, as Mermaid computes with it.
+     */
+    static Double padding(Object value) {
+        Object number = value instanceof String s ? plainNumber(s) : value;
+        return number instanceof Double d && Double.isFinite(d) ? Math.min(d, MAX_SPACING) : null;
+    }
+
+    /** Reads a plain decimal number, or returns {@code null} when the text is none. */
+    static Double plainNumber(String text) {
+        // Double.valueOf alone would also take Java forms such as 200d.
+        for (int i = 0; i < text.length(); i++) {
+            if ("0123456789+-.eE".indexOf(text.charAt(i)) < 0) {
+                return null;
+            }
+        }
+        return number(text);
     }
 
     /** Reads one JSON value; {@code null} and arrays are read as {@code null}, as no key uses them. */

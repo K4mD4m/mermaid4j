@@ -18,9 +18,10 @@ import java.util.Set;
  * Lays out the members of a self-contained subgraph as one block.
  *
  * <p>Members are ranked by longest path. Layers are separated by 24, or by 60 when an edge between two
- * layers bends; members of one layer are separated by 50 and centred on the cross axis. {@code RL} and
- * {@code BT} reverse the layer order. In a block without crossing edges, parts that no edge connects are laid
- * out on their own, side by side and 50 apart across the layer axis. Positions are relative to the top-left corner of the block.
+ * layers bends; a label between them adds its extent and another 24. Members of one layer are separated
+ * by 50 and centred on the cross axis. {@code RL} and {@code BT} reverse the layer order. In a block without
+ * crossing edges, parts that no edge connects are laid out on their own, side by side and 50 apart across
+ * the layer axis. Positions are relative to the top-left corner of the block.
  */
 final class SubgraphBlockLayout {
 
@@ -585,7 +586,7 @@ final class SubgraphBlockLayout {
             if (i > 0) {
                 double gap = bends(i - 1, links, rank, crossCenter) ? BENT_LAYER_GAP : LAYER_GAP;
                 double label = labelExtent(i - 1, links, rank);
-                pos += label > 0 ? Math.max(gap, 2 * LAYER_GAP + label) : gap;
+                pos += label > 0 ? gap + LAYER_GAP + label : gap;
             }
             center[i] = pos + size[i] / 2;
             pos += size[i];

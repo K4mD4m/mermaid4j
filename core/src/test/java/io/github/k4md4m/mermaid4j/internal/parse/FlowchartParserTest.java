@@ -312,6 +312,36 @@ class FlowchartParserTest {
     }
 
     @Test
+    void readsDiagramPaddingFromFrontMatter() {
+        for (String head : List.of("config:\n  flowchart:\n    diagramPadding: 12.5 # x",
+                "config:\n  flowchart: {diagramPadding: 12.5}",
+                "config: {flowchart: {diagramPadding: 12.5}}",
+                "config:\n  flowchart:\n    diagramPadding: \"12.5\"",
+                "config:\n  flowchart: {diagramPadding: '12.5'}",
+                "config: {flowchart: {diagramPadding: \"12.5\"}}")) {
+            assertEquals(12.5, frontMatterConfig(head).diagramPadding(), head);
+        }
+        assertEquals(10_000, frontMatterConfig("config:\n  flowchart:\n    diagramPadding: 1e99").diagramPadding());
+        assertEquals(10_000, frontMatterConfig("config: {flowchart: {diagramPadding: 1e99}}").diagramPadding());
+        assertEquals(8, frontMatterConfig("config:\n  flowchart:\n    diagramPadding: \"20px\"").diagramPadding());
+        assertEquals(8, frontMatterConfig("config: {flowchart: {diagramPadding: 20d}}").diagramPadding());
+    }
+
+    @Test
+    void directiveDiagramPaddingOverridesFrontMatter() {
+        FlowchartConfig config = FlowchartParser.parse("---\nconfig:\n  flowchart:\n    diagramPadding: 40\n---\n"
+                + "%%{init: {'flowchart': {'diagramPadding': 0}}}%%\nflowchart LR\n A-->B").config();
+        assertEquals(0, config.diagramPadding());
+    }
+
+    @Test
+    void elkKeywordKeepsDiagramPadding() {
+        FlowchartConfig config = FlowchartParser.parse(
+                "%%{init: {'flowchart': {'diagramPadding': 40}}}%%\nflowchart-elk LR\n A-->B").config();
+        assertEquals(40, config.diagramPadding());
+    }
+
+    @Test
     void directiveSpacingOverridesFrontMatter() {
         FlowchartConfig config = FlowchartParser.parse("---\nconfig:\n  flowchart:\n    nodeSpacing: 200\n"
                 + "    rankSpacing: 100\n---\n%%{init: {'flowchart': {'nodeSpacing': 70}}}%%\nflowchart LR\n A-->B")

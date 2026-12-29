@@ -87,7 +87,8 @@ public final class FlowchartParser {
         Direction direction = headerDirection(lines[i]);
         if (headerKeyword(lines[i].strip()).equals(ELK_KEYWORD)) {
             // As in Mermaid's detector, the keyword wins over a configured layout.
-            config = new FlowchartConfig(config.look(), "elk", config.theme(), config.htmlLabels());
+            config = new FlowchartConfig(config.look(), "elk", config.theme(), config.htmlLabels(),
+                    config.nodeSpacing(), config.rankSpacing(), config.curve(), config.diagramPadding());
         }
         StatementParser statements = new StatementParser(limits.maxNodes(), limits.maxEdges(), MAX_SUBGRAPHS,
                 limits.maxSubgraphDepth());
@@ -229,6 +230,7 @@ public final class FlowchartParser {
         Integer nodeSpacing = null;
         Integer rankSpacing = null;
         String curve = null;
+        Double diagramPadding = null;
         int k = from;
         while (k < to && !opensConfig(lines[k])) {
             k++;
@@ -272,6 +274,8 @@ public final class FlowchartParser {
                     rankSpacing = blockSpacing(entry.get());
                 } else if (key.equals("curve")) {
                     curve = value;
+                } else if (key.equals("diagramPadding")) {
+                    diagramPadding = InitDirective.padding(value);
                 }
             } else if (key.equals("flowchart") && entry.get().raw().startsWith("{")) {
                 Map<String, Object> flow = FlowMapping.read(entry.get().raw());
@@ -283,6 +287,8 @@ public final class FlowchartParser {
                 rankSpacing = rank != null ? rank : rankSpacing;
                 String name = flowString(flow, "curve");
                 curve = name != null ? name : curve;
+                Double padding = InitDirective.padding(flowString(flow, "diagramPadding"));
+                diagramPadding = padding != null ? padding : diagramPadding;
             } else if (key.equals("look")) {
                 look = value;
             } else if (key.equals("layout")) {
@@ -293,7 +299,8 @@ public final class FlowchartParser {
                 top = parseBool(value);
             }
         }
-        return new InitDirective.Settings(look, layout, theme, top, nested, nodeSpacing, rankSpacing, curve);
+        return new InitDirective.Settings(look, layout, theme, top, nested, nodeSpacing, rankSpacing, curve,
+                diagramPadding);
     }
 
     /** Returns the settings of a {@code config:} written as a flow mapping. */
@@ -302,7 +309,7 @@ public final class FlowchartParser {
         return new InitDirective.Settings(flowString(config, "look"), flowString(config, "layout"),
                 flowString(config, "theme"), flowHtmlLabels(config), flowHtmlLabels(flowchart),
                 flowSpacing(flowchart, "nodeSpacing"), flowSpacing(flowchart, "rankSpacing"),
-                flowString(flowchart, "curve"));
+                flowString(flowchart, "curve"), InitDirective.padding(flowString(flowchart, "diagramPadding")));
     }
 
     private static String flowString(Map<?, ?> mapping, String key) {
@@ -315,27 +322,12 @@ public final class FlowchartParser {
 
     /** A quoted number is a string and sets nothing. */
     private static Integer flowSpacing(Map<?, ?> mapping, String key) {
-        return mapping.get(key) instanceof String plain ? plainSpacing(plain) : null;
+        return mapping.get(key) instanceof String plain ? InitDirective.spacing(InitDirective.plainNumber(plain)) : null;
     }
 
     private static Integer blockSpacing(YamlEntry entry) {
         boolean quoted = entry.raw().startsWith("\"") || entry.raw().startsWith("'");
-        return quoted ? null : plainSpacing(entry.value());
-    }
-
-    /** Reads an unquoted YAML scalar by the rules of a directive's spacing. */
-    private static Integer plainSpacing(String scalar) {
-        // Double.valueOf alone would also take Java forms such as 200d.
-        for (int i = 0; i < scalar.length(); i++) {
-            if ("0123456789+-.eE".indexOf(scalar.charAt(i)) < 0) {
-                return null;
-            }
-        }
-        try {
-            return InitDirective.spacing(Double.valueOf(scalar));
-        } catch (NumberFormatException notANumber) {
-            return null;
-        }
+        return quoted ? null : InitDirective.spacing(InitDirective.plainNumber(entry.value()));
     }
 
     private static Boolean flowHtmlLabels(Map<?, ?> mapping) {
