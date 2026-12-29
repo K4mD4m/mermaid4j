@@ -4,10 +4,33 @@ package io.github.k4md4m.mermaid4j.internal.render;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.Color;
 import org.junit.jupiter.api.Test;
 
 class FlowchartThemeTest {
+
+    private static void assertInk(String css, int rgb, FlowchartTheme.Ink ink) {
+        assertEquals(css, ink.css());
+        assertEquals(new Color(rgb), ink.color());
+    }
+
+    @Test
+    void baseHasItsOwnColours() {
+        FlowchartTheme base = FlowchartTheme.of("base");
+        assertTrue(base.defaultStyle());
+        assertInk("#fff4dd", 0xfff4dd, base.nodeFill());
+        assertInk("hsl(40.588,60%,83.333%)", 0xeeddbb, base.nodeBorder());
+        assertInk("#0b0b0b", 0x0b0b0b, base.line());
+        assertInk("hsl(220.588,100%,98.333%)", 0xf6f9ff, base.clusterFill());
+        assertInk("hsl(220.588,60%,88.333%)", 0xcfdbf3, base.clusterBorder());
+        assertInk("rgb(8.5,5.75,0)", 0x090600, base.clusterTitle());
+        assertInk("#333", 0x333333, base.text());
+        assertInk("hsl(-79.412,100%,93.333%)", 0xf4ddff, base.labelBackground());
+        assertEquals(new Color(0xf4, 0xdd, 0xff, 128), base.svgLabelBackground());
+        assertEquals(new Color(0xf4ddff), base.mediaLabelBackground());
+    }
 
     @Test
     void unknownNameGivesTheStandardColours() {
