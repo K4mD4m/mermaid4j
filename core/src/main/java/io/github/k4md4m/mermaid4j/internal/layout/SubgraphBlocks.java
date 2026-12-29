@@ -208,7 +208,7 @@ final class SubgraphBlocks {
      * @return the frame, the member rects and the port dummies
      */
     static CrossedBlock crossedInterior(Flowchart chart, FlowSubgraph sub, Map<String, double[]> sizes) {
-        String direction = sub.direction().map(Enum::name).orElse(chart.direction().name());
+        String direction = chart.direction().name();
         boolean vertical = direction.equals("TB") || direction.equals("BT");
         boolean reversed = direction.equals("RL") || direction.equals("BT");
         Map<String, FlowSubgraph> subs = new HashMap<>();
@@ -277,7 +277,8 @@ final class SubgraphBlocks {
                 chart.config().htmlLabels());
         Map<String, double[]> rects = new LinkedHashMap<>();
         double width = titledWidth(sub, f[2]);
-        double shift = shift(sub, direction, width - f[2]);
+        // its own direction is ignored, so the members stay at the start of the chart's layout
+        double shift = direction.equals("RL") ? width - f[2] : 0;
         rects.put(sub.id(), new double[] {0, 0, width, f[3]});
         for (SubgraphBlockLayout.Item item : items) {
             Point c = block.centers().get(item.id());
