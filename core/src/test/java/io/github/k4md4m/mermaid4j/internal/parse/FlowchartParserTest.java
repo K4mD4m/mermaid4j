@@ -315,12 +315,15 @@ class FlowchartParserTest {
     void readsDiagramPaddingFromFrontMatter() {
         for (String head : List.of("config:\n  flowchart:\n    diagramPadding: 12.5 # x",
                 "config:\n  flowchart: {diagramPadding: 12.5}",
-                "config: {flowchart: {diagramPadding: 12.5}}")) {
+                "config: {flowchart: {diagramPadding: 12.5}}",
+                "config:\n  flowchart:\n    diagramPadding: \"12.5\"",
+                "config:\n  flowchart: {diagramPadding: '12.5'}",
+                "config: {flowchart: {diagramPadding: \"12.5\"}}")) {
             assertEquals(12.5, frontMatterConfig(head).diagramPadding(), head);
         }
         assertEquals(10_000, frontMatterConfig("config:\n  flowchart:\n    diagramPadding: 1e99").diagramPadding());
         assertEquals(10_000, frontMatterConfig("config: {flowchart: {diagramPadding: 1e99}}").diagramPadding());
-        assertEquals(8, frontMatterConfig("config:\n  flowchart:\n    diagramPadding: \"20\"").diagramPadding());
+        assertEquals(8, frontMatterConfig("config:\n  flowchart:\n    diagramPadding: \"20px\"").diagramPadding());
         assertEquals(8, frontMatterConfig("config: {flowchart: {diagramPadding: 20d}}").diagramPadding());
     }
 

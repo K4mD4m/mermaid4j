@@ -51,6 +51,9 @@ class ViewBoxTest {
         assertArrayEquals(new double[] {12, 12, 344, 45}, viewBoxOf(padded("0", "")), 0.5);
         assertArrayEquals(new double[] {-0.5, -0.5, 369, 70}, viewBoxOf(padded("12.5", "")), 0.5);
         assertArrayEquals(new double[] {17, 17, 334, 35}, viewBoxOf(padded("-5", "")), 0.5);
+        assertArrayEquals(new double[] {-8, -8, 384, 85}, viewBoxOf(
+                "%%{init: {\"flowchart\": {\"diagramPadding\": \"20\"}}}%%\nflowchart LR\n A[One] --> B[Two]"), 0.5);
+        assertArrayEquals(new double[] {-8, -8, 384, 85}, viewBoxOf(padded("\"20\"", "")), 0.5);
     }
 
     @Test
