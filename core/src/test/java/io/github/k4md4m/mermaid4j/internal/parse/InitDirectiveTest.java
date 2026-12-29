@@ -60,6 +60,17 @@ class InitDirectiveTest {
     }
 
     @Test
+    void readsCurve() {
+        for (String object : new String[] {"flowchart", "config"}) {
+            InitDirective.Settings s = settings("%%{init: {'" + object + "': {'curve': 'linear'}}}%%");
+
+            assertEquals("linear", s.toConfig().curve(), object);
+        }
+        assertEquals("basis", settings("%%{init: {'flowchart': {'curve': 'wavy'}}}%%").toConfig().curve());
+        assertEquals("basis", settings("%%{init: {'flowchart': {'curve': 1}}}%%").toConfig().curve());
+    }
+
+    @Test
     void usesDefaultSpacingForZeroAndKeepsItOverEarlierDirective() {
         InitDirective.Settings s = settings("%%{init: {'flowchart': {'nodeSpacing': 100, 'rankSpacing': 120}}}%%\n"
                 + "%%{init: {'flowchart': {'nodeSpacing': 0}}}%%");

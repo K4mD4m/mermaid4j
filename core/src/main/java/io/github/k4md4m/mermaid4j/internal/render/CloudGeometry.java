@@ -82,6 +82,20 @@ public final class CloudGeometry {
     }
 
     /**
+     * Returns how far the middle of the arcs' bounding box lies from the origin of the shape, which {@link #path}
+     * keeps at the node centre.
+     *
+     * @param width the box width
+     * @param height the box height
+     * @return the horizontal and vertical offset
+     */
+    static double[] centreOffset(double width, double height) {
+        double[] in = inner(width, height);
+        double[] e = extent(in[0], in[1]);
+        return new double[] {(e[0] + e[2]) / 2, (e[1] + e[3]) / 2};
+    }
+
+    /**
      * Builds the path, centred the way Mermaid does: the origin of the shape stays at the node centre.
      *
      * @param inner the padded label width and height

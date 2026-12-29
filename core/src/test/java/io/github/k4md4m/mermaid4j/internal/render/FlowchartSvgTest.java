@@ -654,4 +654,18 @@ class FlowchartSvgTest {
         assertTrue(path(doc, "L_A_C_0").contains("C"), path(doc, "L_A_C_0"));
         assertEquals(path(parse(Mermaid.render(chart)), "e1"), path(parse(Mermaid.render(chart + curve)), "e1"));
     }
+
+    @Test
+    void diagramCurveAppliesToDagreOnly() throws Exception {
+        String linear = "---\nconfig:\n  layout: dagre\n  flowchart:\n    curve: linear\n---\n";
+        String chart = "flowchart LR\nA e1@--> B\nA --> C\n";
+        Document doc = parse(Mermaid.render(linear + chart));
+        assertFalse(path(doc, "e1").contains("C"), path(doc, "e1"));
+        assertFalse(path(doc, "L_A_C_0").contains("C"), path(doc, "L_A_C_0"));
+        Document own = parse(Mermaid.render(linear + chart + "e1@{ curve: basis }"));
+        assertTrue(path(own, "e1").contains("C"), path(own, "e1"));
+        assertFalse(path(own, "L_A_C_0").contains("C"), path(own, "L_A_C_0"));
+        String elk = "---\nconfig:\n  flowchart:\n    curve: linear\n---\n";
+        assertEquals(Mermaid.render(chart), Mermaid.render(elk + chart));
+    }
 }

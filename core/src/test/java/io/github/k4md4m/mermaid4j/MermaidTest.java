@@ -91,6 +91,25 @@ class MermaidTest {
     }
 
     @Test
+    void drawsTheBaseTheme() throws IOException {
+        String definition = "%%{init: {'theme':'base'}}%%\nflowchart LR\n  A[One] -->|yes| B(Two)\n  B --> C{Three}";
+        String svg = Mermaid.render(definition);
+        assertTrue(svg.contains("#my-svg .node path{fill:#fff4dd;stroke:hsl(40.588,60%,83.333%);stroke-width:1px;}"));
+        double[] origin = numbers(svg, "viewBox=\"(\\S+) (\\S+) ");
+        double[] centre = numbers(svg, "id=\"my-svg-flowchart-A-\\d+\"[^>]*transform=\"translate\\(([^,]+), ([^)]+)\\)");
+        BufferedImage image = decode(Mermaid.renderPng(definition));
+        assertEquals(Math.ceil(viewBoxSize(svg)[0]), image.getWidth());
+        int y = (int) (centre[1] - origin[1]);
+        int x = (int) (centre[0] - origin[0]);
+        // Node A is at the left edge, so the pixels up to its centre belong to it or to the white margin.
+        boolean filled = false;
+        for (int i = 0; i < x; i++) {
+            filled |= (image.getRGB(i, y) & 0xFFFFFF) == 0xfff4dd;
+        }
+        assertTrue(filled);
+    }
+
+    @Test
     void wideDiagramIsScaledTo784() throws IOException {
         StringBuilder sb = new StringBuilder("flowchart LR\n  N0[Node zero]");
         for (int i = 1; i < 12; i++) {

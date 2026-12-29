@@ -152,6 +152,14 @@ class SvgInjectionTest {
     }
 
     @Test
+    void decodedMetadataEscapesAreEscapedText() {
+        String def = flow("A@{ label: \"\\x3cscript>\\u0000\\uD800\" } --> B");
+        String svg = renderRaw(def);
+        assertTrue(svg.contains("&lt;script&gt;"), "escaped script tag missing in: " + svg);
+        assertTrue(text(renderSafe(def)).contains("<script>"), "label text lost");
+    }
+
+    @Test
     void cdataEndAndAmpersandSurviveEscaped() {
         String def = flow("A[\"a ]]> b & c\"] --> B");
         String svg = renderRaw(def);

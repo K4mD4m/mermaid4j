@@ -65,12 +65,18 @@ public record FlowchartTheme(boolean defaultStyle, Ink nodeFill, Ink nodeBorder,
             new Ink("rgba(255,255,255,0.25)", new Color(255, 255, 255, 64)), ink("#F9FFFE", 0xf9fffe),
             ink("#ccc", 0xcccccc), ink("hsl(0,0%,34.41%)", 0x585858));
 
+    // The stylesheet has fractional channels; the PNG paints them rounded.
+    private static final FlowchartTheme BASE = opaqueLabels(
+            ink("#fff4dd", 0xfff4dd), ink("hsl(40.588,60%,83.333%)", 0xeeddbb), ink("#0b0b0b", 0x0b0b0b),
+            ink("hsl(220.588,100%,98.333%)", 0xf6f9ff), ink("hsl(220.588,60%,88.333%)", 0xcfdbf3),
+            ink("rgb(8.5,5.75,0)", 0x090600), ink("#333", 0x333333), ink("hsl(-79.412,100%,93.333%)", 0xf4ddff));
+
     /**
      * Returns the theme of a name.
      *
      * @param name the theme name of the diagram configuration
-     * @return the theme {@code default}, {@code neutral}, {@code forest} or {@code dark}; any other name gives the
-     *         colours of {@code redux-color}, the theme used when none is set
+     * @return the theme {@code default}, {@code neutral}, {@code forest}, {@code dark} or {@code base}; any other
+     *         name gives the colours of {@code redux-color}, the theme used when none is set
      */
     public static FlowchartTheme of(String name) {
         return switch (name) {
@@ -78,6 +84,7 @@ public record FlowchartTheme(boolean defaultStyle, Ink nodeFill, Ink nodeBorder,
             case "neutral" -> NEUTRAL;
             case "forest" -> FOREST;
             case "dark" -> DARK;
+            case "base" -> BASE;
             default -> STANDARD;
         };
     }
