@@ -140,10 +140,6 @@ final class NodeSizing {
         };
     }
 
-    /**
-     * Whether a label gets no box at all, as in Mermaid. A non-breaking space counts as text; a label with line
-     * breaks keeps its lines.
-     */
     /** The label text as shown: for Markdown labels without the emphasis markers, rows joined by a newline. */
     static String displayText(String label, LabelType labelType) {
         String text = LabelText.parse(label).displayText();
@@ -159,6 +155,10 @@ final class NodeSizing {
         return String.join("\n", rows);
     }
 
+    /**
+     * Whether a label gets no box at all, as in Mermaid. A non-breaking space counts as text; a label with line
+     * breaks keeps its lines.
+     */
     static boolean isBlankLabel(String displayText) {
         return displayText.isBlank() && displayText.indexOf('\n') < 0;
     }
