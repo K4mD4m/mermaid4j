@@ -247,14 +247,16 @@ record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble str
         return value == null ? OptionalDouble.empty() : OptionalDouble.of(value);
     }
 
-    /** A plain number clamped to 0..1, or {@code null}. */
+    /** A plain number or percentage clamped to 0..1, or {@code null}. */
     private static Double parseOpacity(String value) {
-        boolean negative = value.startsWith("-");
-        double v = number(negative ? value.substring(1) : value);
+        boolean percent = value.endsWith("%");
+        String digits = percent ? value.substring(0, value.length() - 1) : value;
+        boolean negative = digits.startsWith("-");
+        double v = number(negative ? digits.substring(1) : digits);
         if (Double.isNaN(v)) {
             return null;
         }
-        return negative ? 0 : Math.min(v, 1);
+        return negative ? 0 : Math.min(percent ? v / 100 : v, 1);
     }
 
     /** A property value with the rule that an {@code !important} value is only replaced by another one. */
@@ -352,11 +354,13 @@ record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble str
 
     private static Double parseWidth(String value) {
         String s = value.strip().toLowerCase(Locale.ROOT);
-        if (s.endsWith("px")) {
+        boolean points = s.endsWith("pt");
+        if (points || s.endsWith("px")) {
             s = s.substring(0, s.length() - 2);
         }
         double n = number(s);
-        return Double.isNaN(n) ? null : Math.min(MAX_STROKE_WIDTH, n);
+        // A point is 1/72 inch and a CSS pixel 1/96 inch.
+        return Double.isNaN(n) ? null : Math.min(MAX_STROKE_WIDTH, points ? n * 4 / 3 : n);
     }
 
     private static List<Float> parseDashes(String value) {

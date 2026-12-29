@@ -104,9 +104,25 @@ class PngStyleTest {
         assertEquals(0.5, style.strokeOpacity().orElseThrow());
         assertEquals(1, PngStyle.parse(List.of("opacity:7")).opacity().orElseThrow());
         assertEquals(0, PngStyle.parse(List.of("stroke-opacity:-2")).strokeOpacity().orElseThrow());
-        for (String bad : List.of("half", "50%", "", "-", "1e-1", "NaN")) {
+        for (String bad : List.of("half", "%", "50%%", "50 %", "", "-", "1e-1", "NaN")) {
             assertTrue(PngStyle.parse(List.of("opacity:" + bad)).opacity().isEmpty(), bad);
         }
+    }
+
+    @Test
+    void readsPointWidthsAndPercentOpacities() {
+        assertEquals(4, PngStyle.parse(List.of("stroke-width:3pt")).strokeWidth().orElseThrow());
+        assertEquals(4, PngStyle.parse(List.of("stroke-width:3PT !important")).strokeWidth().orElseThrow());
+        assertEquals(20, PngStyle.parse(List.of("stroke-width:18pt")).strokeWidth().orElseThrow());
+        assertEquals(0.5, PngStyle.parse(List.of("opacity:50%")).opacity().orElseThrow());
+        assertEquals(0.5, PngStyle.parse(List.of("fill-opacity:50%")).fillOpacity().orElseThrow());
+        assertEquals(0.5, PngStyle.parse(List.of("stroke-opacity:50%")).strokeOpacity().orElseThrow());
+        assertEquals(1, PngStyle.parse(List.of("opacity:700%")).opacity().orElseThrow());
+        assertEquals(0, PngStyle.parse(List.of("opacity:-5%")).opacity().orElseThrow());
+        for (String bad : List.of("pt", "-3pt", "3ptpx", "3em")) {
+            assertTrue(PngStyle.parse(List.of("stroke-width:" + bad)).strokeWidth().isEmpty(), bad);
+        }
+        assertTrue(PngStyle.parse(List.of("stroke-dasharray:5pt")).dashes().isEmpty());
     }
 
     @Test
