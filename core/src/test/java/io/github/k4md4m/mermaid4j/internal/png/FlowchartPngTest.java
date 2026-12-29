@@ -731,6 +731,18 @@ class FlowchartPngTest {
     }
 
     @Test
+    void personHeadCoversTheTopOfTheBody() throws IOException {
+        Rendered r = render("flowchart TD\n  A@{ shape: person, label: P }\n"
+                + "  style A fill:#ff0000,stroke:#0000ff,stroke-width:4px");
+        NodeBox box = r.layout().nodes().get(0);
+        double top = box.cy() - box.height() / 2;
+        assertEquals(0xFF0000, r.rgb(box.cx(), top + 20));
+        // the body starts 59.7 below the top; under the head its border is hidden, beside the head it shows
+        assertEquals(0xFF0000, r.rgb(box.cx(), top + 59.685));
+        assertEquals(0x0000FF, r.rgb(box.cx() + 40, top + 59.685));
+    }
+
+    @Test
     void windowDetailsKeepTheBorderColourUnderUserStyles() throws IOException {
         for (String shape : List.of("browser", "console")) {
             Rendered r = render(DEFAULT_CLASSIC + "flowchart TD\n  A@{ shape: " + shape + ", label: \"x\" }\n"

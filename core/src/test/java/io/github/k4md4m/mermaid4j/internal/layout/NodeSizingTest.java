@@ -289,6 +289,17 @@ class NodeSizingTest {
     }
 
     @Test
+    void sizesPersonLikeMermaid() {
+        assertArrayEquals(new double[] {150, 110.685, 120, 21},
+                NodeSizing.measure(NodeShape.PERSON, "Person"), 1e-6);
+        assertArrayEquals(new double[] {150, 131.685, 120, 42}, NodeSizing.measure(NodeShape.PERSON, "a<br>b"), 1e-6);
+        assertArrayEquals(new double[] {150, 152.685, 120, 63},
+                NodeSizing.measure(NodeShape.PERSON, "a<br>b<br>c"), 1e-6);
+        // without a label the width is 100 and the head shrinks with it
+        assertArrayEquals(new double[] {100, 69.79, 0, 0}, NodeSizing.measure(NodeShape.PERSON, " "), 1e-6);
+    }
+
+    @Test
     void sizesCloudLikeMermaid() {
         double[] m = NodeSizing.measure(NodeShape.CLOUD, "Cloud text");
         assertArrayEquals(CloudGeometry.box(m[2] + 15, m[3] + 15), new double[] {m[0], m[1]}, 1e-9);

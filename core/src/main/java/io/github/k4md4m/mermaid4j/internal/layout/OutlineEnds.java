@@ -6,6 +6,7 @@ import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
+import io.github.k4md4m.mermaid4j.internal.render.PersonGeometry;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -89,6 +90,7 @@ final class OutlineEnds {
             case CIRCLE, DOUBLE_CIRCLE -> circle(box, main, port, positiveSide, border);
             case TRIANGLE, FLIPPED_TRIANGLE, INV_TRAPEZOID, BOLT ->
                     polygon(corners(shape, box[2], box[3]), box, main, port, positiveSide, border);
+            case PERSON -> polygon(PersonGeometry.edgeOutline(box[2], box[3]), box, main, port, positiveSide, border);
             default -> border;
         };
     }

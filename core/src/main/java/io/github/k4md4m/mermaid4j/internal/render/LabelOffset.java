@@ -89,6 +89,8 @@ public final class LabelOffset {
             case FOLDER -> y += OutlineGeometry.folderTab(box.height()) / 2;
             // Centred in the body below the band of window details.
             case BROWSER, CONSOLE -> y += WindowShapes.band(shape) / 2;
+            // Centred in the body below the head.
+            case PERSON -> y += PersonGeometry.headDrop(box.width()) / 2;
             default -> {
             }
         }

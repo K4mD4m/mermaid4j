@@ -28,7 +28,9 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
         /** Only the top and bottom edges of the rectangle are stroked, as for the data store. */
         TOP_BOTTOM,
         /** Every edge of the closed path is stroked as its own open line with butt ends, as for the hourglass. */
-        EDGES
+        EDGES,
+        /** Each part is filled and stroked on its own, so that a later part covers the outline of an earlier one. */
+        LAYERED
     }
 
     /**
@@ -82,6 +84,7 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
             case FILLED_CIRCLE -> Ink.SOLID;
             case DATA_STORE -> Ink.TOP_BOTTOM;
             case HOURGLASS -> Ink.EDGES;
+            case PERSON -> Ink.LAYERED;
             default -> Ink.NORMAL;
         };
     }
@@ -127,6 +130,7 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
             case BANG -> List.of(OutlineGeometry.bang(width, height));
             case FOLDER -> List.of(OutlineGeometry.folder(width, height));
             case CLOUD -> List.of(CloudGeometry.path(CloudGeometry.inner(width, height)));
+            case PERSON -> List.of(PersonGeometry.body(width, height), PersonGeometry.head(width, height));
             default -> List.of(box(width, height));
         });
     }
@@ -441,11 +445,21 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
     }
 
     /**
-     * A circle around the origin.
+     * A circle centred on the vertical axis of the shape.
      *
      * @param radius the radius
+     * @param cy the centre, relative to the origin
      */
-    public record Circle(double radius) implements Part {
+    public record Circle(double radius, double cy) implements Part {
+
+        /**
+         * Creates a circle around the origin.
+         *
+         * @param radius the radius
+         */
+        public Circle(double radius) {
+            this(radius, 0);
+        }
     }
 
     /**

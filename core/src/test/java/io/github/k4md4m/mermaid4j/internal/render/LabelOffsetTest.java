@@ -80,6 +80,12 @@ class LabelOffsetTest {
     }
 
     @Test
+    void personLabelSitsInTheBody() {
+        NodeBox box = new NodeBox("A", 0, 0, 150, 110.685, 120, 21);
+        assertArrayEquals(new double[] {-60, 19.3425}, LabelOffset.topLeft(NodeShape.PERSON, box, true), 0.01);
+    }
+
+    @Test
     void windowLabelsSitBelowTheBand() {
         check(NodeShape.BROWSER, 150, 69, 120, 21, -60, -1.5);
         check(NodeShape.CONSOLE, 150, 71, 120, 21, -60, -0.5);
