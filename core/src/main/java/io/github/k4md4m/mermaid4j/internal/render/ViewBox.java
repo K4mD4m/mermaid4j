@@ -7,8 +7,9 @@ import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * The drawing area of a flowchart in diagram units: the laid-out content, grown to include the title,
@@ -30,14 +31,49 @@ public record ViewBox(double x, double y, double width, double height) {
 
     private static final double EDGE_EPSILON = 1e-6;
 
-    private static Set<String> diamondIds(Flowchart chart) {
-        Set<String> ids = new HashSet<>();
+    /** How far the bang outline lies right of and below its box, as a fraction of the box size. */
+    private static final double BANG_SHIFT = 0.02;
+
+    private static final double[] NO_SHIFT = {0, 0};
+
+    /** The offset of each node's outline from its centred box, by node id; nodes without one are left out. */
+    private static Map<String, double[]> outlineShifts(Flowchart chart, List<NodeBox> nodes) {
+        Map<String, NodeShape> shapes = new HashMap<>();
         for (FlowNode node : chart.nodes()) {
-            if (node.shape() == NodeShape.DIAMOND) {
-                ids.add(node.id());
+            shapes.put(node.id(), node.shape());
+        }
+        Map<String, double[]> shifts = new HashMap<>();
+        for (NodeBox n : nodes) {
+            NodeShape shape = shapes.get(n.id());
+            if (shape == NodeShape.DIAMOND) {
+                shifts.put(n.id(), new double[] {ShapeOutline.DIAMOND_SHIFT, 0});
+            } else if (shape == NodeShape.BANG) {
+                shifts.put(n.id(), new double[] {BANG_SHIFT * n.width(), BANG_SHIFT * n.height()});
+            } else if (shape == NodeShape.CLOUD) {
+                shifts.put(n.id(), CloudGeometry.centreOffset(n.width(), n.height()));
             }
         }
-        return ids;
+        return shifts;
+    }
+
+    /**
+     * Returns one edge of the content. It moves only when a node with a shifted outline defines it; then it is the
+     * outermost outline of all nodes, so that a centred node reaching as far is not cut.
+     *
+     * @param axis 0 for the horizontal edges, 1 for the vertical ones
+     * @param side -1 for the left or top edge, 1 for the right or bottom edge
+     */
+    private static double edge(double layoutEdge, List<NodeBox> nodes, Map<String, double[]> shifts, int axis,
+            int side) {
+        boolean shifted = false;
+        double outermost = -Double.MAX_VALUE;
+        for (NodeBox n : nodes) {
+            double boxEdge = axis == 0 ? n.cx() + side * n.width() / 2 : n.cy() + side * n.height() / 2;
+            double[] shift = shifts.getOrDefault(n.id(), NO_SHIFT);
+            outermost = Math.max(outermost, side * (boxEdge + shift[axis]));
+            shifted |= shift[axis] != 0 && Math.abs(boxEdge - layoutEdge) < EDGE_EPSILON;
+        }
+        return shifted ? side * outermost : layoutEdge;
     }
 
     /**
@@ -48,22 +84,11 @@ public record ViewBox(double x, double y, double width, double height) {
      * @return the padded view box
      */
     public static ViewBox of(Flowchart chart, Layout layout) {
-        double x = layout.x();
-        double y = layout.y();
-        double right = x + layout.width();
-        Set<String> diamonds = diamondIds(chart);
-        for (NodeBox n : layout.nodes()) {
-            if (diamonds.contains(n.id())) {
-                // The outline is shifted right, so a diamond at an edge moves that edge of the drawing.
-                if (Math.abs(n.cx() - n.width() / 2 - layout.x()) < EDGE_EPSILON) {
-                    x += ShapeOutline.DIAMOND_SHIFT;
-                }
-                if (Math.abs(n.cx() + n.width() / 2 - (layout.x() + layout.width())) < EDGE_EPSILON) {
-                    right += ShapeOutline.DIAMOND_SHIFT;
-                }
-            }
-        }
-        double bottom = y + layout.height();
+        Map<String, double[]> shifts = outlineShifts(chart, layout.nodes());
+        double x = edge(layout.x(), layout.nodes(), shifts, 0, -1);
+        double right = edge(layout.x() + layout.width(), layout.nodes(), shifts, 0, 1);
+        double y = edge(layout.y(), layout.nodes(), shifts, 1, -1);
+        double bottom = edge(layout.y() + layout.height(), layout.nodes(), shifts, 1, 1);
         if (chart.title().isPresent()) {
             double tw = TextMeasurer.width(chart.title().get(), TITLE_FONT_SIZE);
             double center = x + layout.width() / 2;
