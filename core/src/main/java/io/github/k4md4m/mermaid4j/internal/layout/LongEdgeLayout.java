@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Places a chart whose ranks are the layers of {@link CrossedLayers}, so nodes sit under their neighbours.
@@ -22,8 +23,6 @@ final class LongEdgeLayout {
 
     /** The most lane cells; the input is untrusted and the placement work grows with them. */
     static final int MAX_DUMMIES = 10_000;
-
-    private static final double PORT_MARGIN = 10;
 
     /**
      * An edge turned to run from the lower rank to the higher one.
@@ -46,15 +45,18 @@ final class LongEdgeLayout {
     private final boolean labelled;
     /** Per link, the port offsets from the start of the upper and of the lower box, without their room. */
     private final double[][] offsets;
+    /** The nodes whose ports use the whole side. */
+    private final Set<String> crowded;
     private CrossedLayers.Result placed;
 
     private LongEdgeLayout(Flowchart chart, Map<String, double[]> sizes, Map<String, double[]> room,
-            List<Link> links) {
+            List<Link> links, boolean spread) {
         cross = crossAxis(chart);
         this.sizes = sizes;
         this.room = room;
         this.links = links;
         offsets = new double[links.size()][2];
+        crowded = spread ? NaiveLayout.crowded(chart, id -> sizes.get(id)[cross]) : Set.of();
         Map<String, List<Integer>> bottoms = new HashMap<>();
         Map<String, List<Integer>> tops = new HashMap<>();
         for (int k = 0; k < links.size(); k++) {
@@ -125,7 +127,9 @@ final class LongEdgeLayout {
                 key += span;
             }
         }
-        return dummies == 0 && (!flat || links.isEmpty()) ? null : new LongEdgeLayout(chart, sizes, room, links);
+        // the ports beside the lanes of long edges are not spread
+        return dummies == 0 && (!flat || links.isEmpty()) ? null
+                : new LongEdgeLayout(chart, sizes, room, links, dummies == 0);
     }
 
     /** The axis across the layout direction: 0 for x, 1 for y. */
@@ -135,9 +139,9 @@ final class LongEdgeLayout {
 
     private void assign(Map<String, List<Integer>> sides, int end) {
         sides.forEach((id, side) -> {
-            double room = sizes.get(id)[cross] - 2 * PORT_MARGIN;
             for (int k = 0; k < side.size(); k++) {
-                offsets[side.get(k)][end] = PORT_MARGIN + room * (k + 1) / (side.size() + 1);
+                offsets[side.get(k)][end] =
+                        NaiveLayout.portOffset(sizes.get(id)[cross], k, side.size(), crowded.contains(id));
             }
         });
     }
