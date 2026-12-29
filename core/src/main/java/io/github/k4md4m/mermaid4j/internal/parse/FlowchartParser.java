@@ -379,13 +379,14 @@ public final class FlowchartParser {
     /**
      * Reads a YAML scalar on one line. A quoted value ends at its closing quote if only a comment
      * follows, and is otherwise taken as written; an unquoted one ends where a comment starts.
-     * Escapes are not decoded.
+     * The escapes of a quoted value are decoded.
      */
     private static String yamlValue(String text) {
         int end = closingQuote(text, 0);
         if (end > 0) {
             String rest = text.substring(end + 1).strip();
-            return rest.isEmpty() || rest.startsWith("#") ? text.substring(1, end) : text;
+            return rest.isEmpty() || rest.startsWith("#")
+                    ? YamlScalars.decode(text.substring(1, end), text.charAt(0)) : text;
         }
         for (int i = text.indexOf('#'); i >= 0; i = text.indexOf('#', i + 1)) {
             if (i == 0 || text.charAt(i - 1) == ' ' || text.charAt(i - 1) == '\t') {
@@ -415,7 +416,7 @@ public final class FlowchartParser {
 
     /**
      * Reads a YAML flow mapping written on one line, such as {@code {layout: dagre}}. A plain scalar
-     * becomes a string, a quoted one a {@link Quoted} without its quotes (escapes are not decoded), a nested
+     * becomes a string, a quoted one a {@link Quoted} with its escapes decoded, a nested
      * mapping a map, and a sequence an empty map, as no key uses one. One pass; nesting deeper than
      * {@link InitDirective#MAX_DEPTH} is rejected.
      */
@@ -502,7 +503,7 @@ public final class FlowchartParser {
                     throw new IllegalArgumentException("unterminated string");
                 }
                 pos = end + 1;
-                return text.substring(start + 1, end);
+                return YamlScalars.decode(text.substring(start + 1, end), first);
             }
             while (pos < text.length() && !endsPlain(pos)) {
                 pos++;
