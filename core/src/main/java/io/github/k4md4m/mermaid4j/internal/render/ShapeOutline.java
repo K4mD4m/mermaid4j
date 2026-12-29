@@ -89,7 +89,7 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
     private static List<Part> parts(NodeShape shape, double width, double height) {
         return (switch (shape) {
             case RECT, DATA_STORE, TEXT -> List.of(new Rect(-width / 2, -height / 2, width, height, 0));
-            case ROUND -> List.of(new Rect(-width / 2, -height / 2, width, height, ROUND_RADIUS));
+            case ROUND, BROWSER, CONSOLE -> List.of(new Rect(-width / 2, -height / 2, width, height, ROUND_RADIUS));
             case DIAMOND, PARALLELOGRAM, PARALLELOGRAM_ALT, TRAPEZOID, INV_TRAPEZOID, HEXAGON, NOTCHED_RECT,
                     SUBROUTINE -> List.of(polygon(shape, width, height));
             case CYLINDER -> List.of(cylinder(width, height, false));
