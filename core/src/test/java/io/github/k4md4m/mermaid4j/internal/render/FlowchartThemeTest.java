@@ -41,4 +41,36 @@ class FlowchartThemeTest {
         assertEquals("#ffffff", standard.nodeFill().css());
         assertEquals("#28253D", standard.nodeBorder().css());
     }
+
+    @Test
+    void reduxHasTheStandardColoursWithoutSubgraphPalette() {
+        FlowchartTheme redux = FlowchartTheme.of("redux");
+        FlowchartTheme standard = FlowchartTheme.of("redux-color");
+        assertFalse(redux.clusterPalette());
+        assertTrue(standard.clusterPalette());
+        assertInk("#F9F9FB", 0xf9f9fb, redux.clusterFill());
+        assertInk("#BDBCCC", 0xbdbccc, redux.clusterBorder());
+        assertEquals(standard.nodeFill(), redux.nodeFill());
+        assertEquals(standard.nodeBorder(), redux.nodeBorder());
+        assertEquals(standard.line(), redux.line());
+        assertEquals(standard.text(), redux.text());
+        assertFalse(redux.defaultStyle());
+    }
+
+    @Test
+    void reduxDarkHasTheStylesheetColours() {
+        FlowchartTheme dark = FlowchartTheme.of("redux-dark");
+        assertFalse(dark.clusterPalette());
+        assertFalse(dark.defaultStyle());
+        assertFalse(dark.shadows());
+        assertInk("#111113", 0x111113, dark.nodeFill());
+        assertInk("#FFFFFF", 0xffffff, dark.nodeBorder());
+        assertInk("#cccccc", 0xcccccc, dark.line());
+        assertInk("#1E1A2E", 0x1e1a2e, dark.clusterFill());
+        assertInk("#BDBCCC", 0xbdbccc, dark.clusterBorder());
+        assertInk("rgb(223,224,224)", 0xdfe0e0, dark.clusterTitle());
+        assertInk("#e0dfdf", 0xe0dfdf, dark.text());
+        assertInk("#ccc", 0xcccccc, dark.diagramTitle());
+        assertInk("hsl(180,1.587%,28.353%)", 0x474949, dark.labelBackground());
+    }
 }

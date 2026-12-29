@@ -774,4 +774,24 @@ class FlowchartPngTest {
             assertTrue(found, shape);
         }
     }
+
+    @Test
+    void reduxPaintsOneSubgraphColourAndTheNodeFill() throws IOException {
+        Rendered r = render("---\nconfig:\n  theme: redux\n---\nflowchart TD\n  subgraph S\n    A\n  end");
+        ClusterBox c = r.layout().clusters().get(0);
+        NodeBox n = r.layout().nodes().get(0);
+        assertEquals(0xF9F9FB, r.rgb(c.x() + 6, c.y() + c.height() / 2));
+        assertEquals(0xFFFFFF, r.rgb(n.cx() + n.width() / 2 - 6, n.cy()));
+    }
+
+    @Test
+    void reduxDarkPaintsDarkBoxesWithoutShadow() throws IOException {
+        Rendered r = render("---\nconfig:\n  theme: redux-dark\n---\nflowchart TD\n  subgraph S\n    A\n  end\n  B");
+        ClusterBox c = r.layout().clusters().get(0);
+        NodeBox a = r.layout().nodes().get(0);
+        NodeBox b = r.layout().nodes().get(1);
+        assertEquals(0x1E1A2E, r.rgb(c.x() + 6, c.y() + c.height() / 2));
+        assertEquals(0x111113, r.rgb(a.cx() + a.width() / 2 - 6, a.cy()));
+        assertEquals(WHITE, r.rgb(b.cx(), b.cy() + b.height() / 2 + 3));
+    }
 }

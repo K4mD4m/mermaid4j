@@ -127,12 +127,12 @@ public final class FlowchartSvg {
                 "#my-svg .cluster text{fill:" + title + ";}",
                 "#my-svg .cluster span{color:" + title + ";}",
                 "#my-svg .edgeLabel p{background-color:" + labelBackground + ";}",
-                "#my-svg .flowchartTitleText{text-anchor:middle;font-size:18px;fill:" + text + ";}");
+                "#my-svg .flowchartTitleText{text-anchor:middle;font-size:18px;fill:" + theme.diagramTitle().css() + ";}");
         // SVG labels are placed by their middle; HTML labels by their corner.
         if (!htmlLabels) {
             css += "#my-svg .node .label text{text-anchor:middle;}";
         }
-        return classic ? css : css + ClusterPalette.styleRules(SVG_ID);
+        return theme.clusterPalette() ? css + ClusterPalette.styleRules(SVG_ID) : css;
     }
 
     private static void title(SvgWriter w, String title, Layout layout) {
@@ -169,7 +169,7 @@ public final class FlowchartSvg {
 
     /** Returns the colour number of each subgraph; empty for a theme that has one subgraph colour. */
     private static Map<String, Integer> colorIndices(Flowchart chart) {
-        return theme(chart).defaultStyle() ? Map.of() : ClusterPalette.indices(chart);
+        return theme(chart).clusterPalette() ? ClusterPalette.indices(chart) : Map.of();
     }
 
     /** Returns the attributes with {@code data-color-id} added for a numbered subgraph. */
