@@ -487,6 +487,37 @@ class FlowchartSvgTest {
                 labelXy(head + "@{ shape: console, label: \"Some label\" }"), 1e-9);
     }
 
+    private static final String SVG_LABELS = "---\nconfig:\n  htmlLabels: false\n---\nflowchart LR\n  ";
+
+    @Test
+    void svgNodeLabelIsCentred() throws Exception {
+        assertEquals(0, labelXy(SVG_LABELS + "A[hello]")[0], 1e-9);
+        assertEquals(-1, labelXy(SVG_LABELS + "A@{ shape: doc, label: \"Hi\" }")[0], 1e-9);
+        assertEquals(5, labelXy(SVG_LABELS + "A@{ shape: win-pane, label: \"Ha\" }")[0], 1e-9);
+        assertEquals(0, labelXy(SVG_LABELS + "A@{ icon: \"fa:user\", label: \"Me\" }")[0], 1e-9);
+        String rule = "#my-svg .node .label text{text-anchor:middle;}";
+        assertTrue(svg(SVG_LABELS + "A").contains(rule));
+        assertFalse(svg("flowchart LR\n  A").contains(rule));
+    }
+
+    @Test
+    void svgEdgeLabelIsCentred() throws Exception {
+        Document doc = parse(svg(SVG_LABELS + "A -->|alpha beta| B"));
+        Element label = withClass(doc, "g", "label").stream()
+                .filter(g -> g.hasAttribute("data-id")).findFirst().orElseThrow();
+        assertTrue(label.getAttribute("transform").startsWith("translate(0, -"), label.getAttribute("transform"));
+    }
+
+    @Test
+    void svgLabelWrapsAtLayoutFontSize() throws Exception {
+        Document doc = parse(svg(SVG_LABELS + "A[\"A long first line\"]"));
+        assertEquals(1, withClass(doc, "tspan", "text-outer-tspan").size());
+        // The classic look still wraps at 16 px, unlike Mermaid: that is a separate change.
+        Document classic = parse(svg("---\nconfig:\n  htmlLabels: false\n  look: classic\n---\n"
+                + "flowchart LR\n  A[\"A long first line\"]"));
+        assertEquals(2, withClass(classic, "tspan", "text-outer-tspan").size());
+    }
+
     private static Element node(Document doc, String id) {
         return withClass(doc, "g", "node").stream()
                 .filter(g -> g.getAttribute("id").startsWith("my-svg-flowchart-" + id + "-"))
