@@ -16,9 +16,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Display text of a label: line break tags and {@code \n} become line breaks, {@code p} and {@code div} tags too,
- * formatting and link tags such as {@code <b>} are removed, entity codes such as {@code #9829;}, {@code #quot;} or {@code &amp;} are decoded and
- * Font Awesome references such as {@code fa:fa-car} are split out as icon segments.
+ * Display text of a label: line break tags and {@code \n} become line breaks, {@code p} and {@code div} tags
+ * too, formatting and link tags such as {@code <b>} are removed, entity codes such as {@code #9829;},
+ * {@code #quot;} or {@code &amp;} are decoded and Font Awesome references such as {@code fa:fa-car} are split out
+ * as icon segments.
  *
  * @param segments the text and icon segments in order
  */
@@ -86,8 +87,8 @@ public record LabelText(List<Segment> segments) {
 
     /**
      * Parses label source text. {@code br} tags (any case) and the two characters {@code \n} become line
-     * breaks and the tags of common formatting elements (such as {@code b}, {@code i} or {@code span}) are
-     * and links ({@code a}) are removed, keeping the text between them. {@code p} and {@code div} tags are
+     * breaks, and the tags of common formatting elements (such as {@code b}, {@code i} or {@code span}) and of
+     * links ({@code a}) are removed, keeping the text between them. {@code p} and {@code div} tags are
      * block boundaries: a run of them between two pieces of text gives one line break, and none at the start or
      * end of the label. Other tags stay text. All this happens before entity codes are decoded, so an escaped
      * tag stays text.
