@@ -50,8 +50,9 @@ final class DagreOutput {
 
     private static NodeBox nodeBox(FlowNode node, NodeData data, boolean classic, boolean htmlLabels) {
         double[] size = classic
-                ? ClassicNodeSizing.measure(node.shape(), node.label(), node.metadata())
-                : NodeSizing.measure(node.shape(), node.label(), node.metadata(), htmlLabels);
+                ? ClassicNodeSizing.measure(node.shape(), node.label(), node.metadata(), node.labelType())
+                : NodeSizing.measure(node.shape(), node.label(), node.metadata(), htmlLabels,
+                        node.labelType());
         return new NodeBox(node.id(), data.x, data.y, data.width, data.height, size[2], size[3]);
     }
 
