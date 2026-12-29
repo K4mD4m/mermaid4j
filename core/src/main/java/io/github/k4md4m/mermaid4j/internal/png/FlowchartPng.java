@@ -20,15 +20,18 @@ import io.github.k4md4m.mermaid4j.internal.render.EdgeHops;
 import io.github.k4md4m.mermaid4j.internal.render.LabelOffset;
 import io.github.k4md4m.mermaid4j.internal.render.ShapeOutline;
 import io.github.k4md4m.mermaid4j.internal.render.ViewBox;
+import io.github.k4md4m.mermaid4j.internal.render.WindowShapes;
 import io.github.k4md4m.mermaid4j.internal.text.LabelText;
 import io.github.k4md4m.mermaid4j.internal.text.MarkdownRows;
 import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Line2D;
+import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -286,11 +289,45 @@ public final class FlowchartPng {
                         filled ? nodeFill : NO_FILL, nodeStroke,
                         nodeStrokeWidth, flat ? ShapePainter.Shadow.NONE : shadow,
                         !flat && node != null && strokedTwice(node.shape()), budget);
+                if (node != null && (node.shape() == NodeShape.BROWSER || node.shape() == NodeShape.CONSOLE)) {
+                    drawWindowDetails(g, node.shape(), box, nodeStroke);
+                }
             }
             g.setTransform(centred);
             drawNodeLabel(g, chart, subgraphs, node, box, style);
             g.setTransform(saved);
         }
+    }
+
+    /** The band details of a browser or console, in the theme border colour whatever the node style says. */
+    private static void drawWindowDetails(Graphics2D g, NodeShape shape, NodeBox box, Color border) {
+        double left = -box.width() / 2;
+        double top = -box.height() / 2;
+        g.setColor(border);
+        if (shape == NodeShape.CONSOLE) {
+            Font font = PngFont.bold((float) WindowShapes.PROMPT_SIZE);
+            // The reference uses a monospace font: each character advances by 0.6 em.
+            double x = left + WindowShapes.INSET;
+            for (String c : new String[] {">", "_"}) {
+                g.fill(font.createGlyphVector(g.getFontRenderContext(), c)
+                        .getOutline((float) x, (float) (top + WindowShapes.PROMPT_BASELINE)));
+                x += 0.6 * WindowShapes.PROMPT_SIZE;
+            }
+            return;
+        }
+        double band = WindowShapes.band(shape);
+        g.setStroke(new BasicStroke(1f));
+        g.draw(new Line2D.Double(left, top + band, left + box.width(), top + band));
+        double r = WindowShapes.DOT_RADIUS;
+        for (int i = 0; i < 3; i++) {
+            double cx = left + WindowShapes.INSET + i * WindowShapes.DOT_PITCH;
+            g.fill(new Ellipse2D.Double(cx - r, top + band / 2 - r, 2 * r, 2 * r));
+        }
+        g.setColor(new Color(border.getRed(), border.getGreen(), border.getBlue(),
+                (int) Math.round(255 * WindowShapes.BAR_OPACITY)));
+        g.draw(new RoundRectangle2D.Double(left + WindowShapes.BAR_LEFT, top + WindowShapes.BAR_TOP,
+                box.width() - WindowShapes.BAR_MARGIN, WindowShapes.BAR_HEIGHT, 2 * WindowShapes.BAR_RADIUS,
+                2 * WindowShapes.BAR_RADIUS));
     }
 
     /** A collapsed group: rounded box, dashed separator below the title and three indicator dots. */
