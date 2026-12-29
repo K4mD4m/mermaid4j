@@ -5,6 +5,7 @@ import io.github.k4md4m.mermaid4j.internal.layout.Layout;
 import io.github.k4md4m.mermaid4j.internal.layout.NodeBox;
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
+import io.github.k4md4m.mermaid4j.internal.model.FlowchartConfig;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
 import java.util.HashMap;
@@ -13,7 +14,7 @@ import java.util.Map;
 
 /**
  * The drawing area of a flowchart in diagram units: the laid-out content, grown to include the title,
- * plus the padding Mermaid adds on every side. SVG and PNG output share it so both have the same extent.
+ * plus the configured diagram padding on every side. SVG and PNG output share it so both have the same extent.
  *
  * @param x the left edge
  * @param y the top edge
@@ -22,8 +23,6 @@ import java.util.Map;
  */
 public record ViewBox(double x, double y, double width, double height) {
 
-    /** Padding around the content, on every side. */
-    static final double PADDING = 8;
     /** Distance from the top of the layout to the title baseline. */
     public static final double TITLE_OFFSET = 37;
     private static final double TITLE_FONT_SIZE = 18;
@@ -96,6 +95,11 @@ public record ViewBox(double x, double y, double width, double height) {
             right = Math.max(right, center + tw / 2);
             y = layout.y() - TITLE_OFFSET - TITLE_ASCENT;
         }
-        return new ViewBox(x - PADDING, y - PADDING, (right - x) + 2 * PADDING, (bottom - y) + 2 * PADDING);
+        double padding = chart.config().diagramPadding();
+        // A negative padding can crop everything away, which Mermaid writes as an invalid view box.
+        if (right - x + 2 * padding <= 0 || bottom - y + 2 * padding <= 0) {
+            padding = FlowchartConfig.defaults().diagramPadding();
+        }
+        return new ViewBox(x - padding, y - padding, (right - x) + 2 * padding, (bottom - y) + 2 * padding);
     }
 }
