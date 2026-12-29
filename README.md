@@ -10,14 +10,14 @@ Coordinates (not yet released):
 
 ```kotlin
 // Gradle
-implementation("io.github.k4md4m:mermaid4j-core:0.1.0")
+implementation("io.github.k4md4m:mermaid4j:0.1.0")
 ```
 
 ```xml
 <!-- Maven -->
 <dependency>
   <groupId>io.github.k4md4m</groupId>
-  <artifactId>mermaid4j-core</artifactId>
+  <artifactId>mermaid4j</artifactId>
   <version>0.1.0</version>
 </dependency>
 ```
