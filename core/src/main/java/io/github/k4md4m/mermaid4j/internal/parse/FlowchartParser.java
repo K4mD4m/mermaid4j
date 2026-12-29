@@ -237,6 +237,7 @@ public final class FlowchartParser {
         Boolean nested = null;
         Integer nodeSpacing = null;
         Integer rankSpacing = null;
+        String curve = null;
         int k = from;
         while (k < to && !opensConfig(lines[k])) {
             k++;
@@ -278,6 +279,8 @@ public final class FlowchartParser {
                     nodeSpacing = blockSpacing(entry.get());
                 } else if (key.equals("rankSpacing")) {
                     rankSpacing = blockSpacing(entry.get());
+                } else if (key.equals("curve")) {
+                    curve = value;
                 }
             } else if (key.equals("flowchart") && entry.get().raw().startsWith("{")) {
                 Map<String, Object> flow = FlowMapping.read(entry.get().raw());
@@ -287,6 +290,8 @@ public final class FlowchartParser {
                 nested = html != null ? html : nested;
                 nodeSpacing = node != null ? node : nodeSpacing;
                 rankSpacing = rank != null ? rank : rankSpacing;
+                String name = flowString(flow, "curve");
+                curve = name != null ? name : curve;
             } else if (key.equals("look")) {
                 look = value;
             } else if (key.equals("layout")) {
@@ -297,7 +302,7 @@ public final class FlowchartParser {
                 top = parseBool(value);
             }
         }
-        return new InitDirective.Settings(look, layout, theme, top, nested, nodeSpacing, rankSpacing);
+        return new InitDirective.Settings(look, layout, theme, top, nested, nodeSpacing, rankSpacing, curve);
     }
 
     /** Returns the settings of a {@code config:} written as a flow mapping. */
@@ -305,7 +310,8 @@ public final class FlowchartParser {
         Map<?, ?> flowchart = config.get("flowchart") instanceof Map<?, ?> m ? m : Map.of();
         return new InitDirective.Settings(flowString(config, "look"), flowString(config, "layout"),
                 flowString(config, "theme"), flowHtmlLabels(config), flowHtmlLabels(flowchart),
-                flowSpacing(flowchart, "nodeSpacing"), flowSpacing(flowchart, "rankSpacing"));
+                flowSpacing(flowchart, "nodeSpacing"), flowSpacing(flowchart, "rankSpacing"),
+                flowString(flowchart, "curve"));
     }
 
     private static String flowString(Map<?, ?> mapping, String key) {
