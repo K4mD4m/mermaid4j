@@ -4,6 +4,7 @@ package io.github.k4md4m.mermaid4j.internal.parse;
 import io.github.k4md4m.mermaid4j.internal.model.FlowchartConfig;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Reads {@code %%{init: ...}%%} directives the way Mermaid's {@code detectDirective} does: the body ends at
@@ -21,28 +22,33 @@ final class InitDirective {
      */
     static final int MAX_SPACING = 10_000;
 
+    /** The curve names of Mermaid's flowchart configuration schema. */
+    private static final Set<String> CURVES = Set.of("basis", "bumpX", "bumpY", "cardinal", "catmullRom",
+            "linear", "monotoneX", "monotoneY", "natural", "step", "stepAfter", "stepBefore", "rounded");
+
     private static final String OPEN = "%%{";
     private static final String CLOSE = "}%%";
 
     /**
      * The keys a source sets; {@code null} stands for a key that is not set. The spacings are whole numbers
-     * from 0 to {@link #MAX_SPACING}.
+     * from 0 to {@link #MAX_SPACING}; the curve is the name as written.
      */
     record Settings(String look, String layout, String theme, Boolean htmlLabels, Boolean flowchartHtmlLabels,
-            Integer nodeSpacing, Integer rankSpacing) {
+            Integer nodeSpacing, Integer rankSpacing, String curve) {
 
         static final Settings NONE = new Settings(null, null, null, null, null);
 
-        /** Settings that leave the spacings unset. */
+        /** Settings that leave the spacings and the curve unset. */
         Settings(String look, String layout, String theme, Boolean htmlLabels, Boolean flowchartHtmlLabels) {
-            this(look, layout, theme, htmlLabels, flowchartHtmlLabels, null, null);
+            this(look, layout, theme, htmlLabels, flowchartHtmlLabels, null, null, null);
         }
 
         /** Returns these settings with every key that {@code other} sets taken from it. */
         Settings overriddenBy(Settings other) {
             return new Settings(pick(other.look, look), pick(other.layout, layout), pick(other.theme, theme),
                     pick(other.htmlLabels, htmlLabels), pick(other.flowchartHtmlLabels, flowchartHtmlLabels),
-                    pick(other.nodeSpacing, nodeSpacing), pick(other.rankSpacing, rankSpacing));
+                    pick(other.nodeSpacing, nodeSpacing), pick(other.rankSpacing, rankSpacing),
+                    pick(other.curve, curve));
         }
 
         /** Fills in the defaults; the global {@code htmlLabels} wins over the flowchart one. */
@@ -50,7 +56,8 @@ final class InitDirective {
             FlowchartConfig def = FlowchartConfig.defaults();
             return new FlowchartConfig(pick(look, def.look()), pick(layout, def.layout()), pick(theme, def.theme()),
                     pick(htmlLabels, pick(flowchartHtmlLabels, def.htmlLabels())),
-                    spacing(nodeSpacing, def.nodeSpacing()), spacing(rankSpacing, def.rankSpacing()));
+                    spacing(nodeSpacing, def.nodeSpacing()), spacing(rankSpacing, def.rankSpacing()),
+                    curve != null && CURVES.contains(curve) ? curve : def.curve());
         }
 
         /** As in Mermaid, 0 stands for the default too. */
@@ -138,7 +145,8 @@ final class InitDirective {
             Map<?, ?> nested = flowchart instanceof Map<?, ?> m ? m : Map.of();
             return new Settings(string(map.get("look")), string(map.get("layout")), string(map.get("theme")),
                     bool(map.get("htmlLabels")), bool(nested.get("htmlLabels")),
-                    spacing(nested.get("nodeSpacing")), spacing(nested.get("rankSpacing")));
+                    spacing(nested.get("nodeSpacing")), spacing(nested.get("rankSpacing")),
+                    string(nested.get("curve")));
         } catch (IllegalArgumentException malformed) {
             return Settings.NONE;
         }

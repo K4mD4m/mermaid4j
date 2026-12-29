@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.k4md4m.mermaid4j.Mermaid;
 import io.github.k4md4m.mermaid4j.MermaidSyntaxException;
@@ -106,6 +107,41 @@ class NodeShapesTest {
         assertMatch("A@{ label: 'x}y' }", null, "x}y");
         assertMatch("A@{ label: '5\" pipe' }", null, "5\" pipe");
         assertMatch("A@{ label: it's, shape: circle }", NodeShape.CIRCLE, "it's");
+    }
+
+    @Test
+    void decodesEscapesInQuotedMetadata() {
+        assertMatch("A@{ label: \"say \\\"hi\\\" \\\\ now\" }", null, "say \"hi\" \\ now");
+        assertMatch("A@{ label: \"a\\/b\\tc\" }", null, "a/b\tc");
+        assertMatch("A@{ label: \"caf\\u00e9 \\x41\" }", null, "caf\u00e9 A");
+        assertMatch("A@{ label: \"one\\ntwo\" }", null, "one\ntwo");
+        assertMatch("A@{ label: 'it''s ok' }", null, "it's ok");
+        assertMatch("A@{ label: 'a'', }b' }", null, "a', }b");
+        assertEquals("say \"hi\"", only("A@{ shape: rect, label: \"say \\\"hi\\\"\" }").label());
+        String svg = Mermaid.render("flowchart LR\n  A@{ label: \"one\\ntwo\" }");
+        assertTrue(svg.contains("<p>one<br/>two</p>"), svg);
+    }
+
+    @Test
+    void keepsUnknownEscapes() {
+        assertMatch("A@{ label: \"a\\qb\" }", null, "a\\qb");
+        assertMatch("A@{ label: \"\\x4\" }", null, "\\x4");
+        assertMatch("A@{ label: \"\\u00g9\" }", null, "\\u00g9");
+        assertMatch("A@{ label: \"\\u\" }", null, "\\u");
+        assertMatch("A@{ label: 'a\\nb' }", null, "a\\nb");
+        assertMatch("A@{ label: a\\tb }", null, "a\\tb");
+    }
+
+    @Test
+    void ignoresBracesAndCommasAfterAnEscapedQuote() {
+        assertMatch("A@{ label: \"a\\\"}, b\", shape: circle }", NodeShape.CIRCLE, "a\"}, b");
+        assertMatch("A@{ label: \"a\\\\\", shape: circle }", NodeShape.CIRCLE, "a\\");
+        assertEquals("\"x\"; }y", only("A@{ label: \"\\\"x\\\"; }y\" } --> B").label());
+    }
+
+    @Test
+    void acceptsDoublecircle() {
+        assertMatch("A@{ shape: doublecircle, label: \"Stop\" }", NodeShape.DOUBLE_CIRCLE, "Stop");
     }
 
     @Test

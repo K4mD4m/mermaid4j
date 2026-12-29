@@ -201,7 +201,7 @@ public final class FlowchartSvg {
             List<String> attrs = new ArrayList<>(List.of(
                     "id", SVG_ID + "-" + e.id(),
                     "d", pathData(EdgePath.of(route.points(), e.startHead(), e.endHead(),
-                            "dagre".equals(chart.config().layout()), e.metadata().getOrDefault("curve", ""),
+                            "dagre".equals(chart.config().layout()), e.metadata().getOrDefault("curve", chart.config().curve()),
                             hops.getOrDefault(position, List.of()))),
                     "class", edgeClasses(e, animated),
                     "data-edge", "true",

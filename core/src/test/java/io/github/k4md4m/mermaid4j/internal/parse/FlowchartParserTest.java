@@ -334,6 +334,20 @@ class FlowchartParserTest {
         assertEquals(10_000, frontMatterConfig("config: {flowchart: {rankSpacing: 99999999999}}").rankSpacing());
     }
 
+    @Test
+    void readsCurve() {
+        for (String head : List.of("config:\n  flowchart:\n    curve: stepBefore # x",
+                "config:\n  flowchart:\n    curve: \"stepBefore\"",
+                "config:\n  flowchart: {curve: stepBefore}",
+                "config: {flowchart: {curve: 'stepBefore'}}")) {
+            assertEquals("stepBefore", frontMatterConfig(head).curve(), head);
+        }
+        for (String head : List.of("config:\n  flowchart:\n    curve: wavy",
+                "config:\n  flowchart: {curve: wavy}", "config:\n  look: neo")) {
+            assertEquals("basis", frontMatterConfig(head).curve(), head);
+        }
+    }
+
     private static FlowchartConfig frontMatterConfig(String head) {
         return FlowchartParser.parse("---\n" + head + "\n---\nflowchart LR\n A-->B").config();
     }
