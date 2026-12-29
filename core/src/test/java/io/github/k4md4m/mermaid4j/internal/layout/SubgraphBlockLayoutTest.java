@@ -76,6 +76,16 @@ class SubgraphBlockLayoutTest {
     }
 
     @Test
+    void addsBentGapToLabelGap() {
+        List<Item> items = List.of(node("a"), node("b"), node("c"));
+        Block bent = SubgraphBlockLayout.layout(items,
+                List.of(new Link("a", "b", 21), new Link("a", "c", 21)), "TB");
+        Block straight = SubgraphBlockLayout.layout(items.subList(0, 2), List.of(new Link("a", "b", 21)), "TB");
+        assertEquals(105 + 45, bent.centers().get("b").y() - bent.centers().get("a").y(), 1e-9);
+        assertEquals(69 + 45, straight.centers().get("b").y() - straight.centers().get("a").y(), 1e-9);
+    }
+
+    @Test
     void centresMemberOnMiddleOfThreeNeighbours() {
         var items = List.of(node("a"), node("b"), node("c"), new Item("d", 152, 200));
         var links = List.of(new SubgraphBlockLayout.Link("a", "b"), new SubgraphBlockLayout.Link("a", "c"),
