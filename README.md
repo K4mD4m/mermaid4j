@@ -49,8 +49,8 @@ Malformed input throws `MermaidSyntaxException`; input over the configurable siz
 Supported diagram types: flowchart only. Sequence and class diagrams are planned.
 
 Compliance with the official mermaid-cli reference output on the test corpus (current
-`parity: 88/116, structure 115/116, geometry 108/116, image 88/116`): 88 of 116 diagrams pass every level,
-115 match in structure, 108 also in geometry, and 88 also at the image level. The image level compares the
+`parity: 112/116, structure 116/116, geometry 113/116, image 112/116`): 112 of 116 diagrams pass every level,
+116 match in structure, 113 also in geometry, and 112 also at the image level. The image level compares the
 rendered PNG with the mermaid-cli PNG by structural similarity (mean SSIM of at least 0.97, sizes within 2 px
 or 2%) and is checked only when the geometry matches. Layout is still being refined, so positions can differ
 from Mermaid's.
