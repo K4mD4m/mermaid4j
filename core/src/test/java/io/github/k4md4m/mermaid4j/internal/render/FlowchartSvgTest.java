@@ -711,4 +711,22 @@ class FlowchartSvgTest {
         String elk = "---\nconfig:\n  flowchart:\n    curve: linear\n---\n";
         assertEquals(Mermaid.render(chart), Mermaid.render(elk + chart));
     }
+
+    private static String themed(String theme) {
+        return Mermaid.render("---\nconfig:\n  theme: " + theme + "\n---\nflowchart LR\n  subgraph s\n    A\n  end");
+    }
+
+    @Test
+    void reduxThemesWriteNoSubgraphColourIds() {
+        assertFalse(themed("redux").contains("data-color-id"));
+        assertFalse(themed("redux-dark").contains("data-color-id"));
+        assertTrue(themed("redux-color").contains("data-color-id"));
+    }
+
+    @Test
+    void reduxDarkWritesItsStylesheetColours() {
+        String svg = themed("redux-dark");
+        assertTrue(svg.contains(".node rect,#my-svg .node circle,#my-svg .node polygon,#my-svg .node path{fill:#111113;stroke:#FFFFFF;"));
+        assertTrue(svg.contains(".cluster rect{fill:#1E1A2E;stroke:#BDBCCC;"));
+    }
 }

@@ -145,7 +145,7 @@ public final class FlowchartPng {
         Map<String, Integer> indices = ClusterPalette.indices(chart);
         Map<String, FlowSubgraph> subgraphs = subgraphs(chart);
         // The reference stylesheet shadows the boxes of the neo look only.
-        ShapePainter.Shadow shadow = "classic".equals(chart.config().look())
+        ShapePainter.Shadow shadow = "classic".equals(chart.config().look()) || !theme(chart).shadows()
                 ? ShapePainter.Shadow.NONE : ShapePainter.Shadow.NORMAL;
         // The model lists a nested subgraph before its parent.
         for (int i = layout.clusters().size() - 1; i >= 0; i--) {
@@ -190,9 +190,9 @@ public final class FlowchartPng {
 
     private static ClusterPalette.Pair clusterColors(Flowchart chart, Map<String, Integer> indices, String id) {
         FlowchartTheme theme = theme(chart);
-        return theme.defaultStyle()
-                ? new ClusterPalette.Pair(theme.clusterFill().color(), theme.clusterBorder().color())
-                : ClusterPalette.pair(indices.getOrDefault(id, 0));
+        return theme.clusterPalette()
+                ? ClusterPalette.pair(indices.getOrDefault(id, 0))
+                : new ClusterPalette.Pair(theme.clusterFill().color(), theme.clusterBorder().color());
     }
 
     private static Map<String, FlowSubgraph> subgraphs(Flowchart chart) {
@@ -287,7 +287,7 @@ public final class FlowchartPng {
                         : ShapePainter.Shadow.of(node.shape());
                 ShapePainter.paint(g, outline(node, box), filled ? style : style.withoutFill(),
                         filled ? nodeFill : NO_FILL, nodeStroke,
-                        nodeStrokeWidth, flat ? ShapePainter.Shadow.NONE : shadow,
+                        nodeStrokeWidth, flat || !theme.shadows() ? ShapePainter.Shadow.NONE : shadow,
                         !flat && node != null && strokedTwice(node.shape()), budget);
                 if (node != null && (node.shape() == NodeShape.BROWSER || node.shape() == NodeShape.CONSOLE)) {
                     drawWindowDetails(g, node.shape(), box, nodeStroke);

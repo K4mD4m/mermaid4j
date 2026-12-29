@@ -9,20 +9,23 @@ import java.awt.Color;
  *
  * @param defaultStyle whether the diagram is drawn like theme {@code default}: 1 px strokes, the trebuchet font
  *        stack and one colour for all subgraphs, instead of the neo look of {@code redux-color}
+ * @param clusterPalette whether subgraphs take the numbered colours of {@link ClusterPalette} ({@code redux-color})
+ * @param shadows whether the PNG casts the shadow of the neo look; it is white on a dark theme and not drawn
  * @param nodeFill the fill of nodes
  * @param nodeBorder the border of nodes
  * @param line edge lines and arrowheads
  * @param clusterFill the fill of subgraphs; {@code redux-color} paints its PNG from {@link ClusterPalette}
  * @param clusterBorder the border of subgraphs, with the same exception
  * @param clusterTitle subgraph titles
- * @param text label text and, in the SVG, the diagram title
+ * @param text label text
+ * @param diagramTitle the diagram title in the SVG
  * @param labelBackground the background of HTML edge labels
  * @param svgLabelBackground the PNG background of SVG text edge labels
  * @param mediaLabelBackground the PNG background of icon and image labels
  */
-public record FlowchartTheme(boolean defaultStyle, Ink nodeFill, Ink nodeBorder, Ink line, Ink clusterFill,
-        Ink clusterBorder, Ink clusterTitle, Ink text, Ink labelBackground, Color svgLabelBackground,
-        Color mediaLabelBackground) {
+public record FlowchartTheme(boolean defaultStyle, boolean clusterPalette, boolean shadows, Ink nodeFill,
+        Ink nodeBorder, Ink line, Ink clusterFill, Ink clusterBorder, Ink clusterTitle, Ink text, Ink diagramTitle,
+        Ink labelBackground, Color svgLabelBackground, Color mediaLabelBackground) {
 
     /**
      * One colour in both of its forms.
@@ -37,16 +40,30 @@ public record FlowchartTheme(boolean defaultStyle, Ink nodeFill, Ink nodeBorder,
     private static final Color HALF_GREY = new Color(204, 204, 204, 128);
 
     // The PNG paints subgraph titles of this theme in its text colour, not in the black of the stylesheet.
-    private static final FlowchartTheme STANDARD = new FlowchartTheme(false,
+    private static final FlowchartTheme STANDARD = new FlowchartTheme(false, true, true,
             ink("#ffffff", 0xffffff), ink("#28253D", 0x28253d), ink("#000000", 0x000000),
             ink("#F9F9FB", 0xf9f9fb), ink("#BDBCCC", 0xbdbccc), ink("#000000", 0x28253d),
-            ink("#28253D", 0x28253d), ink("hsl(-120,0%,80%)", 0xcccccc), HALF_GREY, GREY);
+            ink("#28253D", 0x28253d), ink("#28253D", 0x28253d), ink("hsl(-120,0%,80%)", 0xcccccc), HALF_GREY, GREY);
+
+    // The same stylesheet, but every subgraph has the one colour of the theme.
+    private static final FlowchartTheme REDUX = new FlowchartTheme(false, false, true, STANDARD.nodeFill,
+            STANDARD.nodeBorder, STANDARD.line, STANDARD.clusterFill, STANDARD.clusterBorder, STANDARD.clusterTitle,
+            STANDARD.text, STANDARD.diagramTitle, STANDARD.labelBackground, STANDARD.svgLabelBackground,
+            STANDARD.mediaLabelBackground);
+
+    // The stylesheet of mmdc; stroke widths and fonts are those of redux-color.
+    private static final FlowchartTheme REDUX_DARK = new FlowchartTheme(false, false, false,
+            ink("#111113", 0x111113), ink("#FFFFFF", 0xffffff), ink("#cccccc", 0xcccccc),
+            ink("#1E1A2E", 0x1e1a2e), ink("#BDBCCC", 0xbdbccc), ink("rgb(223,224,224)", 0xdfe0e0),
+            ink("#e0dfdf", 0xe0dfdf), ink("#ccc", 0xcccccc), ink("hsl(180,1.587%,28.353%)", 0x474949),
+            new Color(0x47, 0x49, 0x49, 128), new Color(0x474949));
 
     // The PNG label backgrounds are rgba(232,232,232) in the layers the reference stacks.
-    private static final FlowchartTheme DEFAULT = new FlowchartTheme(true,
+    private static final FlowchartTheme DEFAULT = new FlowchartTheme(true, false, false,
             ink("#ECECFF", 0xececff), ink("#9370DB", 0x9370db), ink("#333333", 0x333333),
             ink("#ffffde", 0xffffde), ink("#aaaa33", 0xaaaa33), ink("#333333", 0x333333),
-            ink("#333333", 0x333333), new Ink("rgba(232,232,232,0.8)", new Color(232, 232, 232, 222)),
+            ink("#333333", 0x333333), ink("#333333", 0x333333),
+            new Ink("rgba(232,232,232,0.8)", new Color(232, 232, 232, 222)),
             new Color(232, 232, 232, 102), GREY);
 
     private static final FlowchartTheme NEUTRAL = opaqueLabels(
@@ -75,7 +92,7 @@ public record FlowchartTheme(boolean defaultStyle, Ink nodeFill, Ink nodeBorder,
      * Returns the theme of a name.
      *
      * @param name the theme name of the diagram configuration
-     * @return the theme {@code default}, {@code neutral}, {@code forest}, {@code dark} or {@code base}; any other
+     * @return the theme {@code default}, {@code neutral}, {@code forest}, {@code dark} or {@code base}, {@code redux} or {@code redux-dark}; any other
      *         name gives the colours of {@code redux-color}, the theme used when none is set
      */
     public static FlowchartTheme of(String name) {
@@ -85,6 +102,8 @@ public record FlowchartTheme(boolean defaultStyle, Ink nodeFill, Ink nodeBorder,
             case "forest" -> FOREST;
             case "dark" -> DARK;
             case "base" -> BASE;
+            case "redux" -> REDUX;
+            case "redux-dark" -> REDUX_DARK;
             default -> STANDARD;
         };
     }
@@ -94,8 +113,8 @@ public record FlowchartTheme(boolean defaultStyle, Ink nodeFill, Ink nodeBorder,
             Ink clusterBorder, Ink clusterTitle, Ink text, Ink background) {
         Color c = background.color();
         // The reference draws the rect behind an SVG text label at half opacity.
-        return new FlowchartTheme(true, nodeFill, nodeBorder, line, clusterFill, clusterBorder, clusterTitle, text,
-                background, new Color(c.getRed(), c.getGreen(), c.getBlue(), 128), c);
+        return new FlowchartTheme(true, false, false, nodeFill, nodeBorder, line, clusterFill, clusterBorder,
+                clusterTitle, text, text, background, new Color(c.getRed(), c.getGreen(), c.getBlue(), 128), c);
     }
 
     private static Ink ink(String css, int rgb) {
