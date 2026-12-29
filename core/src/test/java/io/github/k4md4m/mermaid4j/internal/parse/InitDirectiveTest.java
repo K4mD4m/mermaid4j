@@ -60,6 +60,18 @@ class InitDirectiveTest {
     }
 
     @Test
+    void readsDiagramPadding() {
+        assertEquals(12.5, settings("%%{init: {'flowchart': {'diagramPadding': 12.5}}}%%").diagramPadding());
+        assertEquals(0, settings("%%{init: {'config': {'diagramPadding': 0}}}%%").toConfig().diagramPadding());
+        assertEquals(-5, settings("%%{init: {'flowchart': {'diagramPadding': -5}}}%%").diagramPadding());
+        assertEquals(10_000, settings("%%{init: {'flowchart': {'diagramPadding': 1e99}}}%%").diagramPadding());
+        for (String value : new String[] {"null", "'20'", "true", "1e999"}) {
+            InitDirective.Settings s = settings("%%{init: {'flowchart': {'diagramPadding': " + value + "}}}%%");
+            assertEquals(8, s.toConfig().diagramPadding(), value);
+        }
+    }
+
+    @Test
     void readsCurve() {
         for (String object : new String[] {"flowchart", "config"}) {
             InitDirective.Settings s = settings("%%{init: {'" + object + "': {'curve': 'linear'}}}%%");
