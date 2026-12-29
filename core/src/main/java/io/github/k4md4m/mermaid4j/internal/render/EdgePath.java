@@ -62,7 +62,8 @@ public final class EdgePath {
      * @param end the marker at the end
      * @param dagre whether the dagre layout made the route, which draws it without hops
      * @param curve the curve of the edge or of the diagram, empty if none; only a dagre route follows it: {@code linear},
-     *        {@code step}, {@code stepBefore}, {@code stepAfter}, and a B-spline for every other name
+     *        {@code step}, {@code stepBefore}, {@code stepAfter}, {@code bumpX}, {@code bumpY}, {@code monotoneX},
+     *        {@code monotoneY}, and a B-spline for every other name
      * @param hops the hops of the route, ordered along it
      * @return the commands that draw the line
      */
@@ -77,6 +78,10 @@ public final class EdgePath {
             case "step" -> step(points, 0.5);
             case "stepBefore" -> step(points, 0);
             case "stepAfter" -> step(points, 1);
+            case "bumpX" -> bump(points, true);
+            case "bumpY" -> bump(points, false);
+            case "monotoneX" -> monotoneX(points);
+            case "monotoneY" -> monotoneY(points);
             default -> basis(points);
         };
     }
@@ -218,6 +223,88 @@ public final class EdgePath {
             path.add(new Command(Kind.LINE, points.get(points.size() - 1)));
         }
         return path;
+    }
+
+    /**
+     * S-shaped curves from point to point, as d3's bump curves draw them: each leaves and arrives along x
+     * if {@code alongX}, else along y.
+     */
+    private static List<Command> bump(List<Point> points, boolean alongX) {
+        List<Command> path = new ArrayList<>();
+        path.add(new Command(Kind.MOVE, points.get(0)));
+        for (int i = 1; i < points.size(); i++) {
+            Point a = points.get(i - 1);
+            Point b = points.get(i);
+            double x = (a.x() + b.x()) / 2;
+            double y = (a.y() + b.y()) / 2;
+            path.add(new Command(Kind.CUBIC, alongX ? new Point(x, a.y()) : new Point(a.x(), y),
+                    alongX ? new Point(x, b.y()) : new Point(b.x(), y), b));
+        }
+        return path;
+    }
+
+    /**
+     * A cubic spline through the points that does not overshoot in y between them, as d3's
+     * {@code curveMonotoneX} draws it.
+     */
+    private static List<Command> monotoneX(List<Point> points) {
+        // A repeated point has no slope, so d3 skips it.
+        List<Point> p = new ArrayList<>();
+        for (Point q : points) {
+            if (p.isEmpty() || q.x() != p.get(p.size() - 1).x() || q.y() != p.get(p.size() - 1).y()) {
+                p.add(q);
+            }
+        }
+        List<Command> path = new ArrayList<>();
+        path.add(new Command(Kind.MOVE, p.get(0)));
+        int n = p.size();
+        if (n == 2) {
+            path.add(new Command(Kind.LINE, p.get(1)));
+        }
+        if (n < 3) {
+            return path;
+        }
+        double t0 = endSlope(p.get(0), p.get(1), slope(p.get(0), p.get(1), p.get(2)));
+        for (int i = 1; i < n; i++) {
+            Point a = p.get(i - 1);
+            Point b = p.get(i);
+            double t1 = i < n - 1 ? slope(a, b, p.get(i + 1)) : endSlope(a, b, t0);
+            double dx = (b.x() - a.x()) / 3;
+            path.add(new Command(Kind.CUBIC, new Point(a.x() + dx, a.y() + dx * t0),
+                    new Point(b.x() - dx, b.y() - dx * t1), b));
+            t0 = t1;
+        }
+        return path;
+    }
+
+    /** {@link #monotoneX} with x and y exchanged, as d3's {@code curveMonotoneY} draws it. */
+    private static List<Command> monotoneY(List<Point> points) {
+        return monotoneX(points.stream().map(EdgePath::swap).toList()).stream()
+                .map(c -> new Command(c.kind(), c.points().stream().map(EdgePath::swap).toList(), c.hop()))
+                .toList();
+    }
+
+    private static Point swap(Point p) {
+        return new Point(p.y(), p.x());
+    }
+
+    // The slope at b, between a and c (Steffen 1990). Where x stands still, the sign of the zero step keeps
+    // the infinite slope on the side the line runs to; 0 where no slope is defined.
+    private static double slope(Point a, Point b, Point c) {
+        double h0 = b.x() - a.x();
+        double h1 = c.x() - b.x();
+        double s0 = (b.y() - a.y()) / (h0 != 0 ? h0 : h1 < 0 ? -0.0 : 0.0);
+        double s1 = (c.y() - b.y()) / (h1 != 0 ? h1 : h0 < 0 ? -0.0 : 0.0);
+        double mean = (s0 * h1 + s1 * h0) / (h0 + h1);
+        double t = ((s0 < 0 ? -1 : 1) + (s1 < 0 ? -1 : 1))
+                * Math.min(Math.min(Math.abs(s0), Math.abs(s1)), 0.5 * Math.abs(mean));
+        return Double.isNaN(t) ? 0 : t;
+    }
+
+    // The slope at the free end of the piece from a to b, given the slope t at its other end.
+    private static double endSlope(Point a, Point b, double t) {
+        double h = b.x() - a.x();
+        return h != 0 ? (3 * (b.y() - a.y()) / h - t) / 2 : t;
     }
 
     /** A uniform cubic B-spline through the points, as d3's {@code curveBasis} draws it. */

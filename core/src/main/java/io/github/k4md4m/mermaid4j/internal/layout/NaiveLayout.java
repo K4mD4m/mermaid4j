@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.k4md4m.mermaid4j.internal.layout;
 
+import io.github.k4md4m.mermaid4j.internal.model.ArrowHead;
 import io.github.k4md4m.mermaid4j.internal.model.Direction;
 import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
@@ -20,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.ToDoubleFunction;
 
 /**
  * The layout of a flowchart. A chart that asks for the dagre layout gets it, when {@link DagreLayout} takes it.
@@ -44,6 +46,8 @@ public final class NaiveLayout {
     /** The part of a node side, both ends together, that the ends of its self-loops stay out of. */
     private static final double LOOP_MARGINS = 24;
     private static final double PORT_MARGIN = 10;
+    /** Mermaid leaves a side with fewer arrowheads alone, however close they are. */
+    private static final int FEWEST_ARROWHEADS_TO_SPREAD = 3;
     private static final double NODE_WRAP = 120;
     private static final double COLLAPSED_MIN_WIDTH = 80;
     private static final double COLLAPSED_SEPARATOR_GAP = 8;
@@ -956,7 +960,8 @@ public final class NaiveLayout {
     }
 
     /**
-     * Spreads the edges that leave or enter the same side of a node evenly along that side, like Mermaid's ports.
+     * Spreads the edges that leave or enter the same side of a node evenly along that side, like Mermaid's ports;
+     * on a {@link #crowded} node they use the whole side.
      * Returns the cross-axis coordinate of each edge end, keyed {@code <edge>:from} or {@code <edge>:to}; edges
      * between nodes of the same rank and self-loops get no entry.
      */
@@ -983,6 +988,7 @@ public final class NaiveLayout {
             sides.computeIfAbsent(edge.to() + other, k -> new ArrayList<>())
                     .add(new double[] {i, 1, from[cross] + from[cross + 2] / 2});
         }
+        Set<String> crowded = crowded(chart, id -> boxes.get(id)[cross + 2]);
         Map<String, Double> ports = new HashMap<>();
         for (Map.Entry<String, List<double[]>> side : sides.entrySet()) {
             List<double[]> ends = side.getValue();
@@ -991,7 +997,7 @@ public final class NaiveLayout {
             double[] box = boxes.get(id);
             int n = ends.size();
             for (int k = 0; k < n; k++) {
-                double pos = box[cross] + PORT_MARGIN + (box[cross + 2] - 2 * PORT_MARGIN) * (k + 1) / (n + 1);
+                double pos = box[cross] + portOffset(box[cross + 2], k, n, crowded.contains(id));
                 ports.put((int) ends.get(k)[0] + (ends.get(k)[1] == 0 ? ":from" : ":to"), pos);
             }
         }
@@ -999,6 +1005,76 @@ public final class NaiveLayout {
             lanes.overridePorts(ports, boxes);
         }
         return ports;
+    }
+
+    /**
+     * The distance of port {@code k} of {@code n} from the start of a node side. A crowded node gives its outer
+     * ports the corners of the side; a single port stays in the middle either way.
+     */
+    static double portOffset(double side, int k, int n, boolean crowded) {
+        double room = side - 2 * PORT_MARGIN;
+        return PORT_MARGIN + (crowded && n > 1 ? room * k / (n - 1) : room * (k + 1) / (n + 1));
+    }
+
+    /**
+     * The nodes whose arrowheads would overlap, as Mermaid picks them: the edges into a node, or those out of
+     * it, carry at least three markers and their ports would be closer than the widest of those. Every edge end
+     * takes a port, with a marker or without.
+     *
+     * @param side the length of the node side the edges meet, by node id
+     */
+    static Set<String> crowded(Flowchart chart, ToDoubleFunction<String> side) {
+        Map<String, Ends> entering = new HashMap<>();
+        Map<String, Ends> leaving = new HashMap<>();
+        for (FlowEdge edge : chart.edges()) {
+            if (edge.from().equals(edge.to())) {
+                continue;
+            }
+            // the looks and animations without marker margins draw smaller markers
+            boolean margin = "neo".equals(chart.config().look()) && !edge.animated(chart.classDefs());
+            entering.computeIfAbsent(edge.to(), id -> new Ends()).add(markerExtent(edge.endHead(), false, margin));
+            leaving.computeIfAbsent(edge.from(), id -> new Ends()).add(markerExtent(edge.startHead(), true, margin));
+        }
+        Set<String> crowded = new HashSet<>();
+        for (FlowNode node : chart.nodes()) {
+            for (Ends ends : Arrays.asList(entering.get(node.id()), leaving.get(node.id()))) {
+                if (ends != null && ends.arrowheads >= FEWEST_ARROWHEADS_TO_SPREAD
+                        && (side.applyAsDouble(node.id()) - 2 * PORT_MARGIN) / (ends.ports + 1) < ends.extent) {
+                    crowded.add(node.id());
+                }
+            }
+        }
+        return crowded;
+    }
+
+    /** The edge ends on one side of a node. */
+    private static final class Ends {
+
+        private int ports;
+        private int arrowheads;
+        /** The widest marker among the arrowheads. */
+        private double extent;
+
+        private void add(double marker) {
+            ports++;
+            if (marker > 0) {
+                arrowheads++;
+                extent = Math.max(extent, marker);
+            }
+        }
+    }
+
+    /**
+     * How far a marker reaches across its edge, 0 for none. The neo look draws its markers with a margin, and
+     * there the one at the start of a path has a scale of its own.
+     */
+    private static double markerExtent(ArrowHead head, boolean start, boolean margin) {
+        return switch (head) {
+            case NONE -> 0;
+            case POINT -> !margin ? 8 : start ? 14 : 12.8;
+            case CIRCLE -> margin ? 14 : 11;
+            case CROSS -> margin ? 12 : 11;
+        };
     }
 
     /**

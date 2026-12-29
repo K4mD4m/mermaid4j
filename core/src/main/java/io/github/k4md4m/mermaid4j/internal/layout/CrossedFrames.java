@@ -17,15 +17,15 @@ import java.util.Set;
 /**
  * Turns crossed subgraphs into blocks of the outer layout, as ELK does: the interior is laid
  * out by {@link SubgraphBlocks#crossedInterior} and the block is the frame plus a margin on every side along
- * the layer axis that has a port.
+ * the layer axis that has a port. A crossed subgraph is laid out in the direction of the chart: as in ELK, a
+ * direction of its own has no effect.
  *
  * <p>A subgraph feedback edge between members of two crossed subgraphs goes to the outer layout reversed and is
  * routed back in its own direction.
  *
  * <p>Nothing is framed, and the whole chart is left to the outer layout, when there is any other subgraph
  * feedback edge, a feedback edge would share its port line with another edge between the same frames, or a crossed
- * subgraph is a member of another subgraph, contains a self-contained one or declares a direction of its own that
- * differs from the chart.
+ * subgraph is a member of another subgraph or contains a self-contained one.
  *
  * @param blocks the padded blocks by subgraph id
  * @param edges the edges of the outer layout: ends inside a block moved to the block, edges within one
@@ -359,9 +359,6 @@ record CrossedFrames(Map<String, SubgraphBlocks.Block> blocks, List<FlowEdge> ed
                 continue;
             }
             if (isMember(sub.id(), chart)) {
-                return false;
-            }
-            if (sub.direction().isPresent() && sub.direction().get() != chart.direction()) {
                 return false;
             }
             for (String member : sub.members()) {
