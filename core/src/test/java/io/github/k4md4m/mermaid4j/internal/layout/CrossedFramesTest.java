@@ -4,6 +4,7 @@ package io.github.k4md4m.mermaid4j.internal.layout;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.k4md4m.mermaid4j.Mermaid;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.parse.FlowchartParser;
 import java.util.HashMap;
@@ -378,16 +379,79 @@ class CrossedFramesTest {
     }
 
     @Test
-    void differingDirectionTakesFallback() {
-        CrossedFrames result = frames("""
-                flowchart TB
+    void ignoresOwnDirectionOfCrossedSubgraph() {
+        String source = """
+                flowchart %s
+                    X --> C
+                    subgraph one [Backend]
+                    direction %s
+                    C --> D
+                    end
+                    D --> Y
+                """;
+        for (String[] c : new String[][] {{"TD", "LR"}, {"TD", "BT"}, {"LR", "TB"}, {"RL", "TB"}}) {
+            assertSameAsWithoutDirection(source.formatted(c[0], c[1]));
+        }
+        String svg = Mermaid.render(source.formatted("TD", "LR"));
+        assertTrue(svg.contains(" 216 392\""), svg.substring(0, 300));
+    }
+
+    @Test
+    void ignoresOwnDirectionUnderTitleWiderThanMembers() {
+        assertSameAsWithoutDirection("""
+                flowchart RL
+                    X --> C
+                    subgraph one [A very very long subgraph title that is much wider than nodes]
+                    direction TB
+                    C --> D
+                    end
+                """);
+    }
+
+    @Test
+    void keepsOwnDirectionOfSelfContainedSubgraphBesideCrossedOne() {
+        Layout layout = NaiveLayout.layout(FlowchartParser.parse("""
+                flowchart TD
+                    X --> C
                     subgraph one
                     direction LR
-                    a1-->a2
+                    C --> D
                     end
-                    x-->a1
-                """);
-        assertTrue(result.blocks().isEmpty());
+                    subgraph two
+                    direction LR
+                    E --> F
+                    end
+                """));
+        Map<String, NodeBox> nodes = new HashMap<>();
+        layout.nodes().forEach(n -> nodes.put(n.id(), n));
+        assertEquals(nodes.get("C").cx(), nodes.get("D").cx(), 1);
+        assertEquals(nodes.get("E").cy(), nodes.get("F").cy(), 1);
+    }
+
+    @Test
+    void crossedSubgraphWithNestedOneStillTakesFallback() {
+        for (String edge : List.of("x-->a1", "x-->b1")) {
+            CrossedFrames result = frames("""
+                    flowchart TB
+                        subgraph one
+                        direction LR
+                        subgraph two
+                        direction BT
+                        b1-->b2
+                        end
+                        a1
+                        end
+                        %s
+                    """.formatted(edge));
+            assertTrue(result.blocks().isEmpty(), edge);
+        }
+    }
+
+    private static void assertSameAsWithoutDirection(String source) {
+        Layout own = NaiveLayout.layout(FlowchartParser.parse(source));
+        Layout plain = NaiveLayout.layout(FlowchartParser.parse(source.replaceAll("direction \\w+", "")));
+        assertEquals(plain.nodes(), own.nodes(), source);
+        assertEquals(plain.clusters(), own.clusters(), source);
     }
 
     @Test
