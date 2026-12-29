@@ -223,7 +223,8 @@ final class SubgraphBlockLayout {
      * of a member (13 px from it) that has a leaving edge declared later or that the crossing precedes. Members
      * that an entering line leads to stand after the other members of their layer. A member with several
      * neighbours on one side is centred on the middle one, or between the two middle ones; the other members
-     * keep their place. When a member with an entering line is one of two successors of its predecessor, the
+     * keep their place. In a chain, with one member in every layer, no edge that skips a layer and no long-edge
+     * dummy, all members share the axis of the largest one. When a member with an entering line is one of two successors of its predecessor, the
      * line runs straight into it and the predecessor is straight with its other successor.
      *
      * @param items the members in declaration order
@@ -267,6 +268,9 @@ final class SubgraphBlockLayout {
         }
         Map<String, Double> center = pack(ordered, dummies, known, rank, size, layers);
         centre(ordered, links, dummies, known, rank, center, size, layers);
+        if (items.size() == layers && dummies.stream().allMatch(List::isEmpty) && joinsAdjacentLayers(links, rank)) {
+            straighten(items, center, size);
+        }
         List<Double> ports = new ArrayList<>();
         double min = Double.POSITIVE_INFINITY;
         double max = Double.NEGATIVE_INFINITY;
@@ -296,6 +300,30 @@ final class SubgraphBlockLayout {
         }
         double cross = max - min;
         return new CrossedBlock(horizontal ? new Block(centers, main, cross) : new Block(centers, cross, main), shifted);
+    }
+
+    /** Whether no edge between members skips a layer: such an edge needs its members off one axis. */
+    private static boolean joinsAdjacentLayers(List<Link> links, Map<String, Integer> rank) {
+        for (Link link : links) {
+            Integer a = rank.get(link.from());
+            Integer b = rank.get(link.to());
+            if (a != null && b != null && Math.abs(a - b) > 1) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Puts the members of a chain, one per layer, on the axis of the largest one, so that no edge bends. */
+    private static void straighten(List<Item> items, Map<String, Double> center, Map<String, Double> size) {
+        String largest = null;
+        for (Item item : items) {
+            if (largest == null || size.get(item.id()) > size.get(largest)) {
+                largest = item.id();
+            }
+        }
+        double axis = center.getOrDefault(largest, 0.0);
+        center.replaceAll((id, old) -> axis);
     }
 
     /** Creates the long-edge dummies of one crossing and links them into the chain. */

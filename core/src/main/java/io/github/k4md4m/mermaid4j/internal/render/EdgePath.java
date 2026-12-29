@@ -11,7 +11,7 @@ import java.util.Optional;
 
 /**
  * The geometry of the line of an edge: shortened under an arrow head, then with rounded bends and hops, or,
- * for the dagre layout, as the curve the edge names.
+ * for the dagre layout, as the curve of the edge or of the diagram.
  */
 public final class EdgePath {
 
@@ -61,7 +61,7 @@ public final class EdgePath {
      * @param start the marker at the start
      * @param end the marker at the end
      * @param dagre whether the dagre layout made the route, which draws it without hops
-     * @param curve the curve the edge names, empty if none; only a dagre route follows it: {@code linear},
+     * @param curve the curve of the edge or of the diagram, empty if none; only a dagre route follows it: {@code linear},
      *        {@code step}, {@code stepBefore}, {@code stepAfter}, and a B-spline for every other name
      * @param hops the hops of the route, ordered along it
      * @return the commands that draw the line

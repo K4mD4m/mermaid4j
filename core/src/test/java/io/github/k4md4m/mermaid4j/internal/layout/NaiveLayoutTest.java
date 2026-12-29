@@ -395,6 +395,14 @@ class NaiveLayoutTest {
     }
 
     @Test
+    void keepsAChainThatEntersASubgraphOnOneLine() {
+        Layout l = layout("flowchart LR\n  A[One] --> B[Two]\n  subgraph g [Group]\n    B --> C{Three}\n  end");
+        assertEquals(node(l, "A").cy(), node(l, "B").cy(), 1e-6);
+        assertEquals(node(l, "B").cy(), node(l, "C").cy(), 1e-6);
+        assertEquals(597, l.width(), 1);
+    }
+
+    @Test
     void placesSubgraphBlocksInReverseDeclarationOrderAcrossTheDirection() {
         Layout l = layout("flowchart LR\n  subgraph One\n    a --> b\n  end\n  subgraph Two\n    c --> d\n  end");
         assertTrue(node(l, "c").cy() < node(l, "a").cy());
