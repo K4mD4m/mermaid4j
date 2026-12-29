@@ -43,6 +43,10 @@ The canvas is limited to `RenderOptions.maxPngPixels()` (16777216 by default); a
 `MermaidLimitException` before any memory is allocated for it. Node, edge,
 subgraph and title labels are drawn into the PNG.
 
+PNG text uses the bundled Recursive font, which covers Latin scripts, including accented letters. Characters
+it lacks, such as Cyrillic, Chinese, Japanese, Korean, Arabic and emoji, are drawn as empty boxes; most Greek
+letters are missing too. SVG output keeps the text as it is, so the viewer's fonts apply.
+
 Malformed input throws `MermaidSyntaxException`; input over the configurable size limits throws
 `MermaidLimitException`. Both are unchecked.
 
