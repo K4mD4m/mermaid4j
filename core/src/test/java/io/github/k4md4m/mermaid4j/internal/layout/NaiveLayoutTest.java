@@ -322,6 +322,126 @@ class NaiveLayoutTest {
     }
 
     @Test
+    void spreadsThreeArrowheadsIntoOneSide() {
+        Layout l = layout("flowchart LR\n  A --> E\n  B --> E\n  C --> E");
+
+        assertEndYs(l, 107, 119.5, 132);
+    }
+
+    @Test
+    void spreadsFourArrowheadsIntoOneSide() {
+        Layout l = layout("flowchart LR\n  A --> E\n  B --> E\n  C --> E\n  D --> E");
+
+        assertEndYs(l, 149.5, 157 + 5.0 / 6, 166 + 1.0 / 6, 174.5);
+    }
+
+    @Test
+    void spreadsBothSidesOfACrowdedNode() {
+        Layout l = layout("flowchart LR\n  A --> E\n  B --> E\n  C --> E\n  E --> F\n  E --> G\n  E --> H");
+        NodeBox e = node(l, "E");
+
+        for (int k = 0; k < 3; k++) {
+            double y = e.cy() + (k - 1) * (e.height() - 20) / 2;
+            assertEquals(y, end(l, k).y(), 1e-6);
+            assertEquals(y, l.edges().get(3 + k).points().get(0).y(), 1e-6);
+        }
+    }
+
+    @Test
+    void spreadsTheOtherSideOfACrowdedNodeWithoutArrowheadsThere() {
+        Layout l = layout("flowchart LR\n  A --> E\n  B --> E\n  C --> E\n  E --- F\n  E --- G");
+        NodeBox e = node(l, "E");
+
+        assertEquals(e.cy() - e.height() / 2 + 10, l.edges().get(3).points().get(0).y(), 1e-6);
+        assertEquals(e.cy() + e.height() / 2 - 10, l.edges().get(4).points().get(0).y(), 1e-6);
+    }
+
+    @Test
+    void spreadsCrossesAndCircles() {
+        for (String link : List.of("--x", "--o", "x--x", "o--o")) {
+            String chart = "flowchart LR\n  A " + link + " E\n  B " + link + " E\n  C " + link + " E";
+
+            assertOuterPortsInCorners(layout(chart));
+        }
+    }
+
+    @Test
+    void spreadsCrowdedPortsInTopBottomAndWithSubgraphs() {
+        // the node is 152 wide, so it takes ten ports to bring them closer than an arrowhead
+        String edges = "\n  A --> E\n  B --> E\n  C --> E\n  D --> E\n  F --> E\n  G --> E\n  H --> E"
+                + "\n  I --> E\n  J --> E\n  K --> E";
+        for (String chart : List.of("flowchart TB" + edges, "flowchart TB" + edges + "\n  subgraph S\n  Z\n  end")) {
+            Layout l = layout(chart);
+            NodeBox e = node(l, "E");
+
+            assertEquals(e.cx() - e.width() / 2 + 10, end(l, 0).x(), 1e-6);
+            assertEquals(e.cx() + e.width() / 2 - 10, end(l, 9).x(), 1e-6);
+        }
+    }
+
+    @Test
+    void countsABackEdgeOnTheSideItEnters() {
+        Layout l = layout("flowchart LR\n  A --> E\n  B --> E\n  E --> C\n  C --> E");
+        NodeBox e = node(l, "E");
+
+        assertEquals(e.cy() - e.height() / 2 + 10, end(l, 0).y(), 1e-6);
+        assertEquals(e.cy() + e.height() / 2 - 10, end(l, 1).y(), 1e-6);
+    }
+
+    @Test
+    void keepsThePortsOfOpenLinks() {
+        assertEvenPorts(layout("flowchart LR\n  A --- E\n  B --- E\n  C --- E"));
+        assertEvenPorts(layout("flowchart LR\n  A --> E\n  B --> E\n  C --- E"));
+    }
+
+    @Test
+    void keepsThePortsOfOutgoingArrows() {
+        // the markers are at the far ends, so E has no arrowhead on this side
+        Layout l = layout("flowchart LR\n  E --> A\n  E --> B\n  E --> C");
+        NodeBox e = node(l, "E");
+
+        assertEquals(e.cy() - (e.height() - 20) / 4, l.edges().get(0).points().get(0).y(), 1e-6);
+    }
+
+    @Test
+    void keepsThePortsOfATallNode() {
+        assertEvenPorts(layout("flowchart LR\n  E[a<br>b<br>c]\n  A --> E\n  B --> E\n  C --> E"));
+    }
+
+    @Test
+    void comparesTheGapWithTheMarkersTheLookDraws() {
+        // two text lines leave a gap of 11.5 px: narrower than the neo arrowhead, wider than the plain one
+        String chart = "flowchart LR\n  E[a<br>b]\n  A e1@--> E\n  B e2@--> E\n  C e3@--> E";
+        NodeBox e = node(layout(chart), "E");
+
+        assertEndYs(layout(chart), e.cy() - (e.height() - 20) / 2, e.cy(), e.cy() + (e.height() - 20) / 2);
+        assertEvenPorts(layout("---\nconfig:\n  look: classic\n---\n" + chart));
+        assertEvenPorts(layout(chart + "\n  e1@{ animate: true }\n  e2@{ animate: true }\n  e3@{ animate: true }"));
+    }
+
+    private static Point end(Layout l, int edge) {
+        List<Point> points = l.edges().get(edge).points();
+        return points.get(points.size() - 1);
+    }
+
+    private static void assertEndYs(Layout l, double... ys) {
+        for (int k = 0; k < ys.length; k++) {
+            assertEquals(ys[k], end(l, k).y(), 1e-6);
+        }
+    }
+
+    private static void assertOuterPortsInCorners(Layout l) {
+        NodeBox e = node(l, "E");
+        assertEndYs(l, e.cy() - e.height() / 2 + 10, e.cy(), e.cy() + e.height() / 2 - 10);
+    }
+
+    private static void assertEvenPorts(Layout l) {
+        NodeBox e = node(l, "E");
+        double gap = (e.height() - 20) / 4;
+        assertEndYs(l, e.cy() - gap, e.cy(), e.cy() + gap);
+    }
+
+    @Test
     void diamondEdgeEndsSitOnTheOutlineAtThePort() {
         Layout l = layout("flowchart TD\n A{x} --> B\n A --> C\n A --> D");
         NodeBox a = l.nodes().get(0);
