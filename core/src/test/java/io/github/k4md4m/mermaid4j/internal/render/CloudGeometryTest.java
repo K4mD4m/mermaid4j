@@ -21,4 +21,10 @@ class CloudGeometryTest {
             assertArrayEquals(inner, CloudGeometry.inner(box[0], box[1]), 0.01);
         }
     }
+
+    @Test
+    void centreOffsetIsTheMiddleOfTheArcsBox() {
+        double[] box = CloudGeometry.box(127, 36);
+        assertArrayEquals(new double[] {3.16, 1.87}, CloudGeometry.centreOffset(box[0], box[1]), 0.01);
+    }
 }
