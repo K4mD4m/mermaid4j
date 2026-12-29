@@ -97,6 +97,13 @@ record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble str
                 underline, lineThrough);
     }
 
+    /** This style without its fill colour, for shapes that are never filled. */
+    PngStyle withoutFill() {
+        return new PngStyle(Optional.empty(), stroke, strokeWidth, dashes, color,
+                opacity, strokeOpacity, fillOpacity, bold, italic,
+                underline, lineThrough);
+    }
+
     /**
      * Converts a dash list for {@code BasicStroke}.
      *
