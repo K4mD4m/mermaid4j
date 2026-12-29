@@ -41,8 +41,9 @@ public final class NaiveLayout {
     private static final double FONT_SIZE = 14;
     private static final double EDGE_LABEL_WRAP = 200;
     private static final double SVG_LABEL_PADDING = 4;
-    /** How far each self-loop of a node reaches past the one inside it; also the room it takes in the rank. */
+    /** The free space between the line of a self-loop and the node, or the loop or label inside it. */
     private static final double LOOP_OFFSET = 20;
+    private static final double LOOP_LABEL_GAP = 4;
     /** The part of a node side, both ends together, that the ends of its self-loops stay out of. */
     private static final double LOOP_MARGINS = 24;
     private static final double PORT_MARGIN = 10;
@@ -280,20 +281,33 @@ public final class NaiveLayout {
 
     /**
      * The room to keep free {before, after} each placed node, across the direction. Self-loops take room
-     * before their node. Loops of subgraph members get none: the frames are not laid out around them.
+     * before their node, labels included. Loops of subgraph members get none: the frames are not laid out
+     * around them.
      */
     private static Map<String, double[]> loopRoom(Flowchart chart, Set<String> placed) {
         Set<String> members = new HashSet<>();
         for (FlowSubgraph sub : chart.subgraphs()) {
             members.addAll(sub.members());
         }
+        boolean vertical = chart.direction() == Direction.TB || chart.direction() == Direction.BT;
         Map<String, double[]> room = new HashMap<>();
-        loopCounts(chart).forEach((id, count) -> {
-            if (placed.contains(id) && !members.contains(id)) {
-                room.put(id, new double[] {count * LOOP_OFFSET, 0});
+        for (FlowEdge e : chart.edges()) {
+            if (e.from().equals(e.to()) && placed.contains(e.from()) && !members.contains(e.from())) {
+                double[] free = room.computeIfAbsent(e.from(), id -> new double[2]);
+                free[0] = loopReach(free[0], rankLabelSize(e, chart.config().htmlLabels())[vertical ? 0 : 1]);
             }
-        });
+        }
         return room;
+    }
+
+    /**
+     * How far a self-loop and its label reach from the node side.
+     *
+     * @param inner how far the loops it goes around reach
+     * @param label the size of its label across the direction, 0 without a label
+     */
+    private static double loopReach(double inner, double label) {
+        return inner + LOOP_OFFSET + (label > 0 ? LOOP_LABEL_GAP + label : 0);
     }
 
     /** Places the nodes with the given gaps, then the subgraphs and blocks, and moves the content to the origin. */
@@ -844,6 +858,7 @@ public final class NaiveLayout {
         List<Integer> atPort = new ArrayList<>();
         Map<String, Integer> loops = loopCounts(chart);
         Map<String, Integer> drawnLoops = new HashMap<>();
+        Map<String, Double> loopReaches = new HashMap<>();
         for (int i = 0; i < chart.edges().size(); i++) {
             FlowEdge edge = chart.edges().get(i);
             double[] from = boxes.get(edge.from());
@@ -855,9 +870,20 @@ public final class NaiveLayout {
             boolean ported = false;
             boolean framed = false;
             LabelRows.Lane lane = labelLanes.get(i);
+            double[] label = rankLabelSize(edge, chart.config().htmlLabels());
+            Point beside = null;
             if (edge.from().equals(edge.to())) {
                 int inside = drawnLoops.merge(edge.from(), 1, Integer::sum) - 1;
-                points = loop(from, vertical, inside, loops.get(edge.from()));
+                double inner = loopReaches.getOrDefault(edge.from(), 0.0);
+                double across = label[vertical ? 0 : 1];
+                points = loop(from, vertical, inside, loops.get(edge.from()), inner + LOOP_OFFSET);
+                loopReaches.put(edge.from(), loopReach(inner, across));
+                if (across > 0) {
+                    // Mermaid ends the label just before the line of its loop
+                    double near = from[vertical ? 0 : 1];
+                    beside = onAxes(near - inner - LOOP_OFFSET - LOOP_LABEL_GAP - across / 2,
+                            center(from, vertical ? 1 : 0), vertical);
+                }
             } else {
                 Double fp = ports.get(i + ":from");
                 Double tp = ports.get(i + ":to");
@@ -893,7 +919,6 @@ public final class NaiveLayout {
                 // Mermaid centres the label across the gap on the main axis, at the target end's cross coordinate.
                 mid = vertical ? new Point(b.x(), mid.y()) : new Point(mid.x(), b.y());
             }
-            double[] label = rankLabelSize(edge, chart.config().htmlLabels());
             Point onLane = lanes == null ? null : lanes.label(i, labelRows, ports, boxes);
             if (onLane != null) {
                 mid = onRoute(points, vertical, onLane);
@@ -911,7 +936,9 @@ public final class NaiveLayout {
             if (lane != null) {
                 mid = lane.label();
             }
-            if (!vertical && !edge.label().isEmpty()) {
+            if (beside != null) {
+                mid = beside;
+            } else if (!vertical && !edge.label().isEmpty()) {
                 // Mermaid's ELK layout of horizontal flows places the label box 0.5 px above the edge line.
                 mid = new Point(mid.x(), mid.y() - 0.5);
             }
@@ -1217,12 +1244,13 @@ public final class NaiveLayout {
     /**
      * A self-loop on the left side of the box when the chart runs top-bottom, on the top side when it runs
      * left-right, as Mermaid draws it. The ends of all loops of the node are spread evenly over the side, and
-     * each loop goes around the ones declared before it.
+     * each loop goes around the ones declared before it and their labels.
      *
      * @param inside how many loops of the node this one goes around
      * @param count how many loops the node has
+     * @param reach how far the line of this loop lies from the node side
      */
-    private static List<Point> loop(double[] box, boolean vertical, int inside, int count) {
+    private static List<Point> loop(double[] box, boolean vertical, int inside, int count, double reach) {
         int cross = vertical ? 0 : 1;
         int main = 1 - cross;
         double side = box[main + 2];
@@ -1230,7 +1258,7 @@ public final class NaiveLayout {
         double span = side > LOOP_MARGINS ? side - LOOP_MARGINS : side;
         double half = (inside + 0.5) * span / (2 * count + 1);
         double near = box[cross];
-        double far = near - LOOP_OFFSET * (inside + 1);
+        double far = near - reach;
         double first = center(box, main) - half;
         double second = center(box, main) + half;
         return List.of(onAxes(near, first, vertical), onAxes(far, first, vertical),
