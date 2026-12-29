@@ -95,8 +95,9 @@ final class DagreInput {
 
     private static NodeData nodeData(FlowNode node, boolean classic, Flowchart chart) {
         double[] measured = classic
-                ? ClassicNodeSizing.measure(node.shape(), node.label(), node.metadata())
-                : NodeSizing.measure(node.shape(), node.label(), node.metadata(), chart.config().htmlLabels());
+                ? ClassicNodeSizing.measure(node.shape(), node.label(), node.metadata(), node.labelType())
+                : NodeSizing.measure(node.shape(), node.label(), node.metadata(), chart.config().htmlLabels(),
+                        node.labelType());
         // no subgraph has a direction of its own here
         double[] size = NodeSizing.acrossFlow(node.shape(), measured, chart.direction());
         NodeData data = new NodeData();
