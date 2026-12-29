@@ -140,4 +140,37 @@ class SubgraphBlockLayoutTest {
         assertEquals(354, block.width(), 1e-9);
         assertEquals(150, block.height(), 1e-9);
     }
+
+    @Test
+    void centresAChainWithAnEnteringEdge() {
+        assertStraightChain(new SubgraphBlockLayout.Crossing("a", true), "LR");
+        assertStraightChain(new SubgraphBlockLayout.Crossing("a", true), "TB");
+    }
+
+    @Test
+    void centresAChainWithALeavingEdge() {
+        assertStraightChain(new SubgraphBlockLayout.Crossing("c", false), "LR");
+        assertStraightChain(new SubgraphBlockLayout.Crossing("c", false), "TB");
+    }
+
+    private static void assertStraightChain(SubgraphBlockLayout.Crossing crossing, String direction) {
+        var items = List.of(new Item("a", 60, 40), new Item("b", 140, 90), new Item("c", 100, 60));
+        var placed = SubgraphBlockLayout.layoutCrossed(items,
+                List.of(new Link("a", "b"), new Link("b", "c")), List.of(crossing), direction);
+        boolean horizontal = direction.equals("LR");
+        double axis = horizontal ? 45 : 70;
+        for (int i = 0; i < items.size(); i++) {
+            Item item = items.get(i);
+            Point at = placed.block().centers().get(item.id());
+            assertEquals(axis, horizontal ? at.y() : at.x(), 1e-9);
+            if (i > 0) {
+                Item previous = items.get(i - 1);
+                Point before = placed.block().centers().get(previous.id());
+                double gap = horizontal ? at.x() - item.width() / 2 - (before.x() + previous.width() / 2)
+                        : at.y() - item.height() / 2 - (before.y() + previous.height() / 2);
+                assertEquals(24, gap, 1e-9);
+            }
+        }
+        assertEquals(List.of(axis), placed.ports());
+    }
 }
