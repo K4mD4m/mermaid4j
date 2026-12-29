@@ -2,11 +2,11 @@
 
 Render [Mermaid](https://mermaid.js.org/) diagrams to SVG and PNG in pure Java: no browser, no Node.js, no external service.
 
-> **Status: early development.** Nothing is published yet; the first release (0.1.0) covers flowcharts only.
+> **Status: early development.** Version 0.1.0 covers flowcharts only, and the API may change before 1.0.
 
 ## Usage
 
-Coordinates (not yet released):
+The library is published to Maven Central:
 
 ```kotlin
 // Gradle
