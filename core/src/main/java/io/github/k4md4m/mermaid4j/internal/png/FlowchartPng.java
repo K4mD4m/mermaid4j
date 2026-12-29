@@ -282,7 +282,8 @@ public final class FlowchartPng {
                 boolean filled = node == null || ShapeOutline.isFilled(node.shape());
                 ShapePainter.Shadow shadow = node == null ? ShapePainter.Shadow.NORMAL
                         : ShapePainter.Shadow.of(node.shape());
-                ShapePainter.paint(g, outline(node, box), style, filled ? nodeFill : NO_FILL, nodeStroke,
+                ShapePainter.paint(g, outline(node, box), filled ? style : style.withoutFill(),
+                        filled ? nodeFill : NO_FILL, nodeStroke,
                         nodeStrokeWidth, flat ? ShapePainter.Shadow.NONE : shadow,
                         !flat && node != null && strokedTwice(node.shape()), budget);
             }

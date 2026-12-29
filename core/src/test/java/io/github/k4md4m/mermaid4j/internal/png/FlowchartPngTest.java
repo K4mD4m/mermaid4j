@@ -128,6 +128,28 @@ class FlowchartPngTest {
     }
 
     @Test
+    void bracesStayUnfilledWithAFillStyle() throws IOException {
+        for (String shape : List.of("brace", "brace-r", "braces")) {
+            BufferedImage image = render("flowchart LR\n  A@{ shape: " + shape + ", label: \"Note\" }\n"
+                    + "  style A fill:#ff0000,stroke:#0000ff").image();
+            int red = 0;
+            int blue = 0;
+            for (int y = 0; y < image.getHeight(); y++) {
+                for (int x = 0; x < image.getWidth(); x++) {
+                    int rgb = image.getRGB(x, y);
+                    if (channel(rgb, 16) > 200 && channel(rgb, 8) < 100 && channel(rgb, 0) < 100) {
+                        red++;
+                    } else if (channel(rgb, 0) > 200 && channel(rgb, 16) < 100 && channel(rgb, 8) < 100) {
+                        blue++;
+                    }
+                }
+            }
+            assertEquals(0, red, shape);
+            assertTrue(blue > 0, shape);
+        }
+    }
+
+    @Test
     void fillsMediaLabelBackgroundWithoutVerticalPadding() throws IOException {
         Rendered r = render("flowchart TD\n  A@{ icon: \"fa:user\", form: \"square\", label: \"User Icon\", "
                 + "pos: \"t\", h: 60 }");

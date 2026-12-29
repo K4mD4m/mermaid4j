@@ -74,7 +74,7 @@ final class NodeShapes {
             "PARALLELOGRAM_ALT lean-l lean-left out-in",
             "TRAPEZOID trap-b priority trapezoid-bottom trapezoid",
             "INV_TRAPEZOID trap-t manual trapezoid-top inv-trapezoid",
-            "DOUBLE_CIRCLE dbl-circ double-circle",
+            "DOUBLE_CIRCLE dbl-circ double-circle doublecircle",
             "TEXT text",
             "NOTCHED_RECT notch-rect card notched-rectangle",
             "LINED_RECT lin-rect lined-rectangle lined-process lin-proc shaded-process",
@@ -156,7 +156,7 @@ final class NodeShapes {
     /**
      * Returns the index of the first {@code stop} outside quotes, or -1. A quote opens only at
      * the start of a key or value, so that of {@code it's} is literal, and only the same quote
-     * closes it.
+     * closes it, unless escaped as in YAML.
      */
     private static int find(String text, int from, char stop) {
         char quote = 0;
@@ -165,7 +165,11 @@ final class NodeShapes {
         for (int k = from; k < text.length(); k++) {
             char c = text.charAt(k);
             if (quote != 0) {
-                quote = c == quote ? 0 : quote;
+                if (quote == '"' && c == '\\' || c == '\'' && text.startsWith("''", k)) {
+                    k++;
+                } else if (c == quote) {
+                    quote = 0;
+                }
             } else if (c == stop) {
                 return k;
             } else if (atStart && (c == '"' || c == '\'')) {
@@ -181,10 +185,58 @@ final class NodeShapes {
         return -1;
     }
 
+    /** Strips the quotes of a quoted YAML scalar and resolves its escapes. */
     private static String unquote(String s) {
-        boolean quoted = s.length() >= 2 && (s.startsWith("\"") && s.endsWith("\"")
-                || s.startsWith("'") && s.endsWith("'"));
-        return quoted ? s.substring(1, s.length() - 1) : s;
+        boolean doubled = s.startsWith("\"") && s.endsWith("\"");
+        if (s.length() < 2 || !doubled && !(s.startsWith("'") && s.endsWith("'"))) {
+            return s;
+        }
+        String inner = s.substring(1, s.length() - 1);
+        return doubled ? unescape(inner) : inner.replace("''", "'");
+    }
+
+    /** Resolves the escapes of a double-quoted scalar; unknown or incomplete ones stay as written. */
+    private static String unescape(String s) {
+        StringBuilder out = new StringBuilder(s.length());
+        for (int k = 0; k < s.length(); k++) {
+            char c = s.charAt(k);
+            if (c != '\\' || k + 1 == s.length()) {
+                out.append(c);
+                continue;
+            }
+            char next = s.charAt(++k);
+            int digits = next == 'x' ? 2 : next == 'u' ? 4 : 0;
+            int code = hex(s, k + 1, digits);
+            if (code >= 0) {
+                out.append((char) code);
+                k += digits;
+                continue;
+            }
+            switch (next) {
+                case '"', '\\', '/' -> out.append(next);
+                case 'n' -> out.append('\n');
+                case 't' -> out.append('\t');
+                default -> out.append(c).append(next);
+            }
+        }
+        return out.toString();
+    }
+
+    /** Returns the value of exactly {@code digits} hex digits at {@code from}, or -1. */
+    private static int hex(String s, int from, int digits) {
+        if (digits == 0 || from + digits > s.length()) {
+            return -1;
+        }
+        int value = 0;
+        for (int k = from; k < from + digits; k++) {
+            char c = s.charAt(k);
+            int digit = c < 0x80 ? Character.digit(c, 16) : -1;
+            if (digit < 0) {
+                return -1;
+            }
+            value = value * 16 + digit;
+        }
+        return value;
     }
 
     private static Match fields(String body, int end) {
@@ -203,8 +255,11 @@ final class NodeShapes {
             }
             String key = unquote(pair.substring(0, colon).strip());
             String raw = pair.substring(colon + 1).strip();
-            // Labels.of also drops the backticks inside double quotes.
-            String value = raw.startsWith("'") ? unquote(raw) : Labels.of(raw).text();
+            String value = unquote(raw);
+            if (raw.startsWith("\"")) {
+                // Labels.ofInner drops the backticks inside double quotes.
+                value = Labels.ofInner(value).text();
+            }
             if (key.equals("shape")) {
                 shape = value;
             } else if (key.equals("label")) {
