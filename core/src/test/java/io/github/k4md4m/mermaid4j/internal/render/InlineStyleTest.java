@@ -141,6 +141,23 @@ class InlineStyleTest {
     }
 
     @Test
+    void keepsPointWidthsAndPercentOpacities() {
+        assertEquals("stroke-width:2pt !important", of("stroke-width:2pt").shape());
+        assertEquals("stroke-width:1.5pt !important", of("stroke-width:1.5PT !important").outline());
+        assertEquals("opacity:50% !important;fill-opacity:.5% !important;stroke-opacity:100% !important",
+                of("opacity:50%", "fill-opacity:.5%", "stroke-opacity:100%").shape());
+        assertEquals("opacity:0 !important", of("opacity:-50%").shape());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"stroke-width:pt", "stroke-width:-2pt", "stroke-width:2 pt", "stroke-width:2ptpx",
+        "stroke-width:2pxpt", "stroke-width:2%", "stroke-width:0000000000001pt", "stroke-dasharray:5pt",
+        "stroke-dasharray:5%"})
+    void rejectsOtherUnits(String declaration) {
+        assertEquals("", of(declaration).shape());
+    }
+
+    @Test
     void keepsFillOpacity() {
         String expected = "fill-opacity:0.2 !important";
         FlowNode node = new FlowNode("A", NodeShape.RECT, "A", List.of(), List.of("fill-opacity:0.2"));
@@ -160,7 +177,8 @@ class InlineStyleTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"0.5px", "-0.5px", "- 1", "url(x)", "0.5;fill:red", "", "+1", "50%", "1e3", "0000000000001"})
+    @ValueSource(strings = {"0.5px", "-0.5px", "- 1", "url(x)", "0.5;fill:red", "", "+1", "1e3", "0000000000001",
+        "%", "-%", "50%%", "50 %", "+50%", "1e1%", "0000000000001%", "50%;fill:red", "50pt"})
     void rejectsInvalidOpacity(String value) {
         assertEquals("", of("opacity:" + value, "stroke-opacity:" + value).shape());
     }
