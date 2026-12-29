@@ -16,8 +16,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Display text of a label: line break tags and {@code \n} become line breaks, formatting tags such as
- * {@code <b>} are removed, entity codes such as {@code #9829;}, {@code #quot;} or {@code &amp;} are decoded and
+ * Display text of a label: line break tags and {@code \n} become line breaks, {@code p} and {@code div} tags too,
+ * formatting and link tags such as {@code <b>} are removed, entity codes such as {@code #9829;}, {@code #quot;} or {@code &amp;} are decoded and
  * Font Awesome references such as {@code fa:fa-car} are split out as icon segments.
  *
  * @param segments the text and icon segments in order
@@ -67,11 +67,14 @@ public record LabelText(List<Segment> segments) {
     /** A {@code br} tag, or a backslash followed by an n. */
     private static final Pattern LINE_BREAK = Pattern.compile(BR_TAG + "|\\\\n");
     /**
-     * An opening or closing tag of an HTML formatting element, whose content the browser shows. As in
+     * An opening or closing tag of an HTML formatting or link element, whose content the browser shows. As in
      * {@link #BR_TAG}, excluding {@code <} from the attributes keeps the scan linear.
      */
     private static final Pattern FORMATTING_TAG = Pattern.compile(
-            "(?i:</?(?:b|strong|i|em|u|s|del|ins|mark|small|big|sub|sup|code|kbd|span|font)(?:[\\s/][^<>]*+)?>)");
+            "(?i:</?(?:a|b|strong|i|em|u|s|del|ins|mark|small|big|sub|sup|code|kbd|span|font)(?:[\\s/][^<>]*+)?>)");
+    /** An opening or closing {@code p} or {@code div} tag; linear for the same reason as {@link #BR_TAG}. */
+    private static final Pattern BLOCK_TAG = Pattern.compile("(?i:</?(?:p|div)(?:[\\s/][^<>]*+)?>)");
+
     /**
      * Creates a label text.
      *
@@ -84,15 +87,17 @@ public record LabelText(List<Segment> segments) {
     /**
      * Parses label source text. {@code br} tags (any case) and the two characters {@code \n} become line
      * breaks and the tags of common formatting elements (such as {@code b}, {@code i} or {@code span}) are
-     * removed, keeping the text between them; other tags stay text. Both happen before entity codes are
-     * decoded, so an escaped tag stays text.
+     * and links ({@code a}) are removed, keeping the text between them. {@code p} and {@code div} tags are
+     * block boundaries: a run of them between two pieces of text gives one line break, and none at the start or
+     * end of the label. Other tags stay text. All this happens before entity codes are decoded, so an escaped
+     * tag stays text.
      *
      * @param source the label as written in the diagram
      * @return the decoded segments
      */
     public static LabelText parse(String source) {
         String lines = LINE_BREAK.matcher(source).replaceAll("\n");
-        String decoded = decodeEntities(FORMATTING_TAG.matcher(lines).replaceAll(""));
+        String decoded = decodeEntities(breakAtBlocks(FORMATTING_TAG.matcher(lines).replaceAll("")));
         List<Segment> out = new ArrayList<>();
         Matcher m = ICON.matcher(decoded);
         int last = 0;
@@ -107,6 +112,38 @@ public record LabelText(List<Segment> segments) {
             out.add(new Text(decoded.substring(last)));
         }
         return new LabelText(out);
+    }
+
+    /** Puts each run of text between block tags on its own row. */
+    private static String breakAtBlocks(String text) {
+        String[] parts = BLOCK_TAG.split(text, -1);
+        if (parts.length == 1) {
+            return text;
+        }
+        List<String> rows = new ArrayList<>();
+        for (int i = 0; i < parts.length; i++) {
+            String row = trimBlanks(parts[i]);
+            if (row.isEmpty()) {
+                continue;
+            }
+            // A line break right before a block tag ends its row, which the tag does anyway.
+            boolean redundant = i < parts.length - 1 && row.endsWith("\n");
+            rows.add(redundant ? row.substring(0, row.length() - 1) : row);
+        }
+        return String.join("\n", rows);
+    }
+
+    /** Removes spaces and tabs, but not line breaks, from both ends. */
+    private static String trimBlanks(String text) {
+        int start = 0;
+        int end = text.length();
+        while (start < end && (text.charAt(start) == ' ' || text.charAt(start) == '\t')) {
+            start++;
+        }
+        while (end > start && (text.charAt(end - 1) == ' ' || text.charAt(end - 1) == '\t')) {
+            end--;
+        }
+        return text.substring(start, end);
     }
 
     /**

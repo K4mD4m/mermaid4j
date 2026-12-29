@@ -127,8 +127,8 @@ class LabelTextTest {
                 "<b>open", "open",
                 "stray</b>", "stray",
                 "a < b > c", "a < b > c",
-                "List<String> <script> <img src=x> <div> <bold>",
-                "List<String> <script> <img src=x> <div> <bold>",
+                "List<String> <script> <img src=x> <pre> <bold>",
+                "List<String> <script> <img src=x> <pre> <bold>",
                 "#lt;b#gt;", "<b>");
         cases.forEach((source, text) -> assertEquals(text, LabelText.parse(source).plainText(), source));
         for (String source : new String[] {"<b ".repeat(30_000), "<b " + "a".repeat(100_000)}) {
@@ -150,6 +150,37 @@ class LabelTextTest {
     @Timeout(value = 3, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void readsUnclosedLineBreakTagsInLinearTime() {
         for (String source : new String[] {"<br " + "a".repeat(100_000), "<br ".repeat(25_000)}) {
+            assertEquals(source, LabelText.parse(source).plainText());
+        }
+    }
+
+    @Test
+    void removesLinkTags() {
+        Map<String, String> cases = Map.of(
+                "see <a href='https://example.com' target='_blank'>docs</a> now", "see docs now",
+                "<A HREF=\"javascript:alert(1)\">x</A>", "x",
+                "&lt;a&gt; #lt;/a#gt;", "<a> </a>",
+                "<abbr>x", "<abbr>x");
+        cases.forEach((source, text) -> assertEquals(text, LabelText.parse(source).plainText(), source));
+    }
+
+    @Test
+    @Timeout(value = 3, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsBlockTagsAsLineBreaks() {
+        Map<String, String> cases = Map.ofEntries(
+                Map.entry("<p>Para one</p>", "Para one"),
+                Map.entry("one<p>two</p>three", "one\ntwo\nthree"),
+                Map.entry("<p>a</p><p>b</p>", "a\nb"),
+                Map.entry("<P class='x'>a</P> <div>b</DIV>", "a\nb"),
+                Map.entry("<p>One</p>two", "One\ntwo"),
+                Map.entry("x<br/><p>y</p>", "x\ny"),
+                Map.entry("a</p><br><p>b", "a\n\nb"),
+                Map.entry("<p></p>z", "z"),
+                Map.entry("<div>one two</div>", "one two"),
+                Map.entry("&lt;p&gt;a", "<p>a"),
+                Map.entry("a<pre>b", "a<pre>b"));
+        cases.forEach((source, text) -> assertEquals(text, LabelText.parse(source).plainText(), source));
+        for (String source : new String[] {"<p ".repeat(30_000), "<p " + "a".repeat(100_000)}) {
             assertEquals(source, LabelText.parse(source).plainText());
         }
     }
