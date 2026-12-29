@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.k4md4m.mermaid4j.internal.render;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -473,6 +474,17 @@ class FlowchartSvgTest {
         List<Element> words = withClass(doc, "tspan", "text-inner-tspan");
         assertEquals("normal", words.get(0).getAttribute("font-weight"));
         assertEquals("bold", words.get(1).getAttribute("font-weight"));
+    }
+
+    @Test
+    void windowTextLabelsSitBelowTheBandWithoutHtmlLabels() throws Exception {
+        String head = "---\nconfig:\n  htmlLabels: false\n---\nflowchart LR\n  A";
+        double[] plain = labelXy(head + "[Some label]");
+        // As with HTML labels, the text box is centred in the body below the band: half the band lower.
+        assertArrayEquals(new double[] {plain[0], plain[1] + 9},
+                labelXy(head + "@{ shape: browser, label: \"Some label\" }"), 1e-9);
+        assertArrayEquals(new double[] {plain[0], plain[1] + 10},
+                labelXy(head + "@{ shape: console, label: \"Some label\" }"), 1e-9);
     }
 
     private static Element node(Document doc, String id) {

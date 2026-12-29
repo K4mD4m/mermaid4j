@@ -78,4 +78,10 @@ class LabelOffsetTest {
         check(NodeShape.FOLDER, 150, 59.16, 120, 21, -60, -6.42);
         check(NodeShape.FOLDER, 90, 38, 0, 0, 0, 4);
     }
+
+    @Test
+    void windowLabelsSitBelowTheBand() {
+        check(NodeShape.BROWSER, 150, 69, 120, 21, -60, -1.5);
+        check(NodeShape.CONSOLE, 150, 71, 120, 21, -60, -0.5);
+    }
 }

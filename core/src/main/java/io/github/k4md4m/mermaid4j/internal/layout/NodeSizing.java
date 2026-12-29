@@ -4,6 +4,7 @@ package io.github.k4md4m.mermaid4j.internal.layout;
 import io.github.k4md4m.mermaid4j.internal.model.Direction;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.render.CloudGeometry;
+import io.github.k4md4m.mermaid4j.internal.render.WindowShapes;
 import io.github.k4md4m.mermaid4j.internal.text.LabelText;
 import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
 import java.util.List;
@@ -114,6 +115,7 @@ final class NodeSizing {
             case BANG -> bang(lw, lh);
             case FOLDER -> folder(lw, lh);
             case CLOUD -> cloud(lw, lh);
+            case BROWSER, CONSOLE -> new double[] {Math.max(lw + 30, 90), lh + 30 + WindowShapes.band(shape), lw, lh};
             default -> new double[] {lw + 32, lh + 24, lw, lh};
         };
     }

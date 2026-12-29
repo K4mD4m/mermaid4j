@@ -729,4 +729,28 @@ class FlowchartPngTest {
         assertEquals(WHITE, r.rgb(right, top + 4));
         assertEquals(0xFF0000, r.rgb(right, top + 14));
     }
+
+    @Test
+    void windowDetailsKeepTheBorderColourUnderUserStyles() throws IOException {
+        for (String shape : List.of("browser", "console")) {
+            Rendered r = render(DEFAULT_CLASSIC + "flowchart TD\n  A@{ shape: " + shape + ", label: \"x\" }\n"
+                    + "  style A fill:#ffffff,stroke:#000000");
+            NodeBox a = r.layout().nodes().get(0);
+            double left = a.cx() - a.width() / 2;
+            double top = a.cy() - a.height() / 2;
+            // The browser's bar line, or the area of the console prompt.
+            double[] area = shape.equals("browser")
+                    ? new double[] {a.cx(), top + 17, a.cx() + 1, top + 19}
+                    : new double[] {left + 12, top + 5, left + 28, top + 19};
+            boolean found = false;
+            for (double y = area[1]; y <= area[3]; y += 0.5) {
+                for (double x = area[0]; x <= area[2]; x += 0.5) {
+                    int rgb = r.rgb(x, y);
+                    // The default theme border is a purple, #9370DB.
+                    found |= channel(rgb, 0) > channel(rgb, 16) + 20 && channel(rgb, 16) > channel(rgb, 8) + 10;
+                }
+            }
+            assertTrue(found, shape);
+        }
+    }
 }
