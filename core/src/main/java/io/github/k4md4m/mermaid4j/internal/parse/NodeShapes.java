@@ -153,25 +153,51 @@ final class NodeShapes {
         return close < 0 ? null : fields(text.substring(pos + 2, close), close + 1);
     }
 
-    /**
-     * Returns the index of the first {@code stop} outside quotes, or -1. A quote opens only at
-     * the start of a key or value, so that of {@code it's} is literal, and only the same quote
-     * closes it, unless escaped as in YAML.
-     */
+    /** Returns the index of the first {@code stop} outside quotes, or -1. */
     private static int find(String text, int from, char stop) {
-        char quote = 0;
-        boolean atStart = true;
-        boolean inValue = false;
+        QuoteScan scan = new QuoteScan();
         for (int k = from; k < text.length(); k++) {
+            if (text.charAt(k) == stop && scan.outside()) {
+                return k;
+            }
+            scan.read(text, k);
+        }
+        return -1;
+    }
+
+    /**
+     * Follows the quotes of metadata, one character at a time. A quote opens only at the start of
+     * a key or value, so that of {@code it's} is literal, and only the same quote closes it, unless
+     * escaped as in YAML.
+     */
+    static final class QuoteScan {
+
+        private char quote;
+        private boolean escaped;
+        private boolean atStart = true;
+        private boolean inValue;
+
+        /** Returns whether the next character is outside quotes. */
+        boolean outside() {
+            return quote == 0;
+        }
+
+        /** Returns whether the next character is inside a single-quoted string. */
+        boolean inSingleQuotes() {
+            return quote == '\'';
+        }
+
+        /** Reads the character at {@code k}. */
+        void read(String text, int k) {
             char c = text.charAt(k);
-            if (quote != 0) {
+            if (escaped) {
+                escaped = false;
+            } else if (quote != 0) {
                 if (quote == '"' && c == '\\' || c == '\'' && text.startsWith("''", k)) {
-                    k++;
+                    escaped = true;
                 } else if (c == quote) {
                     quote = 0;
                 }
-            } else if (c == stop) {
-                return k;
             } else if (atStart && (c == '"' || c == '\'')) {
                 quote = c;
                 atStart = false;
@@ -182,7 +208,6 @@ final class NodeShapes {
                 atStart = false;
             }
         }
-        return -1;
     }
 
     /** Strips the quotes of a quoted YAML scalar and resolves its escapes. */
