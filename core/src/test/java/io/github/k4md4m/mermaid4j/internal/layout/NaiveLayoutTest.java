@@ -144,6 +144,69 @@ class NaiveLayoutTest {
     }
 
     @Test
+    void placesASelfLoopLabelBesideTheLoop() {
+        for (String direction : new String[] {"TD", "LR"}) {
+            boolean vertical = direction.equals("TD");
+            String source = "flowchart " + direction + "\n B -->|again| B";
+            Layout l = layout(source);
+            EdgeRoute loop = edge(l, 0);
+            double size = vertical ? loop.labelWidth() : loop.labelHeight();
+            NodeBox b = node(l, "B");
+            double near = vertical ? b.cx() - b.width() / 2 : b.cy() - b.height() / 2;
+            double line = cross(loop.points().get(1), vertical);
+            assertEquals(near - 20, line, 1e-9, direction);
+            // the label ends 4 px before the line, so it covers neither the line nor the node
+            assertEquals(line - 4, cross(loop.label(), vertical) + size / 2, 1e-9, direction);
+            assertEquals(vertical ? b.cy() : b.cx(), vertical ? loop.label().y() : loop.label().x(), 1e-9);
+            assertEquals(12, cross(loop.label(), vertical) - size / 2, 1e-9, direction);
+            ViewBox view = ViewBox.of(FlowchartParser.parse(source), l);
+            // mermaid-cli draws these 230 px wide and 106 px high
+            assertEquals(vertical ? 230 : 106, vertical ? view.width() : view.height(), 1.5, direction);
+        }
+    }
+
+    @Test
+    void nestsTwoLabelledSelfLoops() {
+        for (String direction : new String[] {"TD", "LR"}) {
+            boolean vertical = direction.equals("TD");
+            Layout l = layout("flowchart " + direction + "\n B -->|again| B\n B -->|or so| B");
+            NodeBox b = node(l, "B");
+            double at = vertical ? b.cx() - b.width() / 2 : b.cy() - b.height() / 2;
+            for (int i = 0; i < 2; i++) {
+                EdgeRoute loop = edge(l, i);
+                double size = vertical ? loop.labelWidth() : loop.labelHeight();
+                double line = cross(loop.points().get(1), vertical);
+                assertEquals(at - 20, line, 1e-9, direction + " line " + i);
+                assertEquals(line - 4 - size / 2, cross(loop.label(), vertical), 1e-9, direction + " label " + i);
+                at = line - 4 - size;
+            }
+            assertEquals(12, at, 1e-9, direction);
+        }
+    }
+
+    @Test
+    void startsTheNextLoopPastAnUnlabelledLoopAndALabel() {
+        Layout l = layout("flowchart TD\n B --> B\n B -->|or so| B\n B --> B");
+        NodeBox b = node(l, "B");
+        double near = b.cx() - b.width() / 2;
+        assertEquals(near - 20, edge(l, 0).points().get(1).x(), 1e-9);
+        assertEquals(near - 40, edge(l, 1).points().get(1).x(), 1e-9);
+        assertEquals(near - 40 - 4 - edge(l, 1).labelWidth() - 20, edge(l, 2).points().get(1).x(), 1e-9);
+    }
+
+    @Test
+    void keepsTheNeighbourInTheRankClearOfASelfLoopLabel() {
+        Layout l = layout("flowchart TD\n A --> B\n A --> C\n C -->|a label| C");
+        NodeBox b = node(l, "B");
+        EdgeRoute loop = edge(l, 2);
+        assertTrue(loop.label().x() - loop.labelWidth() / 2 >= b.cx() + b.width() / 2 + 40 - 1e-9);
+    }
+
+    private static double cross(Point p, boolean vertical) {
+        return vertical ? p.x() : p.y();
+    }
+
+    @Test
     void centresParentOnNodeShiftedByItsSelfLoop() {
         Layout l = layout("flowchart TD\n A[Alpha] --> B[Beta]\n A --> C[Gamma]\n C --> C");
         NodeBox c = node(l, "C");
