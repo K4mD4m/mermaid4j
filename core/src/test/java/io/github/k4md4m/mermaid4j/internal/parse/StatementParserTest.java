@@ -581,4 +581,90 @@ class StatementParserTest {
         String styles = "a:b,".repeat(StatementParser.MAX_LINK_STYLES + 1);
         assertThrows(LimitException.class, () -> linkStyles("linkStyle default " + styles));
     }
+
+    @Test
+    void keepsSemicolonsInsideMetadata() {
+        Flowchart quoted = FlowchartParser.parse("flowchart LR\nA@{ shape: rect, label: 'x; y' } --> B");
+        assertEquals("x; y", quoted.nodes().get(0).label());
+        assertEquals(List.of("A>B"), ends(quoted));
+
+        Flowchart plain = FlowchartParser.parse("flowchart LR\nA@{ shape: rect, label: x;y } --> B; B --> C");
+        assertEquals("x;y", plain.nodes().get(0).label());
+        assertEquals(List.of("A>B", "B>C"), ends(plain));
+
+        Flowchart escaped = FlowchartParser.parse(
+                "flowchart LR\nA@{ shape: rect, label: \"a \\\"x; y\\\" b\" } --> B");
+        assertEquals(List.of("A", "B"), escaped.nodes().stream().map(FlowNode::id).toList());
+        assertEquals(List.of("A>B"), ends(escaped));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '^', value = {
+        "A@{ shape: rect }; B",
+        "A@{ shape: rect, label: 'a}b' }; B",
+        "A@{ shape: rect, label: \"a}b\" }; B",
+        "A:::c@{ shape: rect }; B",
+        "A[\"@{\"]; B",
+        "A[a@{b}]; B",
+        "A>a@{b}]; B"})
+    void separatesStatementsAfterMetadataOrItsLookalike(String statements) {
+        assertEquals(List.of("A", "B"), FlowchartParser.parse("flowchart LR\n" + statements).nodes().stream()
+                .map(FlowNode::id).toList());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '#', value = {
+        "A -- a@{ --> B; C{c}", "A -->|a@{| B; C{c}", "A == a@{ ==> B; C{c}", "A -. a@{ .-> B; C{c}"})
+    void doesNotReadMetadataInEdgeText(String statements) {
+        Flowchart chart = FlowchartParser.parse("flowchart LR\n" + statements);
+        assertEquals("a@{", chart.edges().get(0).label());
+        assertEquals(List.of("A", "B", "C"), chart.nodes().stream().map(FlowNode::id).toList());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '^', value = {
+        "A -->\\nB@{ label: 'x;y' }",
+        "A\\n--> B@{ label: 'x;y' }",
+        "A[\"m\\nn\"] --> B@{ label: 'x;y' }",
+        "A@{ label: \"m\\nn\" } --> B@{ label: 'x;y' }",
+        "A --> B@{ label: 'x;y' };"})
+    void keepsSemicolonsInMetadataOfJoinedLines(String statements) {
+        Flowchart chart = FlowchartParser.parse("flowchart LR\n" + statements.replace("\\n", "\n"));
+        assertEquals("x;y", chart.nodes().get(1).label());
+        assertEquals(List.of("A>B"), ends(chart));
+    }
+
+    @Test
+    void keepsSemicolonsInEdgeAndSubgraphMetadata() {
+        Flowchart edge = FlowchartParser.parse("flowchart LR\nA e1@--> B; e1@{ curve: 'a;b' }; C");
+        assertEquals("a;b", edge.edges().get(0).metadata().get("curve"));
+        assertEquals(3, edge.nodes().size());
+        Flowchart sub = FlowchartParser.parse("flowchart LR\nsubgraph s\nA\nend\ns@{ view: 'a;b' }; B");
+        assertEquals("a;b", sub.subgraphs().get(0).metadata().get("view"));
+        assertEquals(2, sub.nodes().size());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '#', quoteCharacter = '^', value = {
+        "A@{ label: Dates: '90s }; B # Dates: '90s # 2",
+        "A@{ label: Note: 'tis the season }; B --> C # Note: 'tis the season # 3",
+        "A@{ label: a:'b }; B %% c # a:'b # 2",
+        "A@{ label: 'a''}; b' }; B # a'}; b # 2"})
+    void opensQuotesInMetadataOnlyWhereAValueStarts(String statements, String label, int nodes) {
+        Flowchart chart = FlowchartParser.parse("flowchart LR\n" + statements);
+        assertEquals(label, chart.nodes().get(0).label());
+        assertEquals(nodes, chart.nodes().size());
+    }
+
+    @Test
+    void opensQuotesInEdgeMetadataOnlyWhereAValueStarts() {
+        Flowchart chart = FlowchartParser.parse("flowchart LR\nA e1@--> B; e1@{ curve: x:'y }; C");
+        assertEquals("x:'y", chart.edges().get(0).metadata().get("curve"));
+        assertEquals(3, chart.nodes().size());
+    }
+
+    private static List<String> ends(Flowchart chart) {
+        return chart.edges().stream().map(e -> e.from() + ">" + e.to()).toList();
+    }
+
 }

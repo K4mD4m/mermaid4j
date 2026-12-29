@@ -312,6 +312,7 @@ public final class FlowchartSvg {
         w.start("g", "class", "nodes");
         String look = chart.config().look();
         Map<String, Integer> colors = colorIndices(chart);
+        String border = theme(chart).nodeBorder().css();
         for (NodeBox box : layout.nodes()) {
             FlowSubgraph collapsed = collapsedSubgraph(chart, box.id());
             if (collapsed != null) {
@@ -321,7 +322,8 @@ public final class FlowchartSvg {
             for (int i = 0; i < chart.nodes().size(); i++) {
                 if (chart.nodes().get(i).id().equals(box.id())) {
                     FlowNode node = chart.nodes().get(i);
-                    node(w, node, box, i, look, chart.config().htmlLabels(), InlineStyle.of(chart.classDefs(), node));
+                    node(w, node, box, i, look, chart.config().htmlLabels(), InlineStyle.of(chart.classDefs(), node),
+                            border);
                     break;
                 }
             }
@@ -400,7 +402,7 @@ public final class FlowchartSvg {
     }
 
     private static void node(SvgWriter w, FlowNode node, NodeBox box, int index, String look, boolean htmlLabels,
-            InlineStyle style) {
+            InlineStyle style, String border) {
         Optional<String[]> link = node.link().flatMap(FlowchartSvg::safeLink);
         link.ifPresent(l -> {
             if (l[1].isEmpty()) {
@@ -431,7 +433,7 @@ public final class FlowchartSvg {
         if (media) {
             NodeShapeSvg.writeMedia(w, node, box, top, style);
         } else {
-            NodeShapeSvg.write(w, node.shape(), box.width(), box.height(), style);
+            NodeShapeSvg.write(w, node.shape(), box.width(), box.height(), style, border);
         }
         if (NodeShapeSvg.hasLabel(node.shape())) {
             String labelOffset = media ? mediaLabelOffset(box, top) : shapeLabelOffset(node, box, htmlLabels);

@@ -294,4 +294,14 @@ class NodeSizingTest {
         assertArrayEquals(CloudGeometry.box(m[2] + 15, m[3] + 15), new double[] {m[0], m[1]}, 1e-9);
         assertArrayEquals(new double[] {173.77, 121.89, 120, 42}, NodeSizing.measure(NodeShape.CLOUD, "a<br>b"), 0.05);
     }
+
+    @Test
+    void measuresBrowserAndConsole() {
+        assertArrayEquals(new double[] {150, 69, 120, 21}, NodeSizing.measure(NodeShape.BROWSER, "Some label"), 0.01);
+        assertArrayEquals(new double[] {150, 71, 120, 21}, NodeSizing.measure(NodeShape.CONSOLE, "Some label"), 0.01);
+        // A short label keeps the minimum label width; a blank one leaves the minimum frame width.
+        assertArrayEquals(new double[] {150, 69, 120, 21}, NodeSizing.measure(NodeShape.BROWSER, "x"), 0.01);
+        assertArrayEquals(new double[] {90, 48, 0, 0}, NodeSizing.measure(NodeShape.BROWSER, " "), 0.01);
+        assertArrayEquals(new double[] {90, 50, 0, 0}, NodeSizing.measure(NodeShape.CONSOLE, " "), 0.01);
+    }
 }

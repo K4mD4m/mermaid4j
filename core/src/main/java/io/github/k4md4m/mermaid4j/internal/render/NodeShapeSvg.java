@@ -32,8 +32,9 @@ final class NodeShapeSvg {
      * @param width the box width
      * @param height the box height
      * @param user the user styles of the node, written on each drawn element
+     * @param border the node border colour of the theme, for the window details of browsers and consoles
      */
-    static void write(SvgWriter w, NodeShape shape, double width, double height, InlineStyle user) {
+    static void write(SvgWriter w, NodeShape shape, double width, double height, InlineStyle user, String border) {
         String style = user.shape();
         List<ShapeOutline.Part> parts = ShapeOutline.drawn(shape, width, height).parts();
         switch (shape) {
@@ -66,6 +67,7 @@ final class NodeShapeSvg {
                         "style", outline.isEmpty() ? "fill:none" : "fill:none;" + outline);
                 w.end();
             }
+            case BROWSER, CONSOLE -> window(w, shape, (ShapeOutline.Rect) parts.get(0), style, border);
             default -> group(w, path(parts, 0), style);
         }
     }
@@ -126,6 +128,34 @@ final class NodeShapeSvg {
             w.empty("rect", styled(style, "class", CONTAINER, "x", num(r.x()), "y", num(r.y()),
                     "width", num(r.width()), "height", num(r.height())));
         }
+    }
+
+    /** The frame, which alone takes the user styles, with the window details in the border colour. */
+    private static void window(SvgWriter w, NodeShape shape, ShapeOutline.Rect r, String style, String border) {
+        w.start("g", "class", CONTAINER);
+        w.empty("rect", styled(style, "x", num(r.x()), "y", num(r.y()), "width", num(r.width()),
+                "height", num(r.height()), "rx", num(r.radius()), "ry", num(r.radius())));
+        if (shape == NodeShape.CONSOLE) {
+            w.start("text", "x", num(r.x() + WindowShapes.INSET), "y", num(r.y() + WindowShapes.PROMPT_BASELINE),
+                    "class", "console-glyph", "style", "font-family:monospace;font-weight:bold;font-size:"
+                            + num(WindowShapes.PROMPT_SIZE) + "px;fill:" + border).text(">_").end();
+        } else {
+            double band = WindowShapes.band(shape);
+            String line = num(r.y() + band);
+            w.empty("line", "x1", num(r.x()), "y1", line, "x2", num(r.x() + r.width()), "y2", line,
+                    "style", "stroke:" + border + ";stroke-width:1px");
+            for (int i = 0; i < 3; i++) {
+                w.empty("circle", "cx", num(r.x() + WindowShapes.INSET + i * WindowShapes.DOT_PITCH),
+                        "cy", num(r.y() + band / 2), "r", num(WindowShapes.DOT_RADIUS),
+                        "style", "fill:" + border + ";stroke:none");
+            }
+            w.empty("rect", "class", "browser-address-bar", "x", num(r.x() + WindowShapes.BAR_LEFT),
+                    "y", num(r.y() + WindowShapes.BAR_TOP), "width", num(r.width() - WindowShapes.BAR_MARGIN),
+                    "height", num(WindowShapes.BAR_HEIGHT), "rx", num(WindowShapes.BAR_RADIUS),
+                    "ry", num(WindowShapes.BAR_RADIUS), "style", "fill:none;stroke:" + border
+                            + ";stroke-width:1px;opacity:" + num(WindowShapes.BAR_OPACITY));
+        }
+        w.end();
     }
 
     private static void group(SvgWriter w, ShapeOutline.Path path, String style) {

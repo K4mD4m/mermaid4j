@@ -8,6 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.Test;
 import org.w3c.dom.Element;
@@ -16,7 +19,7 @@ class NodeShapeSvgTest {
 
     private static Element shape(NodeShape shape) throws Exception {
         SvgWriter w = new SvgWriter().start("g");
-        NodeShapeSvg.write(w, shape, 100, 40, new InlineStyle(java.util.Map.of()));
+        NodeShapeSvg.write(w, shape, 100, 40, new InlineStyle(java.util.Map.of()), "#123456");
         String xml = w.end().finish();
         Element g = DocumentBuilderFactory.newInstance().newDocumentBuilder()
                 .parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8))).getDocumentElement();
@@ -180,5 +183,52 @@ class NodeShapeSvgTest {
             box[3] = Math.max(box[3], y);
         }
         return box;
+    }
+
+    private static List<Element> window(NodeShape shape, double height, InlineStyle user) throws Exception {
+        SvgWriter w = new SvgWriter().start("g");
+        NodeShapeSvg.write(w, shape, 150, height, user, "#123456");
+        String xml = w.end().finish();
+        Element g = (Element) DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8))).getDocumentElement()
+                .getFirstChild();
+        assertEquals("g", g.getTagName());
+        assertEquals("basic label-container", g.getAttribute("class"));
+        List<Element> children = new ArrayList<>();
+        for (org.w3c.dom.Node n = g.getFirstChild(); n != null; n = n.getNextSibling()) {
+            children.add((Element) n);
+        }
+        return children;
+    }
+
+    private static void assertAttributes(Element e, String tag, String... pairs) {
+        assertEquals(tag, e.getTagName());
+        for (int i = 0; i < pairs.length; i += 2) {
+            assertEquals(pairs[i + 1], e.getAttribute(pairs[i]), pairs[i]);
+        }
+    }
+
+    @Test
+    void drawsBrowserAndConsoleWindows() throws Exception {
+        InlineStyle user = new InlineStyle(Map.of("stroke", "red"));
+        List<Element> browser = window(NodeShape.BROWSER, 69, user);
+        assertEquals(6, browser.size());
+        assertAttributes(browser.get(0), "rect", "x", "-75", "y", "-34.5", "width", "150", "height", "69",
+                "rx", "12", "style", "stroke:red !important");
+        assertAttributes(browser.get(1), "line", "x1", "-75", "y1", "-16.5", "x2", "75", "y2", "-16.5",
+                "style", "stroke:#123456;stroke-width:1px");
+        for (int i = 0; i < 3; i++) {
+            assertAttributes(browser.get(2 + i), "circle", "cx", String.valueOf(-63 + 9 * i), "cy", "-25.5",
+                    "r", "2.5", "style", "fill:#123456;stroke:none");
+        }
+        assertAttributes(browser.get(5), "rect", "x", "-31", "y", "-30.5", "width", "94", "height", "10", "rx", "3",
+                "style", "fill:none;stroke:#123456;stroke-width:1px;opacity:0.6");
+
+        List<Element> console = window(NodeShape.CONSOLE, 71, user);
+        assertEquals(2, console.size());
+        assertAttributes(console.get(0), "rect", "y", "-35.5", "height", "71", "style", "stroke:red !important");
+        assertAttributes(console.get(1), "text", "x", "-63", "y", "-19.5",
+                "style", "font-family:monospace;font-weight:bold;font-size:14px;fill:#123456");
+        assertEquals(">_", console.get(1).getTextContent());
     }
 }

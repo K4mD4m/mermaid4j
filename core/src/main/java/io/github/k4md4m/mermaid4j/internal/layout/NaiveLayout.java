@@ -31,6 +31,8 @@ public final class NaiveLayout {
 
     private static final double SPACING = 40;
     private static final double ORIGIN = 12;
+    /** How far before the origin content may start by rounding alone. */
+    private static final double ORIGIN_EPSILON = 1e-6;
     private static final double CLUSTER_PADDING = 8;
     private static final int CENTER_PASSES = 10;
     private static final double LINE_HEIGHT = 21;
@@ -77,12 +79,46 @@ public final class NaiveLayout {
         if (frames.blocks().isEmpty() && CrossedRoot.applies(full)) {
             Layout rooted = rooted(full, sizeById, blocks);
             if (rooted != null) {
-                return OutlineEnds.apply(rooted, full);
+                return fromOrigin(OutlineEnds.apply(rooted, full));
             }
         }
         blocks.putAll(frames.blocks());
         Flowchart chart = reduce(full, blocks, sizeById, frames.edges());
-        return OutlineEnds.apply(arrange(full, chart, sizeById, blocks, frames, null), full);
+        return fromOrigin(OutlineEnds.apply(arrange(full, chart, sizeById, blocks, frames, null), full));
+    }
+
+    /**
+     * The layout moved so that it does not start before the origin. The nodes and frames are placed at the origin
+     * before the edges are routed, so an edge label or a self-loop can reach past it. An axis that starts at or
+     * after the origin stays as it is.
+     */
+    private static Layout fromOrigin(Layout layout) {
+        double dx = layout.x() < ORIGIN - ORIGIN_EPSILON ? ORIGIN - layout.x() : 0;
+        double dy = layout.y() < ORIGIN - ORIGIN_EPSILON ? ORIGIN - layout.y() : 0;
+        if (dx == 0 && dy == 0) {
+            return layout;
+        }
+        List<NodeBox> nodes = new ArrayList<>();
+        for (NodeBox n : layout.nodes()) {
+            nodes.add(new NodeBox(n.id(), n.cx() + dx, n.cy() + dy, n.width(), n.height(), n.labelWidth(),
+                    n.labelHeight()));
+        }
+        List<EdgeRoute> routes = new ArrayList<>();
+        for (EdgeRoute r : layout.edges()) {
+            List<Point> points = new ArrayList<>();
+            for (Point p : r.points()) {
+                points.add(new Point(p.x() + dx, p.y() + dy));
+            }
+            Point label = new Point(r.label().x() + dx, r.label().y() + dy);
+            routes.add(new EdgeRoute(r.index(), points, label, r.labelWidth(), r.labelHeight()));
+        }
+        List<ClusterBox> clusters = new ArrayList<>();
+        for (ClusterBox c : layout.clusters()) {
+            clusters.add(new ClusterBox(c.id(), c.x() + dx, c.y() + dy, c.width(), c.height(), c.titleWidth(),
+                    c.titleHeight()));
+        }
+        return new Layout(nodes, routes, clusters, layout.x() + dx, layout.y() + dy, layout.width(),
+                layout.height());
     }
 
     private static Map<String, FlowSubgraph> parents(Flowchart chart) {
