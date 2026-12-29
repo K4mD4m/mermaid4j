@@ -48,6 +48,7 @@ public final class FlowchartSvg {
     private static final double NODE_WRAP_WIDTH = 120;
     private static final double EDGE_WRAP_WIDTH = 200;
     private static final double FONT_SIZE = 14;
+    private static final double CLASSIC_FONT_SIZE = 16;
     private static final int MAX_URL_LENGTH = 2048;
     private static final Set<String> LINK_TARGETS = Set.of("_blank", "_self", "_parent", "_top");
     private FlowchartSvg() {}
@@ -75,7 +76,7 @@ public final class FlowchartSvg {
                 "viewBox", viewBox,
                 "role", "graphics-document document",
                 "aria-roledescription", "flowchart-v2");
-        w.start("style").text(style(theme(chart))).end();
+        w.start("style").text(style(theme(chart), chart.config().htmlLabels())).end();
         w.start("g");
         markers(w, chart);
         w.start("g", "class", "root");
@@ -94,7 +95,7 @@ public final class FlowchartSvg {
     }
 
     /** Returns the stylesheet of a theme. Fonts are named, never embedded. */
-    private static String style(FlowchartTheme theme) {
+    private static String style(FlowchartTheme theme, boolean htmlLabels) {
         boolean classic = theme.defaultStyle();
         String font = classic ? "\"trebuchet ms\",verdana,arial,sans-serif" : "\"Recursive Variable\",arial,sans-serif";
         String fontSize = classic ? "16px" : "14px";
@@ -127,6 +128,10 @@ public final class FlowchartSvg {
                 "#my-svg .cluster span{color:" + title + ";}",
                 "#my-svg .edgeLabel p{background-color:" + labelBackground + ";}",
                 "#my-svg .flowchartTitleText{text-anchor:middle;font-size:18px;fill:" + text + ";}");
+        // SVG labels are placed by their middle; HTML labels by their corner.
+        if (!htmlLabels) {
+            css += "#my-svg .node .label text{text-anchor:middle;}";
+        }
         return classic ? css : css + ClusterPalette.styleRules(SVG_ID);
     }
 
@@ -154,7 +159,8 @@ public final class FlowchartSvg {
                 htmlLabel(w, c.titleWidth(), c.titleHeight(), "display: table-cell; white-space: nowrap; line-height: 1.5;",
                         "nodeLabel", style.label(), plain(sub.title()), sub.titleType() == LabelType.MARKDOWN, false);
             } else {
-                textRows(w, plain(sub.title()), sub.titleType() == LabelType.MARKDOWN, false, Double.MAX_VALUE, style.svgLabel());
+                textRows(w, plain(sub.title()), sub.titleType() == LabelType.MARKDOWN, false, Double.MAX_VALUE, FONT_SIZE,
+                        style.svgLabel());
             }
             w.end().end();
         }
@@ -294,14 +300,17 @@ public final class FlowchartSvg {
             }
             w.start("g", "class", "edgeLabel",
                     "transform", "translate(" + num(route.label().x()) + ", " + num(route.label().y()) + ")");
-            w.start("g", "class", "label", "data-id", e.id(), "transform", offset(route.labelWidth(), route.labelHeight()));
+            double labelX = chart.config().htmlLabels() ? -route.labelWidth() / 2 : 0;
+            w.start("g", "class", "label", "data-id", e.id(),
+                    "transform", translate(labelX, -route.labelHeight() / 2));
             InlineStyle style = InlineStyle.of(chart.classDefs(), e);
             if (chart.config().htmlLabels()) {
                 htmlLabel(w, route.labelWidth(), route.labelHeight(),
                         boxLabelStyle(route.labelWidth(), route.labelHeight(), EDGE_WRAP_WIDTH),
                         "edgeLabel", style.label(), plain(e.label()), e.labelType() == LabelType.MARKDOWN, true);
             } else {
-                textRows(w, plain(e.label()), e.labelType() == LabelType.MARKDOWN, true, EDGE_WRAP_WIDTH, style.svgLabel());
+                textRows(w, plain(e.label()), e.labelType() == LabelType.MARKDOWN, true, EDGE_WRAP_WIDTH,
+                        wrapFontSize(chart.config().look()), style.svgLabel());
             }
             w.end().end();
         }
@@ -436,7 +445,7 @@ public final class FlowchartSvg {
             NodeShapeSvg.write(w, node.shape(), box.width(), box.height(), style, border);
         }
         if (NodeShapeSvg.hasLabel(node.shape())) {
-            String labelOffset = media ? mediaLabelOffset(box, top) : shapeLabelOffset(node, box, htmlLabels);
+            String labelOffset = media ? mediaLabelOffset(box, top, htmlLabels) : shapeLabelOffset(node, box, htmlLabels);
             w.start("g", styled(htmlLabels ? style.label() : style.svgLabel(), "class", "label", "transform", labelOffset));
             String text = NodeShapeSvg.labelText(node.shape(), plain(node.label()));
             if (htmlLabels) {
@@ -444,7 +453,8 @@ public final class FlowchartSvg {
                         node.labelType() == LabelType.MARKDOWN ? "nodeLabel markdown-node-label" : "nodeLabel",
                         style.label(), text, node.labelType() == LabelType.MARKDOWN, true);
             } else {
-                textRows(w, text, node.labelType() == LabelType.MARKDOWN, false, NODE_WRAP_WIDTH, "");
+                textRows(w, text, node.labelType() == LabelType.MARKDOWN, false, NODE_WRAP_WIDTH,
+                        wrapFontSize(look), "");
             }
             w.end();
         }
@@ -487,18 +497,23 @@ public final class FlowchartSvg {
     }
 
     /** Label of an icon or image: above or below the picture, flush with the edge of the outer box. */
-    private static String mediaLabelOffset(NodeBox box, boolean top) {
+    private static String mediaLabelOffset(NodeBox box, boolean top, boolean htmlLabels) {
         double y = top ? -box.height() / 2 : box.height() / 2 - box.labelHeight();
-        return "translate(" + num(-box.labelWidth() / 2) + ", " + num(y) + ")";
+        return translate(htmlLabels ? -box.labelWidth() / 2 : 0, y);
     }
 
     private static String shapeLabelOffset(FlowNode node, NodeBox box, boolean htmlLabels) {
         double[] p = LabelOffset.topLeft(node.shape(), box, htmlLabels);
-        return "translate(" + num(p[0]) + ", " + num(p[1]) + ")";
+        return translate(htmlLabels ? p[0] : p[0] + box.labelWidth() / 2, p[1]);
     }
 
-    private static String offset(double width, double height) {
-        return "translate(" + num(-width / 2) + ", " + num(-height / 2) + ")";
+    private static String translate(double x, double y) {
+        return "translate(" + num(x) + ", " + num(y) + ")";
+    }
+
+    /** The font size the layout measures SVG text labels at. */
+    private static double wrapFontSize(String look) {
+        return "classic".equals(look) ? CLASSIC_FONT_SIZE : FONT_SIZE;
     }
 
     private static String plain(String source) {
@@ -507,7 +522,7 @@ public final class FlowchartSvg {
 
     /** Writes the SVG text form of a label (used when htmlLabels is false): {@code g > text > tspan rows}. */
     private static void textRows(SvgWriter w, String text, boolean markdown, boolean edge, double wrap,
-            String style) {
+            double fontSize, String style) {
         w.start("g");
         if (edge) {
             w.empty("rect", "class", "background", "style", "");
@@ -516,7 +531,7 @@ public final class FlowchartSvg {
             w.empty("rect", "class", "background", "style", "stroke: none");
             w.start("text", "y", "-10.1", "style", style);
         }
-        List<List<MarkdownRows.Word>> rows = MarkdownRows.split(text, markdown, wrap, 16);
+        List<List<MarkdownRows.Word>> rows = MarkdownRows.split(text, markdown, wrap, fontSize);
         for (int i = 0; i < rows.size(); i++) {
             w.start("tspan", "class", "text-outer-tspan row", "x", "0",
                     "y", num(i * 1.1 - 0.1) + "em", "dy", "1.1em");
