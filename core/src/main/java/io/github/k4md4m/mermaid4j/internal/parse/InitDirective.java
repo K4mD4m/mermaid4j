@@ -179,9 +179,24 @@ final class InitDirective {
         return null;
     }
 
-    /** Returns a finite number cut to {@link #MAX_SPACING}, or {@code null} for anything else. */
+    /**
+     * Returns a finite number cut to {@link #MAX_SPACING}, or {@code null} for anything else. A string that
+     * is a plain number counts, as Mermaid computes with it.
+     */
     static Double padding(Object value) {
-        return value instanceof Double d && Double.isFinite(d) ? Math.min(d, MAX_SPACING) : null;
+        Object number = value instanceof String s ? plainNumber(s) : value;
+        return number instanceof Double d && Double.isFinite(d) ? Math.min(d, MAX_SPACING) : null;
+    }
+
+    /** Reads a plain decimal number, or returns {@code null} when the text is none. */
+    static Double plainNumber(String text) {
+        // Double.valueOf alone would also take Java forms such as 200d.
+        for (int i = 0; i < text.length(); i++) {
+            if ("0123456789+-.eE".indexOf(text.charAt(i)) < 0) {
+                return null;
+            }
+        }
+        return number(text);
     }
 
     /** Reads one JSON value; {@code null} and arrays are read as {@code null}, as no key uses them. */

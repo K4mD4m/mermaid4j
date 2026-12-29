@@ -65,7 +65,9 @@ class InitDirectiveTest {
         assertEquals(0, settings("%%{init: {'config': {'diagramPadding': 0}}}%%").toConfig().diagramPadding());
         assertEquals(-5, settings("%%{init: {'flowchart': {'diagramPadding': -5}}}%%").diagramPadding());
         assertEquals(10_000, settings("%%{init: {'flowchart': {'diagramPadding': 1e99}}}%%").diagramPadding());
-        for (String value : new String[] {"null", "'20'", "true", "1e999"}) {
+        assertEquals(20, settings("%%{init: {'flowchart': {'diagramPadding': '20'}}}%%").diagramPadding());
+        assertEquals(10_000, settings("%%{init: {'flowchart': {'diagramPadding': '1e99'}}}%%").diagramPadding());
+        for (String value : new String[] {"null", "true", "1e999", "''", "'20px'", "'20d'", "' 20'", "'NaN'"}) {
             InitDirective.Settings s = settings("%%{init: {'flowchart': {'diagramPadding': " + value + "}}}%%");
             assertEquals(8, s.toConfig().diagramPadding(), value);
         }

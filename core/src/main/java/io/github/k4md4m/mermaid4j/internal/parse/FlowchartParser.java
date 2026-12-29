@@ -275,7 +275,7 @@ public final class FlowchartParser {
                 } else if (key.equals("curve")) {
                     curve = value;
                 } else if (key.equals("diagramPadding")) {
-                    diagramPadding = blockPadding(entry.get());
+                    diagramPadding = InitDirective.padding(value);
                 }
             } else if (key.equals("flowchart") && entry.get().raw().startsWith("{")) {
                 Map<String, Object> flow = FlowMapping.read(entry.get().raw());
@@ -287,7 +287,7 @@ public final class FlowchartParser {
                 rankSpacing = rank != null ? rank : rankSpacing;
                 String name = flowString(flow, "curve");
                 curve = name != null ? name : curve;
-                Double padding = flowPadding(flow, "diagramPadding");
+                Double padding = InitDirective.padding(flowString(flow, "diagramPadding"));
                 diagramPadding = padding != null ? padding : diagramPadding;
             } else if (key.equals("look")) {
                 look = value;
@@ -309,7 +309,7 @@ public final class FlowchartParser {
         return new InitDirective.Settings(flowString(config, "look"), flowString(config, "layout"),
                 flowString(config, "theme"), flowHtmlLabels(config), flowHtmlLabels(flowchart),
                 flowSpacing(flowchart, "nodeSpacing"), flowSpacing(flowchart, "rankSpacing"),
-                flowString(flowchart, "curve"), flowPadding(flowchart, "diagramPadding"));
+                flowString(flowchart, "curve"), InitDirective.padding(flowString(flowchart, "diagramPadding")));
     }
 
     private static String flowString(Map<?, ?> mapping, String key) {
@@ -322,38 +322,12 @@ public final class FlowchartParser {
 
     /** A quoted number is a string and sets nothing. */
     private static Integer flowSpacing(Map<?, ?> mapping, String key) {
-        return mapping.get(key) instanceof String plain ? InitDirective.spacing(plainNumber(plain)) : null;
+        return mapping.get(key) instanceof String plain ? InitDirective.spacing(InitDirective.plainNumber(plain)) : null;
     }
 
     private static Integer blockSpacing(YamlEntry entry) {
-        return isQuoted(entry) ? null : InitDirective.spacing(plainNumber(entry.value()));
-    }
-
-    private static Double flowPadding(Map<?, ?> mapping, String key) {
-        return mapping.get(key) instanceof String plain ? InitDirective.padding(plainNumber(plain)) : null;
-    }
-
-    private static Double blockPadding(YamlEntry entry) {
-        return isQuoted(entry) ? null : InitDirective.padding(plainNumber(entry.value()));
-    }
-
-    private static boolean isQuoted(YamlEntry entry) {
-        return entry.raw().startsWith("\"") || entry.raw().startsWith("'");
-    }
-
-    /** Reads an unquoted YAML scalar as a number, or returns {@code null} when it is none. */
-    private static Double plainNumber(String scalar) {
-        // Double.valueOf alone would also take Java forms such as 200d.
-        for (int i = 0; i < scalar.length(); i++) {
-            if ("0123456789+-.eE".indexOf(scalar.charAt(i)) < 0) {
-                return null;
-            }
-        }
-        try {
-            return Double.valueOf(scalar);
-        } catch (NumberFormatException notANumber) {
-            return null;
-        }
+        boolean quoted = entry.raw().startsWith("\"") || entry.raw().startsWith("'");
+        return quoted ? null : InitDirective.spacing(InitDirective.plainNumber(entry.value()));
     }
 
     private static Boolean flowHtmlLabels(Map<?, ?> mapping) {
