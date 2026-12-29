@@ -140,7 +140,7 @@ final class EdgePainter {
     static Path2D path(Flowchart chart, FlowEdge edge, EdgeRoute route, List<EdgeHops.Hop> hops) {
         boolean dagre = "dagre".equals(chart.config().layout());
         return EdgePath.toPath2D(EdgePath.of(route.points(), edge.startHead(), edge.endHead(), dagre,
-                edge.metadata().getOrDefault("curve", ""), hops));
+                edge.metadata().getOrDefault("curve", chart.config().curve()), hops));
     }
 
     /** Draws the line, unless {@code stroke} is null, and then the markers over it. */
