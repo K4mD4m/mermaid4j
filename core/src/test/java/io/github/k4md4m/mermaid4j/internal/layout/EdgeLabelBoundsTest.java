@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.k4md4m.mermaid4j.internal.parse.FlowchartParser;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class EdgeLabelBoundsTest {
@@ -71,5 +72,51 @@ class EdgeLabelBoundsTest {
         Layout layout = layout("flowchart TB\n  subgraph s\n    A\n  end\n  A --> A\n  A --> A\n  A --> A");
         assertStartsAtOrigin(layout);
         assertEquals(12, layout.edges().get(2).points().get(1).x(), 1e-6);
+    }
+
+    @Test
+    void movesACrossedRootAsAWhole() {
+        String chart = """
+                flowchart TB
+                c1-->a2
+                subgraph one
+                a1-->a2
+                end
+                subgraph two
+                b1-->b2
+                end
+                subgraph three
+                c1-->c2
+                end
+                one --> two
+                three --> two
+                two --> c2
+                """;
+        Layout plain = layout(chart);
+        Layout labelled = layout(chart.replace("one --> two", "one -->|a very long label on an edge which wraps| two"));
+
+        assertStartsAtOrigin(labelled);
+        EdgeRoute edge = labelled.edges().get(4);
+        assertEquals(12, edge.label().x() - edge.labelWidth() / 2, 1e-6);
+        // the label widens the drawing to the left only, so everything moves across by the same distance
+        double dx = labelled.clusters().get(0).x() - plain.clusters().get(0).x();
+        assertTrue(dx > 40, "moved by " + dx);
+        for (int i = 0; i < plain.clusters().size(); i++) {
+            assertEquals(plain.clusters().get(i).x() + dx, labelled.clusters().get(i).x(), 1e-6);
+        }
+        for (int i = 0; i < plain.nodes().size(); i++) {
+            assertEquals(plain.nodes().get(i).cx() + dx, labelled.nodes().get(i).cx(), 1e-6);
+        }
+        for (int i = 0; i < plain.edges().size(); i++) {
+            List<Point> before = plain.edges().get(i).points();
+            List<Point> after = labelled.edges().get(i).points();
+            assertEquals(before.get(0).x() + dx, after.get(0).x(), 1e-6);
+            assertEquals(before.get(before.size() - 1).x() + dx, after.get(after.size() - 1).x(), 1e-6);
+        }
+        // along the layers the label opens its gap, and the ends stay on their frames
+        ClusterBox one = labelled.clusters().stream().filter(c -> c.id().equals("one")).findFirst().orElseThrow();
+        ClusterBox two = labelled.clusters().stream().filter(c -> c.id().equals("two")).findFirst().orElseThrow();
+        assertEquals(one.y() + one.height(), edge.points().get(0).y(), 1e-6);
+        assertEquals(two.y(), edge.points().get(edge.points().size() - 1).y(), 1e-6);
     }
 }
