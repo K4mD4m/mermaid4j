@@ -644,6 +644,25 @@ class StatementParserTest {
         assertEquals(2, sub.nodes().size());
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '#', quoteCharacter = '^', value = {
+        "A@{ label: Dates: '90s }; B # Dates: '90s # 2",
+        "A@{ label: Note: 'tis the season }; B --> C # Note: 'tis the season # 3",
+        "A@{ label: a:'b }; B %% c # a:'b # 2",
+        "A@{ label: 'a''}; b' }; B # a'}; b # 2"})
+    void opensQuotesInMetadataOnlyWhereAValueStarts(String statements, String label, int nodes) {
+        Flowchart chart = FlowchartParser.parse("flowchart LR\n" + statements);
+        assertEquals(label, chart.nodes().get(0).label());
+        assertEquals(nodes, chart.nodes().size());
+    }
+
+    @Test
+    void opensQuotesInEdgeMetadataOnlyWhereAValueStarts() {
+        Flowchart chart = FlowchartParser.parse("flowchart LR\nA e1@--> B; e1@{ curve: x:'y }; C");
+        assertEquals("x:'y", chart.edges().get(0).metadata().get("curve"));
+        assertEquals(3, chart.nodes().size());
+    }
+
     private static List<String> ends(Flowchart chart) {
         return chart.edges().stream().map(e -> e.from() + ">" + e.to()).toList();
     }

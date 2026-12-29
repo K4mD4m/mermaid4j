@@ -651,9 +651,8 @@ public final class FlowchartParser {
         private boolean pipe;
         private boolean flag;
         private EdgeLink.Kind inline;
-        private boolean metadata;
-        private char metadataQuote;
-        private char previous;
+        /** The quotes of the open {@code @{ }} metadata, or null outside metadata. */
+        private NodeShapes.QuoteScan metadata;
         private boolean hasTitle;
 
         boolean isOpen() {
@@ -670,7 +669,7 @@ public final class FlowchartParser {
 
         /** A {@code %%} inside a label or edge text is part of that text. */
         private boolean inText() {
-            return depth > 0 || pipe || flag || inline != null || metadata;
+            return depth > 0 || pipe || flag || inline != null || metadata != null;
         }
 
         /** Scans one line; returns the index after its first statement separator, or -1. */
@@ -682,13 +681,17 @@ public final class FlowchartParser {
                 if (c == '"') {
                     quoted = !quoted;
                     hasTitle = true;
+                    if (metadata != null) {
+                        metadata.read(line, k);
+                    }
+                } else if (metadata != null) {
+                    scanMetadata(line, k);
                 } else if (quoted) {
                     continue;
                 } else if (c == '%' && line.startsWith("%%", k) && !inText()) {
                     comment = k;
                     break;
-                } else if (c == ';' && !metadata) {
-                    // As in Mermaid, a semicolon in metadata belongs to it.
+                } else if (c == ';') {
                     separators.add(k);
                     cut = cut < 0 ? k + 1 : cut;
                     reset();
@@ -716,8 +719,7 @@ public final class FlowchartParser {
             pipe = false;
             flag = false;
             inline = null;
-            metadata = false;
-            metadataQuote = 0;
+            metadata = null;
             hasTitle = false;
         }
 
@@ -747,9 +749,7 @@ public final class FlowchartParser {
         /** Handles the character at {@code k}; returns the last index consumed. */
         private int scanNodes(String line, int k) {
             char c = line.charAt(k);
-            if (metadata) {
-                scanMetadata(c);
-            } else if (flag) {
+            if (flag) {
                 // Nothing in a flag label opens anything.
                 flag = c != ']';
             } else if (pipe) {
@@ -764,8 +764,7 @@ public final class FlowchartParser {
                 inline = null;
                 return end - 1;
             } else if (c == '@' && line.startsWith("@{", k)) {
-                metadata = true;
-                previous = '{';
+                metadata = new NodeShapes.QuoteScan();
                 return k + 1;
             } else if (c == '>') {
                 // No operator starts with '>', so here it opens a flag shape.
@@ -804,17 +803,12 @@ public final class FlowchartParser {
             }
         }
 
-        /** A single quote opens only at the start of a key or value, as in the metadata reader. */
-        private void scanMetadata(char c) {
-            if (metadataQuote != 0) {
-                metadataQuote = c == metadataQuote ? 0 : metadataQuote;
-            } else if (c == '}') {
-                metadata = false;
-            } else if (c == '\'' && (previous == '{' || previous == ':' || previous == ',')) {
-                metadataQuote = c;
-            }
-            if (!Character.isWhitespace(c)) {
-                previous = c;
+        /** As in Mermaid, everything up to the closing brace, semicolons too, belongs to the metadata. */
+        private void scanMetadata(String line, int k) {
+            if (line.charAt(k) == '}' && !quoted && !metadata.inSingleQuotes()) {
+                metadata = null;
+            } else {
+                metadata.read(line, k);
             }
         }
 
