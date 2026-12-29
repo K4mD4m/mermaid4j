@@ -85,6 +85,11 @@ class ClassicNodeSizingTest {
     }
 
     @Test
+    void sizesPersonWithTheClassicLabelHeight() {
+        assertArrayEquals(new double[] {150, 113.685, 120, 24}, measure(NodeShape.PERSON, "Person"), 1e-6);
+    }
+
+    @Test
     void otherShapesKeepTheNeoSize() {
         assertArrayEquals(NodeSizing.measure(NodeShape.DOUBLE_CIRCLE, "Web app"),
                 measure(NodeShape.DOUBLE_CIRCLE, "Web app"), 0.001);

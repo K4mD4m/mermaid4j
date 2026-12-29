@@ -49,6 +49,7 @@ final class NodeShapeSvg {
             case CIRCLE -> w.empty("circle", styled(style, "class", CONTAINER, "r", num(circle(parts, 0))));
             case SMALL_CIRCLE -> w.empty("circle",
                     styled(style, "class", "state-start", "r", num(circle(parts, 0))));
+            case PERSON -> person(w, parts, style);
             case DOUBLE_CIRCLE -> doubleCircle(w, circle(parts, 0), circle(parts, 1), style);
             case DOCUMENT, LINED_DOCUMENT, TAGGED_DOCUMENT, STACKED_DOCUMENT, FRAMED_CIRCLE, FILLED_CIRCLE,
                     CROSSED_CIRCLE, FORK, HOURGLASS, STACKED_RECT, TAGGED_RECT -> {
@@ -155,6 +156,16 @@ final class NodeShapeSvg {
                     "ry", num(WindowShapes.BAR_RADIUS), "style", "fill:none;stroke:" + border
                             + ";stroke-width:1px;opacity:" + num(WindowShapes.BAR_OPACITY));
         }
+        w.end();
+    }
+
+    private static void person(SvgWriter w, List<ShapeOutline.Part> parts, String style) {
+        ShapeOutline.Circle head = (ShapeOutline.Circle) parts.get(1);
+        w.start("g", "class", CONTAINER);
+        ShapeOutline.Rect body = (ShapeOutline.Rect) parts.get(0);
+        w.empty("rect", styled(style, "x", num(body.x()), "y", num(body.y()), "width", num(body.width()),
+                "height", num(body.height()), "rx", num(body.radius()), "ry", num(body.radius())));
+        w.empty("circle", styled(style, "cx", "0", "cy", num(head.cy()), "r", num(head.radius())));
         w.end();
     }
 

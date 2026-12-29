@@ -170,6 +170,32 @@ class NodeShapeSvgTest {
         assertTrue(e.getAttribute("d").endsWith("Z"));
     }
 
+    @Test
+    void personIsABodyRectUnderAHeadCircle() throws Exception {
+        SvgWriter w = new SvgWriter().start("g");
+        NodeShapeSvg.write(w, NodeShape.PERSON, 150, 110.685,
+                new InlineStyle(Map.of("fill", "#f00")), "#123456");
+        Element g = (Element) DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(new ByteArrayInputStream(w.end().finish().getBytes(StandardCharsets.UTF_8)))
+                .getDocumentElement().getFirstChild();
+        assertEquals("g", g.getTagName());
+        assertEquals("basic label-container", g.getAttribute("class"));
+        Element body = (Element) g.getFirstChild();
+        assertEquals("rect", body.getTagName());
+        assertNumbers(body, Map.of("x", -75.0, "y", 4.3425, "width", 150.0, "height", 51.0, "rx", 22.95,
+                "ry", 22.95));
+        Element head = (Element) body.getNextSibling();
+        assertEquals("circle", head.getTagName());
+        assertNumbers(head, Map.of("cx", 0.0, "cy", -20.8425, "r", 34.5));
+        assertTrue(body.getAttribute("style").contains("#f00"));
+        assertEquals(body.getAttribute("style"), head.getAttribute("style"));
+    }
+
+    private static void assertNumbers(Element e, Map<String, Double> expected) {
+        expected.forEach((name, value) ->
+                assertEquals(value, Double.parseDouble(e.getAttribute(name)), 0.01, name));
+    }
+
     /** Bounding box {minX, minY, maxX, maxY} of the absolute points of a path made of M and L commands. */
     private static double[] pathBox(String d) {
         double[] box = {1e9, 1e9, -1e9, -1e9};

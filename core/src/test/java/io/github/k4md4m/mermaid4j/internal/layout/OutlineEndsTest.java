@@ -67,6 +67,19 @@ class OutlineEndsTest {
     }
 
     @Test
+    void personEndsOnTheHeadAndBody() {
+        double[] box = {-75, -55.3425, 150, 110.685};
+        // at the centre height the port line meets the head, as far out as mermaid-cli ends the edge
+        assertEquals(-27.2, OutlineEnds.main(NodeShape.PERSON, box, 0, 0, false), 0.5);
+        assertEquals(27.2, OutlineEnds.main(NodeShape.PERSON, box, 0, 0, true), 0.5);
+        // lower down it meets the side of the body
+        assertEquals(75, OutlineEnds.main(NodeShape.PERSON, box, 0, 30, true), 0.01);
+        // from above and below the middle meets the top of the head and the bottom of the body
+        assertEquals(-55.3425, OutlineEnds.main(NodeShape.PERSON, box, 1, 0, false), 0.5);
+        assertEquals(55.3425, OutlineEnds.main(NodeShape.PERSON, box, 1, 0, true), 0.5);
+    }
+
+    @Test
     void keepsTheBoxBorderWhenThePortLineMisses() {
         for (NodeShape shape : new NodeShape[] {NodeShape.CIRCLE, NodeShape.TRIANGLE, NodeShape.BOLT,
                 NodeShape.FLIPPED_TRIANGLE, NodeShape.INV_TRAPEZOID}) {

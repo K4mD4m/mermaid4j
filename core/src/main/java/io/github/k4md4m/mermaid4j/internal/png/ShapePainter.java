@@ -82,6 +82,13 @@ final class ShapePainter {
      */
     static void paint(Graphics2D g, ShapeOutline outline, PngStyle style, Color fill, Color stroke,
             double strokeWidth, Shadow shadow, boolean twice, DashBudget budget) {
+        if (outline.ink() == ShapeOutline.Ink.LAYERED) {
+            // Like separate SVG elements, each part has its own shadow and covers the parts before it.
+            for (ShapeOutline.Part part : outline.parts()) {
+                paint(g, new ShapeOutline(List.of(part)), style, fill, stroke, strokeWidth, shadow, twice, budget);
+            }
+            return;
+        }
         stroke = style.stroke().orElse(stroke);
         fill = style.fill().orElse(outline.ink() == ShapeOutline.Ink.SOLID ? stroke : fill);
         fill = faded(fill, style.fillOpacity().orElse(1));
@@ -281,7 +288,7 @@ final class ShapePainter {
                     : new Rectangle2D.Double(r.x(), r.y(), r.width(), r.height());
         }
         if (part instanceof ShapeOutline.Circle c) {
-            return new Ellipse2D.Double(-c.radius(), -c.radius(), 2 * c.radius(), 2 * c.radius());
+            return new Ellipse2D.Double(-c.radius(), c.cy() - c.radius(), 2 * c.radius(), 2 * c.radius());
         }
         return toPath((ShapeOutline.Path) part);
     }
