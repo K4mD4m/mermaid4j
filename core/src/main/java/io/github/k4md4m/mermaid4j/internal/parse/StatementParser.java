@@ -321,7 +321,9 @@ final class StatementParser {
             List<String> right = group();
             for (String from : left) {
                 for (String to : right) {
-                    addEdge(from, to, link, label, labelType, linkId);
+                    // As in Mermaid's addLink, the id belongs to the last source and first target.
+                    boolean carriesId = from.equals(left.get(left.size() - 1)) && to.equals(right.get(0));
+                    addEdge(from, to, link, label, labelType, carriesId ? linkId : "");
                 }
             }
             left = right;
@@ -659,7 +661,7 @@ final class StatementParser {
         Labels parsed;
         int bracket = header.indexOf('[');
         if (bracket > 0 && header.endsWith("]")) {
-            id = header.substring(0, bracket).strip();
+            id = Labels.of(header.substring(0, bracket).strip()).text();
             parsed = Labels.of(header.substring(bracket + 1, header.length() - 1).strip());
             title = parsed.text();
         } else {
@@ -667,7 +669,8 @@ final class StatementParser {
             title = parsed.text();
             id = title;
         }
-        if (header.isEmpty() || id.isEmpty() || (id.equals(title) && hasWhitespace(id))) {
+        boolean bare = !(bracket > 0 && header.endsWith("]"));
+        if (header.isEmpty() || id.isEmpty() || (bare && id.equals(title) && hasWhitespace(id))) {
             // Mermaid's counter advances at every subgraph end, explicit ids included.
             id = null;
         }
