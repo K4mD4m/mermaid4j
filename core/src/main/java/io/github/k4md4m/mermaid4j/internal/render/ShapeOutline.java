@@ -131,6 +131,7 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
             case FOLDER -> List.of(OutlineGeometry.folder(width, height));
             case CLOUD -> List.of(CloudGeometry.path(CloudGeometry.inner(width, height)));
             case PERSON -> List.of(PersonGeometry.body(width, height), PersonGeometry.head(width, height));
+            case BUCKET -> List.of(BucketGeometry.path(width, height));
             default -> List.of(box(width, height));
         });
     }

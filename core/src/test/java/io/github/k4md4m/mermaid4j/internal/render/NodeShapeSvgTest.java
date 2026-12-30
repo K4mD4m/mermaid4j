@@ -191,6 +191,17 @@ class NodeShapeSvgTest {
         assertEquals(body.getAttribute("style"), head.getAttribute("style"));
     }
 
+    @Test
+    void bucketIsABodyPathWithARimEllipse() throws Exception {
+        List<Element> parts = window(NodeShape.BUCKET, 75, new InlineStyle(Map.of("stroke", "red")));
+        assertEquals(2, parts.size());
+        assertAttributes(parts.get(0), "path", "d",
+                "M -75,-19.5 L -54,31.5 a 54,12 0 0 0 108,0 L 75,-19.5 a 75,12 0 0 0 -150,0 Z");
+        assertTrue(parts.get(0).getAttribute("style").contains("red"));
+        assertAttributes(parts.get(1), "ellipse", "cx", "0", "cy", "-19.5", "rx", "75", "ry", "12",
+                "style", "fill:none;stroke:#123456;stroke-width:1px");
+    }
+
     private static void assertNumbers(Element e, Map<String, Double> expected) {
         expected.forEach((name, value) ->
                 assertEquals(value, Double.parseDouble(e.getAttribute(name)), 0.01, name));

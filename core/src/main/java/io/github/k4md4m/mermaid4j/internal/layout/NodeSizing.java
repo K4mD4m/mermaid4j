@@ -4,6 +4,7 @@ package io.github.k4md4m.mermaid4j.internal.layout;
 import io.github.k4md4m.mermaid4j.internal.model.Direction;
 import io.github.k4md4m.mermaid4j.internal.model.LabelType;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
+import io.github.k4md4m.mermaid4j.internal.render.BucketGeometry;
 import io.github.k4md4m.mermaid4j.internal.render.CloudGeometry;
 import io.github.k4md4m.mermaid4j.internal.render.PersonGeometry;
 import io.github.k4md4m.mermaid4j.internal.render.WindowShapes;
@@ -135,6 +136,7 @@ final class NodeSizing {
             case FOLDER -> folder(lw, lh);
             case CLOUD -> cloud(lw, lh);
             case PERSON -> person(lw, lh);
+            case BUCKET -> bucket(lw, lh);
             case BROWSER, CONSOLE -> new double[] {Math.max(lw + 30, 90), lh + 30 + WindowShapes.band(shape), lw, lh};
             default -> new double[] {lw + 32, lh + 24, lw, lh};
         };
@@ -312,6 +314,12 @@ final class NodeSizing {
     /** Person: the padded label as the body, under the head. */
     private static double[] person(double lw, double lh) {
         double[] box = PersonGeometry.boxOfLabel(lw, lh);
+        return new double[] {box[0], box[1], lw, lh};
+    }
+
+    /** Bucket: the padded label between the rim and the curved base. */
+    private static double[] bucket(double lw, double lh) {
+        double[] box = BucketGeometry.boxOfLabel(lw, lh);
         return new double[] {box[0], box[1], lw, lh};
     }
 

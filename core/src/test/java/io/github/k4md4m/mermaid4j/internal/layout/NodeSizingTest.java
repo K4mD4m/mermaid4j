@@ -301,6 +301,14 @@ class NodeSizingTest {
     }
 
     @Test
+    void sizesBucketLikeMermaid() {
+        assertArrayEquals(new double[] {150, 75, 120, 21}, NodeSizing.measure(NodeShape.BUCKET, "Bucket"), 1e-6);
+        assertArrayEquals(new double[] {150, 117, 120, 63}, NodeSizing.measure(NodeShape.BUCKET, "a<br>b<br>c"), 1e-6);
+        // without a label the width is 80 and the rim radius follows it
+        assertArrayEquals(new double[] {80, 42.8, 0, 0}, NodeSizing.measure(NodeShape.BUCKET, " "), 1e-6);
+    }
+
+    @Test
     void sizesCloudLikeMermaid() {
         double[] m = NodeSizing.measure(NodeShape.CLOUD, "Cloud text");
         assertArrayEquals(CloudGeometry.box(m[2] + 15, m[3] + 15), new double[] {m[0], m[1]}, 1e-9);
