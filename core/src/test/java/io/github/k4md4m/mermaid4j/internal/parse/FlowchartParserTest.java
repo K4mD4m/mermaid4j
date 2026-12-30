@@ -388,9 +388,34 @@ class FlowchartParserTest {
         assertTitle("My title", "My title # draft");
         assertTitle("C# notes", "C# notes");
         assertTitle("a # b", "\"a # b\"");
-        assertTitle("it''s", "'it''s' # x");
-        assertTitle("say \\\"hi\\\"", "\"say \\\"hi\\\"\"");
+        assertTitle("it's", "'it''s' # x");
+        assertTitle("say \"hi\"", "\"say \\\"hi\\\"\"");
         assertTitle("\"a\" b", "\"a\" b");
+    }
+
+    @Test
+    void decodesDoubleQuotedTitle() {
+        assertTitle("Caf\u00e9 \"au\" lait\tx \\ y", "\"Caf\\u00e9 \\\"au\\\" lait\\tx \\\\ y\"");
+        assertTitle("A\u00e9\uD83D\uDE00", "\"\\x41\\u00e9\\U0001F600\"");
+        assertTitle("\n\u0085\u00a0\u2028\u2029 /", "\"\\n\\N\\_\\L\\P\\ \\/\"");
+    }
+
+    @Test
+    void decodesSingleQuotedTitle() {
+        assertTitle("It's \\n here", "'It''s \\n here'");
+    }
+
+    @Test
+    void keepsMalformedEscape() {
+        assertTitle("a \\q b", "\"a \\q b\"");
+        assertTitle("\\u12", "\"\\u12\"");
+        assertTitle("\\UFFFFFFFF", "\"\\UFFFFFFFF\"");
+    }
+
+    @Test
+    void decodesFlowMappingValue() {
+        assertEquals("dark", frontMatterConfig("config: {theme: \"d\\u0061rk\"}").theme());
+        assertEquals("it's", frontMatterConfig("config: {theme: 'it''s'}").theme());
     }
 
     private static void assertTitle(String expected, String written) {

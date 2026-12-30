@@ -128,6 +128,14 @@ class SvgInjectionTest {
     }
 
     @Test
+    void decodedTitleEscapesStayWellFormed() {
+        String svg = Mermaid.render("---\ntitle: \"\\u003cscript\\u003e \\0 \\x01 ^@\"\n---\nflowchart LR\n A --> B");
+
+        assertFalse(svg.toLowerCase(Locale.ROOT).contains("<script"), svg);
+        assertDoesNotThrow(() -> parse(svg), svg);
+    }
+
+    @Test
     void edgeAndSubgraphLabelsAreEscapedText() {
         for (String def : List.of(
                 flow("A -->|\"<script>x</script> onclick=y\"| B"),
