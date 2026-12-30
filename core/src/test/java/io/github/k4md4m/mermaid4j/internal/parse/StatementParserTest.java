@@ -459,6 +459,39 @@ class StatementParserTest {
     }
 
     @Test
+    void edgeIdGoesToLastSourceAndFirstTarget() {
+        Flowchart chart = FlowchartParser.parse(
+                "flowchart LR\nA & B e1@--> C & D\ne1@{ animate: true }\nclass e1 hot");
+        assertEquals(List.of("L_A_C_0", "L_A_D_0", "e1", "L_B_D_0"),
+                chart.edges().stream().map(FlowEdge::id).toList());
+        FlowEdge bc = chart.edges().get(2);
+        assertEquals("B", bc.from());
+        assertEquals("C", bc.to());
+        assertEquals("true", bc.metadata().get("animate"));
+        assertEquals(List.of("hot"), bc.classes());
+        assertEquals(List.of("e1", "L_A_C_2", "L_A_C_3", "L_A_C_4"),
+                FlowchartParser.parse("flowchart LR\nA & A e1@--> C & C").edges().stream()
+                        .map(FlowEdge::id).toList());
+        assertEquals(List.of("e1", "L_B_C_0"),
+                FlowchartParser.parse("flowchart LR\nA e1@--> B\nB e1@--> C").edges().stream()
+                        .map(FlowEdge::id).toList());
+    }
+
+    @Test
+    void unquotesSubgraphId() {
+        Flowchart chart = FlowchartParser.parse(
+                "flowchart LR\nsubgraph \"one\"[\"Title\"]\nA\nend\none --> C");
+        assertEquals("one", sub(chart, "one").id());
+        assertEquals("Title", sub(chart, "one").title());
+        assertEquals(List.of("A", "C"), chart.nodes().stream().map(FlowNode::id).toList());
+        Flowchart spaced = FlowchartParser.parse(
+                "flowchart LR\nsubgraph \"one two\"[\"one two\"]\nA\nend");
+        assertEquals("one two", spaced.subgraphs().get(0).id());
+        Flowchart bare = FlowchartParser.parse("flowchart LR\nsubgraph \"p q\"\nA\nend");
+        assertEquals("subGraph0", bare.subgraphs().get(0).id());
+    }
+
+    @Test
     void parsesEdgeMetadata() {
         FlowEdge e = FlowchartParser.parse("graph TD\nA e1@--> B\ne1@{ animate: true, curve: \"linear\" }")
                 .edges().get(0);
