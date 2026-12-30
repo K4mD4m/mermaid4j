@@ -92,6 +92,11 @@ class ClassicNodeSizingTest {
     }
 
     @Test
+    void sizesBucketWithTheClassicLabelHeight() {
+        assertArrayEquals(new double[] {150, 78, 120, 24}, measure(NodeShape.BUCKET, "Bucket"), 1e-6);
+    }
+
+    @Test
     void otherShapesKeepTheNeoSize() {
         assertArrayEquals(NodeSizing.measure(NodeShape.DOUBLE_CIRCLE, "Web app"),
                 measure(NodeShape.DOUBLE_CIRCLE, "Web app"), 0.001);

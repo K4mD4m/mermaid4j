@@ -50,6 +50,8 @@ public record ViewBox(double x, double y, double width, double height) {
                 shifts.put(n.id(), new double[] {BANG_SHIFT * n.width(), BANG_SHIFT * n.height()});
             } else if (shape == NodeShape.CLOUD) {
                 shifts.put(n.id(), CloudGeometry.centreOffset(n.width(), n.height()));
+            } else if (shape == NodeShape.BUCKET) {
+                shifts.put(n.id(), new double[] {0, BucketGeometry.drop(n.width())});
             }
         }
         return shifts;
