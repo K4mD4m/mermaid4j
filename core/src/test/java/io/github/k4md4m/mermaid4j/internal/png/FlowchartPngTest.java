@@ -14,6 +14,7 @@ import io.github.k4md4m.mermaid4j.internal.layout.ClusterBox;
 import io.github.k4md4m.mermaid4j.internal.layout.Layout;
 import io.github.k4md4m.mermaid4j.internal.layout.NaiveLayout;
 import io.github.k4md4m.mermaid4j.internal.layout.NodeBox;
+import io.github.k4md4m.mermaid4j.internal.render.BucketGeometry;
 import io.github.k4md4m.mermaid4j.internal.render.ShapeOutline;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
@@ -749,6 +750,20 @@ class FlowchartPngTest {
         // the body starts 59.7 below the top; under the head its border is hidden, beside the head it shows
         assertEquals(0xFF0000, r.rgb(box.cx(), top + 59.685));
         assertEquals(0x0000FF, r.rgb(box.cx() + 40, top + 59.685));
+    }
+
+    @Test
+    void bucketHasARimAndAnOpenBoxCorner() throws IOException {
+        Rendered r = render(DEFAULT_CLASSIC + "flowchart TD\n  A@{ shape: bucket, label: \"x\" }\n"
+                + "  style A fill:#ff0000,stroke:#ff0000");
+        NodeBox box = r.layout().nodes().get(0);
+        double left = box.cx() - box.width() / 2;
+        double top = box.cy() - box.height() / 2;
+        assertEquals(0xFFFFFF, r.rgb(left + 2, top + 2));
+        assertEquals(0xFF0000, r.rgb(box.cx(), box.cy()));
+        // the near half of the rim crosses the fill, two rim radii below the top of the drawn outline
+        int rim = r.rgb(box.cx(), BucketGeometry.rim(box.width(), box.height()).getMaxY() + box.cy() - 0.25);
+        assertNotEquals(0xFF0000, rim);
     }
 
     @Test

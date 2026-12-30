@@ -36,6 +36,13 @@ class ViewBoxTest {
     }
 
     @Test
+    void originFollowsTheBucketOutlineInAClassicDagreChart() {
+        String source = "---\nconfig:\n  look: classic\n  layout: dagre\n---\nflowchart TD\n"
+                + "  A@{ shape: bucket, label: \"Bucket\" } --> B[x]";
+        assertEquals(6, viewBoxOf(source)[1], 0.05);
+    }
+
+    @Test
     void bangBetweenWiderReachingNodesMovesNoEdge() {
         List<NodeBox> nodes = List.of(new NodeBox("A", 50, 50, 100, 100, 0, 0),
                 new NodeBox("B", 150, 50, 50, 50, 0, 0), new NodeBox("C", 250, 50, 100, 100, 0, 0));
