@@ -378,6 +378,44 @@ class FlowchartParserTest {
         }
     }
 
+    @Test
+    void ignoresKeysOfOtherConfigSections() {
+        for (String head : List.of(
+                "config:\n  class:\n    htmlLabels: false\n  themeVariables:\n    theme: dark\n"
+                        + "  sequence:\n    layout: dagre",
+                "config:\n  flowchart:\n    extra:\n      nodeSpacing: 200\n      theme: dark",
+                "config:\n  flowchart:\n    flowchart:\n      theme: dark")) {
+            assertEquals(FlowchartConfig.defaults(), frontMatterConfig(head), head);
+        }
+        FlowchartConfig config = frontMatterConfig("config:\n    flowchart:\n        extra:\n            curve: a\n"
+                + "        nodeSpacing: 200\n    class:\n        theme: forest\n    theme: dark");
+
+        assertEquals(200, config.nodeSpacing());
+        assertEquals("dark", config.theme());
+    }
+
+    @Test
+    void flowchartSectionSetsLookLayoutAndTheme() {
+        FlowchartConfig expected = new FlowchartConfig("classic", "dagre", "dark", true);
+        String flow = "{look: classic, layout: dagre, theme: dark}";
+        for (String head : List.of("config:\n  flowchart:\n    look: classic\n    layout: dagre\n    theme: dark",
+                "config:\n  flowchart: " + flow, "config: {flowchart: " + flow + "}",
+                "config:\n  flowchart: " + flow + "\n  look: neo\n  layout: elk\n  theme: forest")) {
+            assertEquals(expected, frontMatterConfig(head), head);
+        }
+        String global = "%%{init: {'look': 'neo', 'layout': 'elk', 'theme': 'forest'}}%%";
+        String section = "%%{init: {'flowchart': {'look': 'classic', 'layout': 'dagre', 'theme': 'dark'}}}%%";
+        assertEquals(expected, frontMatterConfig("config:\n  flowchart: " + flow, global));
+        assertEquals(expected, frontMatterConfig(
+                "config:\n  flowchart: {look: neo, layout: elk, theme: forest}", section));
+        assertEquals(new FlowchartConfig("classic", "elk", "forest", true), frontMatterConfig(
+                "config:\n  look: classic\n  theme: forest\n  flowchart:\n    look: odd\n    theme: odd"));
+    }
+
+    private static FlowchartConfig frontMatterConfig(String head, String directive) {
+        return FlowchartParser.parse("---\n" + head + "\n---\n" + directive + "\nflowchart LR\n A-->B").config();
+    }
+
     private static FlowchartConfig frontMatterConfig(String head) {
         return FlowchartParser.parse("---\n" + head + "\n---\nflowchart LR\n A-->B").config();
     }

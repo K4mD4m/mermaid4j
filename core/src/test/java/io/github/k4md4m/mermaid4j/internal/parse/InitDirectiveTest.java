@@ -37,6 +37,19 @@ class InitDirectiveTest {
     }
 
     @Test
+    void readsSectionLookLayoutAndTheme() {
+        for (String object : new String[] {"flowchart", "config"}) {
+            InitDirective.Settings s = settings(
+                    "%%{init: {'" + object + "': {'look': 'classic', 'layout': 'dagre', 'theme': 'dark'}}}%%");
+
+            assertEquals("classic", s.sectionLook(), object);
+            assertEquals("dagre", s.sectionLayout(), object);
+            assertEquals("dark", s.sectionTheme(), object);
+            assertEquals("dark", s.toConfig().theme(), object);
+        }
+    }
+
+    @Test
     void ignoresOtherKeys() {
         InitDirective.Settings s = settings(
                 "%%{init: {'themeVariables': {'a': [1, -2.5e3, null]}, 'logLevel': 1, 'theme': 'dark'}}%%");
