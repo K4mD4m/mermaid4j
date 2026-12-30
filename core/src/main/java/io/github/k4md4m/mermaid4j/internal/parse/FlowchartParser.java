@@ -231,6 +231,9 @@ public final class FlowchartParser {
         Integer rankSpacing = null;
         String curve = null;
         Double diagramPadding = null;
+        String sectionLook = null;
+        String sectionLayout = null;
+        String sectionTheme = null;
         int k = from;
         while (k < to && !opensConfig(lines[k])) {
             k++;
@@ -243,6 +246,9 @@ public final class FlowchartParser {
         }
         boolean inFlowchart = false;
         int flowchartIndent = 0;
+        // Only keys as deep as the first one of their mapping belong to it; -1 until that one is seen.
+        int configKeyIndent = -1;
+        int flowchartKeyIndent = -1;
         for (k++; k < to; k++) {
             String line = lines[k];
             String text = line.strip();
@@ -260,11 +266,20 @@ public final class FlowchartParser {
             if (entry.isEmpty()) {
                 continue;
             }
+            if (inFlowchart) {
+                flowchartKeyIndent = flowchartKeyIndent < 0 ? indent : flowchartKeyIndent;
+            } else {
+                configKeyIndent = configKeyIndent < 0 ? indent : configKeyIndent;
+            }
+            if (indent != (inFlowchart ? flowchartKeyIndent : configKeyIndent)) {
+                continue;
+            }
             String key = entry.get().key();
             String value = entry.get().value();
-            if (key.equals("flowchart") && value.isEmpty()) {
+            if (!inFlowchart && key.equals("flowchart") && value.isEmpty()) {
                 inFlowchart = true;
                 flowchartIndent = indent;
+                flowchartKeyIndent = -1;
             } else if (inFlowchart) {
                 if (key.equals("htmlLabels")) {
                     nested = parseBool(value);
@@ -276,6 +291,12 @@ public final class FlowchartParser {
                     curve = value;
                 } else if (key.equals("diagramPadding")) {
                     diagramPadding = InitDirective.padding(value);
+                } else if (key.equals("look")) {
+                    sectionLook = value;
+                } else if (key.equals("layout")) {
+                    sectionLayout = value;
+                } else if (key.equals("theme")) {
+                    sectionTheme = value;
                 }
             } else if (key.equals("flowchart") && entry.get().raw().startsWith("{")) {
                 Map<String, Object> flow = FlowMapping.read(entry.get().raw());
@@ -289,6 +310,12 @@ public final class FlowchartParser {
                 curve = name != null ? name : curve;
                 Double padding = InitDirective.padding(flowString(flow, "diagramPadding"));
                 diagramPadding = padding != null ? padding : diagramPadding;
+                String flowLook = flowString(flow, "look");
+                sectionLook = flowLook != null ? flowLook : sectionLook;
+                String flowLayout = flowString(flow, "layout");
+                sectionLayout = flowLayout != null ? flowLayout : sectionLayout;
+                String flowTheme = flowString(flow, "theme");
+                sectionTheme = flowTheme != null ? flowTheme : sectionTheme;
             } else if (key.equals("look")) {
                 look = value;
             } else if (key.equals("layout")) {
@@ -300,7 +327,7 @@ public final class FlowchartParser {
             }
         }
         return new InitDirective.Settings(look, layout, theme, top, nested, nodeSpacing, rankSpacing, curve,
-                diagramPadding);
+                diagramPadding, sectionLook, sectionLayout, sectionTheme);
     }
 
     /** Returns the settings of a {@code config:} written as a flow mapping. */
@@ -309,7 +336,8 @@ public final class FlowchartParser {
         return new InitDirective.Settings(flowString(config, "look"), flowString(config, "layout"),
                 flowString(config, "theme"), flowHtmlLabels(config), flowHtmlLabels(flowchart),
                 flowSpacing(flowchart, "nodeSpacing"), flowSpacing(flowchart, "rankSpacing"),
-                flowString(flowchart, "curve"), InitDirective.padding(flowString(flowchart, "diagramPadding")));
+                flowString(flowchart, "curve"), InitDirective.padding(flowString(flowchart, "diagramPadding")),
+                flowString(flowchart, "look"), flowString(flowchart, "layout"), flowString(flowchart, "theme"));
     }
 
     private static String flowString(Map<?, ?> mapping, String key) {

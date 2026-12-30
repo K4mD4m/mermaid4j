@@ -29,15 +29,31 @@ final class InitDirective {
     private static final String OPEN = "%%{";
     private static final String CLOSE = "}%%";
 
+    /** The theme names a flowchart section may set, as Mermaid skips unknown ones. */
+    private static final Set<String> THEMES = Set.of("base", "dark", "default", "forest", "neutral", "neo",
+            "neo-dark", "redux", "redux-dark", "redux-color", "redux-dark-color");
+
+    /** The look names a flowchart section may set. */
+    private static final Set<String> LOOKS = Set.of("classic", "handDrawn", "neo");
+
     /**
      * The keys a source sets; {@code null} stands for a key that is not set. The spacings are whole numbers
      * from 0 to {@link #MAX_SPACING}; the curve is the name as written; the diagram padding is at most
-     * {@link #MAX_SPACING} and may be negative.
+     * {@link #MAX_SPACING} and may be negative. The section keys are those of the {@code flowchart} object
+     * and win over the global ones.
      */
     record Settings(String look, String layout, String theme, Boolean htmlLabels, Boolean flowchartHtmlLabels,
-            Integer nodeSpacing, Integer rankSpacing, String curve, Double diagramPadding) {
+            Integer nodeSpacing, Integer rankSpacing, String curve, Double diagramPadding, String sectionLook,
+            String sectionLayout, String sectionTheme) {
 
         static final Settings NONE = new Settings(null, null, null, null, null);
+
+        /** Settings that leave the section's look, layout and theme unset. */
+        Settings(String look, String layout, String theme, Boolean htmlLabels, Boolean flowchartHtmlLabels,
+                Integer nodeSpacing, Integer rankSpacing, String curve, Double diagramPadding) {
+            this(look, layout, theme, htmlLabels, flowchartHtmlLabels, nodeSpacing, rankSpacing, curve,
+                    diagramPadding, null, null, null);
+        }
 
         /** Settings that leave the diagram padding unset. */
         Settings(String look, String layout, String theme, Boolean htmlLabels, Boolean flowchartHtmlLabels,
@@ -55,13 +71,20 @@ final class InitDirective {
             return new Settings(pick(other.look, look), pick(other.layout, layout), pick(other.theme, theme),
                     pick(other.htmlLabels, htmlLabels), pick(other.flowchartHtmlLabels, flowchartHtmlLabels),
                     pick(other.nodeSpacing, nodeSpacing), pick(other.rankSpacing, rankSpacing),
-                    pick(other.curve, curve), pick(other.diagramPadding, diagramPadding));
+                    pick(other.curve, curve), pick(other.diagramPadding, diagramPadding),
+                    pick(other.sectionLook, sectionLook), pick(other.sectionLayout, sectionLayout),
+                    pick(other.sectionTheme, sectionTheme));
         }
 
         /** Fills in the defaults; the global {@code htmlLabels} wins over the flowchart one. */
         FlowchartConfig toConfig() {
             FlowchartConfig def = FlowchartConfig.defaults();
-            return new FlowchartConfig(pick(look, def.look()), pick(layout, def.layout()), pick(theme, def.theme()),
+            // Unknown section names are dropped only here, after all sources are merged, as Mermaid does.
+            String usedLook = sectionLook != null && LOOKS.contains(sectionLook) ? sectionLook : look;
+            String usedTheme = sectionTheme != null && THEMES.contains(sectionTheme) ? sectionTheme : theme;
+            String usedLayout = sectionLayout != null && !sectionLayout.isEmpty() ? sectionLayout : layout;
+            return new FlowchartConfig(pick(usedLook, def.look()), pick(usedLayout, def.layout()),
+                    pick(usedTheme, def.theme()),
                     pick(htmlLabels, pick(flowchartHtmlLabels, def.htmlLabels())),
                     spacing(nodeSpacing, def.nodeSpacing()), spacing(rankSpacing, def.rankSpacing()),
                     curve != null && CURVES.contains(curve) ? curve : def.curve(),
@@ -154,7 +177,8 @@ final class InitDirective {
             return new Settings(string(map.get("look")), string(map.get("layout")), string(map.get("theme")),
                     bool(map.get("htmlLabels")), bool(nested.get("htmlLabels")),
                     spacing(nested.get("nodeSpacing")), spacing(nested.get("rankSpacing")),
-                    string(nested.get("curve")), padding(nested.get("diagramPadding")));
+                    string(nested.get("curve")), padding(nested.get("diagramPadding")),
+                    string(nested.get("look")), string(nested.get("layout")), string(nested.get("theme")));
         } catch (IllegalArgumentException malformed) {
             return Settings.NONE;
         }
