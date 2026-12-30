@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.k4md4m.mermaid4j.internal.layout;
 
+import io.github.k4md4m.mermaid4j.internal.model.LabelType;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.render.PersonGeometry;
 import io.github.k4md4m.mermaid4j.internal.text.ClassicTextMetrics;
@@ -48,10 +49,23 @@ final class ClassicNodeSizing {
      * @return {width, height, labelWidth, labelHeight}
      */
     static double[] measure(NodeShape shape, String label, Map<String, String> metadata) {
+        return measure(shape, label, metadata, LabelType.TEXT);
+    }
+
+    /**
+     * Measures a node whose label was written as {@code labelType}; Markdown markers take no room.
+     *
+     * @param shape the node shape
+     * @param label the label source text
+     * @param metadata the node metadata, used by icon and image nodes
+     * @param labelType how the label was written
+     * @return {width, height, labelWidth, labelHeight}
+     */
+    static double[] measure(NodeShape shape, String label, Map<String, String> metadata, LabelType labelType) {
         if (!CLASSIC.contains(shape)) {
-            return NodeSizing.measure(shape, label, metadata);
+            return NodeSizing.measure(shape, label, metadata, true, labelType);
         }
-        String text = LabelText.parse(label).displayText();
+        String text = NodeSizing.displayText(label, labelType);
         List<String> lines = ClassicTextMetrics.lines(text, WRAP_WIDTH, FONT_SIZE);
         boolean blank = NodeSizing.isBlankLabel(text);
         double lw = blank ? 0 : labelWidth(shape, text, lines);

@@ -2,7 +2,9 @@
 package io.github.k4md4m.mermaid4j.internal.layout;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.k4md4m.mermaid4j.internal.model.LabelType;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -97,5 +99,21 @@ class ClassicNodeSizingTest {
 
     private static double[] measure(NodeShape shape, String label) {
         return ClassicNodeSizing.measure(shape, label, Map.of());
+    }
+
+    @Test
+    void markdownMarkersTakeNoRoom() {
+        double[] a = ClassicNodeSizing.measure(NodeShape.RECT, "**bold *both* bold**", Map.of(), LabelType.MARKDOWN);
+        double[] b = ClassicNodeSizing.measure(NodeShape.RECT, "__some__ *long* label **here** too", Map.of(), LabelType.MARKDOWN);
+        assertEquals(54, a[1], 0.01);
+        assertEquals(78, b[1], 0.01);
+        assertEquals(ClassicNodeSizing.measure(NodeShape.RECT, "**same**", Map.of(), LabelType.MARKDOWN)[2], ClassicNodeSizing.measure(NodeShape.RECT, "same", Map.of(), LabelType.TEXT)[2], 0.01);
+    }
+
+    @Test
+    void markdownKeepsUnderscoresInsideWords() {
+        double[] markdown = ClassicNodeSizing.measure(NodeShape.RECT, "snake_case_name", Map.of(), LabelType.MARKDOWN);
+        double[] plain = ClassicNodeSizing.measure(NodeShape.RECT, "snake_case_name", Map.of(), LabelType.TEXT);
+        assertEquals(plain[2], markdown[2], 0.01);
     }
 }

@@ -2,12 +2,15 @@
 package io.github.k4md4m.mermaid4j.internal.layout;
 
 import io.github.k4md4m.mermaid4j.internal.model.Direction;
+import io.github.k4md4m.mermaid4j.internal.model.LabelType;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.render.CloudGeometry;
 import io.github.k4md4m.mermaid4j.internal.render.PersonGeometry;
 import io.github.k4md4m.mermaid4j.internal.render.WindowShapes;
 import io.github.k4md4m.mermaid4j.internal.text.LabelText;
+import io.github.k4md4m.mermaid4j.internal.text.MarkdownRows;
 import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -60,14 +63,29 @@ final class NodeSizing {
      * @return {width, height, labelWidth, labelHeight}; the label size is 0 for shapes without text
      */
     static double[] measure(NodeShape shape, String label, Map<String, String> metadata, boolean htmlLabels) {
+        return measure(shape, label, metadata, htmlLabels, LabelType.TEXT);
+    }
+
+    /**
+     * Measures a node whose label was written as {@code labelType}; Markdown markers take no room.
+     *
+     * @param shape the node shape
+     * @param label the label source text
+     * @param metadata the node metadata ({@code w} and {@code h} size icons and images)
+     * @param htmlLabels whether labels are HTML ({@code true}) or SVG text ({@code false})
+     * @param labelType how the label was written
+     * @return {width, height, labelWidth, labelHeight}; the label size is 0 for shapes without text
+     */
+    static double[] measure(NodeShape shape, String label, Map<String, String> metadata, boolean htmlLabels,
+            LabelType labelType) {
         if (MediaBox.isMedia(shape)) {
-            return media(shape, label, metadata);
+            return media(shape, label, metadata, labelType);
         }
         double[] fixed = fixedSize(shape);
         if (fixed != null) {
             return fixed;
         }
-        String text = LabelText.parse(label).displayText();
+        String text = displayText(label, labelType);
         List<String> lines = TextMeasurer.lines(text, WRAP_WIDTH, FONT_SIZE);
         boolean blank = isBlankLabel(text);
         double lh = blank ? 0 : htmlLabels
@@ -122,6 +140,21 @@ final class NodeSizing {
         };
     }
 
+    /** The label text as shown: for Markdown labels without the emphasis markers, rows joined by a newline. */
+    static String displayText(String label, LabelType labelType) {
+        String text = LabelText.parse(label).displayText();
+        if (labelType != LabelType.MARKDOWN) {
+            return text;
+        }
+        List<String> rows = new ArrayList<>();
+        for (List<MarkdownRows.Word> row : MarkdownRows.split(text, true, Double.MAX_VALUE, FONT_SIZE)) {
+            StringBuilder line = new StringBuilder();
+            row.forEach(word -> line.append(word.text()));
+            rows.add(line.toString());
+        }
+        return String.join("\n", rows);
+    }
+
     /**
      * Whether a label gets no box at all, as in Mermaid. A non-breaking space counts as text; a label with line
      * breaks keeps its lines.
@@ -134,9 +167,10 @@ final class NodeSizing {
      * Icons and images: the label sits above or below the picture with an 8 px gap, the outer box is as wide as
      * the wider of the two, and the label has no minimum width.
      */
-    private static double[] media(NodeShape shape, String label, Map<String, String> metadata) {
+    private static double[] media(NodeShape shape, String label, Map<String, String> metadata,
+            LabelType labelType) {
         double[] box = MediaBox.size(shape, metadata);
-        String text = LabelText.parse(label).displayText();
+        String text = displayText(label, labelType);
         List<String> lines = TextMeasurer.lines(text, WRAP_WIDTH, FONT_SIZE);
         double lw = textWidth(text, lines);
         double lh = lines.size() * TextMeasurer.lineHeight(FONT_SIZE) + MEDIA_LABEL_EXTRA;

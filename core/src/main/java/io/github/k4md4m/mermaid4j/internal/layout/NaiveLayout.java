@@ -77,7 +77,7 @@ public final class NaiveLayout {
         for (FlowNode node : full.nodes()) {
             sizeById.put(node.id(), collapsedIds.contains(node.id()) ? collapsedSize(node.label())
                     : NodeSizing.acrossFlow(node.shape(), NodeSizing.measure(node.shape(), node.label(),
-                            node.metadata(), source.config().htmlLabels()), flowAround(node.id(), parents, full)));
+                            node.metadata(), source.config().htmlLabels(), node.labelType()), flowAround(node.id(), parents, full)));
         }
         Map<String, SubgraphBlocks.Block> blocks = SubgraphBlocks.build(full, sizeById);
         CrossedFrames frames = CrossedFrames.of(full, sizeById);
