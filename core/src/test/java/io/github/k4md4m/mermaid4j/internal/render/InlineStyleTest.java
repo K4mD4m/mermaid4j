@@ -184,6 +184,28 @@ class InlineStyleTest {
     }
 
     @Test
+    void writesCornerRadiiOnTheShapeOnly() {
+        InlineStyle style = of("rx:20", "ry:20px");
+        assertEquals("rx:20 !important;ry:20px !important", style.shape());
+        assertEquals("", style.label());
+        assertEquals("", style.svgLabel());
+        assertEquals("rx:0 !important;ry:1.5px !important", of("rx:0", "ry:1.5PX !IMPORTANT").shape());
+    }
+
+    @Test
+    void replacesEarlierCornerRadius() {
+        Map<String, ClassDef> defs = Map.of("c", def("c", "rx:8", "ry:8"));
+        assertEquals("rx:0 !important;ry:8 !important", of(defs, List.of("c"), "rx:0").shape());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-1", "50%", "1em", "2pt", "url(#a)", "1;fill:red", "1 2", "1\"", "px", "",
+        "calc(1px)", "0000000000001"})
+    void rejectsInvalidCornerRadius(String value) {
+        assertEquals("", of("rx:" + value, "ry:" + value).shape());
+    }
+
+    @Test
     void invalidValueDoesNotReplaceEarlierValidOne() {
         assertEquals("fill:red !important", of("fill:red", "fill:url(x)").shape());
     }

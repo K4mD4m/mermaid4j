@@ -16,10 +16,11 @@ import java.util.Set;
 /**
  * The user styles of a node, an edge or a subgraph as they are written into {@code style} attributes. Only {@code fill},
  * {@code stroke}, {@code stroke-width}, {@code stroke-dasharray}, {@code color}, {@code opacity},
- * {@code stroke-opacity}, {@code fill-opacity}, {@code font-weight}, {@code font-style} and {@code text-decoration} are kept, and only with
- * a hex colour, a colour name, {@code rgb()}, {@code rgba()}, numbers, or for the last three one of a closed list of
- * keywords. A stroke width may end in {@code px} or {@code pt}, a dash length in {@code px} and an opacity in
- * {@code %}; a negative opacity is written as {@code 0}. {@code !important}, the units {@code px} and {@code pt} of
+ * {@code stroke-opacity}, {@code fill-opacity}, {@code rx}, {@code ry}, {@code font-weight}, {@code font-style} and
+ * {@code text-decoration} are kept, and only with a hex colour, a colour name, {@code rgb()}, {@code rgba()}, numbers,
+ * or for the last three one of a closed list of keywords. A stroke width may end in {@code px} or {@code pt}, a dash
+ * length or a corner radius ({@code rx}, {@code ry}) in {@code px} and an opacity in {@code %}; a negative opacity is
+ * written as {@code 0}. {@code !important}, the units {@code px} and {@code pt} of
  * a number and keywords are matched without regard to case and written in lower case.
  * Everything else is dropped, so that no text from the input can add further CSS.
  *
@@ -141,6 +142,7 @@ record InlineStyle(Map<String, String> declarations) {
         String normal = switch (key) {
             case FILL, "stroke", COLOR -> color(value);
             case "stroke-width" -> width(value);
+            case "rx", "ry" -> radius(value);
             case "stroke-dasharray" -> dashes(value);
             case "opacity", "stroke-opacity", FILL_OPACITY -> opacity(value);
             case FONT_WEIGHT -> keyword(value, WEIGHTS);
@@ -204,6 +206,12 @@ record InlineStyle(Map<String, String> declarations) {
         boolean points = lower.endsWith("pt");
         boolean valid = points ? isPlainNumber(lower.substring(0, lower.length() - 2)) : isNumber(lower);
         return valid ? lower : null;
+    }
+
+    /** The corner radius with a lower-case unit, or {@code null}. */
+    private static String radius(String value) {
+        String lower = value.toLowerCase(Locale.ROOT);
+        return isNumber(lower) ? lower : null;
     }
 
     /** {@code none} or the dash list with single spaces or commas, or {@code null}. */
