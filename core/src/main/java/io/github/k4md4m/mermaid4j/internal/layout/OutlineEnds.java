@@ -6,6 +6,7 @@ import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
+import io.github.k4md4m.mermaid4j.internal.render.BucketGeometry;
 import io.github.k4md4m.mermaid4j.internal.render.PersonGeometry;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -91,6 +92,7 @@ final class OutlineEnds {
             case TRIANGLE, FLIPPED_TRIANGLE, INV_TRAPEZOID, BOLT ->
                     polygon(corners(shape, box[2], box[3]), box, main, port, positiveSide, border);
             case PERSON -> polygon(PersonGeometry.edgeOutline(box[2], box[3]), box, main, port, positiveSide, border);
+            case BUCKET -> polygon(BucketGeometry.edgeOutline(box[2], box[3]), box, main, port, positiveSide, border);
             default -> border;
         };
     }

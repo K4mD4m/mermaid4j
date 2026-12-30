@@ -91,6 +91,8 @@ public final class LabelOffset {
             case BROWSER, CONSOLE -> y += WindowShapes.band(shape) / 2;
             // Centred in the body below the head.
             case PERSON -> y += PersonGeometry.headDrop(box.width()) / 2;
+            // Moved down with the outline.
+            case BUCKET -> y += BucketGeometry.drop(box.width());
             default -> {
             }
         }

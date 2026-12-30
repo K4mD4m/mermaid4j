@@ -32,7 +32,7 @@ final class NodeShapeSvg {
      * @param width the box width
      * @param height the box height
      * @param user the user styles of the node, written on each drawn element
-     * @param border the node border colour of the theme, for the window details of browsers and consoles
+     * @param border the node border colour of the theme, for window details and the bucket rim
      */
     static void write(SvgWriter w, NodeShape shape, double width, double height, InlineStyle user, String border) {
         String style = user.shape();
@@ -50,6 +50,7 @@ final class NodeShapeSvg {
             case SMALL_CIRCLE -> w.empty("circle",
                     styled(style, "class", "state-start", "r", num(circle(parts, 0))));
             case PERSON -> person(w, parts, style);
+            case BUCKET -> bucket(w, path(parts, 0), width, height, style, border);
             case DOUBLE_CIRCLE -> doubleCircle(w, circle(parts, 0), circle(parts, 1), style);
             case DOCUMENT, LINED_DOCUMENT, TAGGED_DOCUMENT, STACKED_DOCUMENT, FRAMED_CIRCLE, FILLED_CIRCLE,
                     CROSSED_CIRCLE, FORK, HOURGLASS, STACKED_RECT, TAGGED_RECT -> {
@@ -166,6 +167,16 @@ final class NodeShapeSvg {
         w.empty("rect", styled(style, "x", num(body.x()), "y", num(body.y()), "width", num(body.width()),
                 "height", num(body.height()), "rx", num(body.radius()), "ry", num(body.radius())));
         w.empty("circle", styled(style, "cx", "0", "cy", num(head.cy()), "r", num(head.radius())));
+        w.end();
+    }
+
+    /** The body, which alone takes the user styles, with the rim in the border colour. */
+    private static void bucket(SvgWriter w, ShapeOutline.Path body, double width, double height, String style,
+            String border) {
+        w.start("g", "class", CONTAINER);
+        w.empty("path", styled(style, "d", body.data()));
+        w.empty("ellipse", "cx", "0", "cy", num(BucketGeometry.rimY(width, height)), "rx", num(width / 2),
+                "ry", num(BucketGeometry.rimRadius(width)), "style", "fill:none;stroke:" + border + ";stroke-width:1px");
         w.end();
     }
 

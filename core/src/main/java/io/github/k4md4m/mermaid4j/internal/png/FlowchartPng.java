@@ -14,6 +14,7 @@ import io.github.k4md4m.mermaid4j.internal.model.LabelType;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.model.Stroke;
 import io.github.k4md4m.mermaid4j.internal.parse.LimitException;
+import io.github.k4md4m.mermaid4j.internal.render.BucketGeometry;
 import io.github.k4md4m.mermaid4j.internal.render.ClusterPalette;
 import io.github.k4md4m.mermaid4j.internal.render.FlowchartTheme;
 import io.github.k4md4m.mermaid4j.internal.render.EdgeHops;
@@ -292,6 +293,9 @@ public final class FlowchartPng {
                 if (node != null && (node.shape() == NodeShape.BROWSER || node.shape() == NodeShape.CONSOLE)) {
                     drawWindowDetails(g, node.shape(), box, nodeStroke);
                 }
+                if (node != null && node.shape() == NodeShape.BUCKET) {
+                    drawBucketRim(g, box, nodeStroke);
+                }
             }
             g.setTransform(centred);
             drawNodeLabel(g, chart, subgraphs, node, box, style);
@@ -328,6 +332,13 @@ public final class FlowchartPng {
         g.draw(new RoundRectangle2D.Double(left + WindowShapes.BAR_LEFT, top + WindowShapes.BAR_TOP,
                 box.width() - WindowShapes.BAR_MARGIN, WindowShapes.BAR_HEIGHT, 2 * WindowShapes.BAR_RADIUS,
                 2 * WindowShapes.BAR_RADIUS));
+    }
+
+    /** The rim of a bucket, in the theme border colour whatever the node style says. */
+    private static void drawBucketRim(Graphics2D g, NodeBox box, Color border) {
+        g.setColor(border);
+        g.setStroke(new BasicStroke(1f));
+        g.draw(BucketGeometry.rim(box.width(), box.height()));
     }
 
     /** A collapsed group: rounded box, dashed separator below the title and three indicator dots. */

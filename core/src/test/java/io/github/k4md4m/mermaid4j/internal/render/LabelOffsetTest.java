@@ -86,6 +86,11 @@ class LabelOffsetTest {
     }
 
     @Test
+    void bucketLabelMovesWithTheOutline() {
+        check(NodeShape.BUCKET, 150, 75, 120, 21, -60, -4.5);
+    }
+
+    @Test
     void windowLabelsSitBelowTheBand() {
         check(NodeShape.BROWSER, 150, 69, 120, 21, -60, -1.5);
         check(NodeShape.CONSOLE, 150, 71, 120, 21, -60, -0.5);

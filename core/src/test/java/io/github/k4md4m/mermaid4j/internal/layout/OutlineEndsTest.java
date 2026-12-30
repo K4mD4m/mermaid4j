@@ -80,6 +80,15 @@ class OutlineEndsTest {
     }
 
     @Test
+    void bucketEndsOnTheSidesAndTheBoxBorder() {
+        double[] box = {-75, -37.5, 150, 75};
+        assertEquals(-64.5, OutlineEnds.main(NodeShape.BUCKET, box, 0, 0, false), 0.5);
+        assertEquals(64.5, OutlineEnds.main(NodeShape.BUCKET, box, 0, 0, true), 0.5);
+        assertEquals(-37.5, OutlineEnds.main(NodeShape.BUCKET, box, 1, 0, false), 0.01);
+        assertEquals(37.5, OutlineEnds.main(NodeShape.BUCKET, box, 1, 0, true), 0.01);
+    }
+
+    @Test
     void keepsTheBoxBorderWhenThePortLineMisses() {
         for (NodeShape shape : new NodeShape[] {NodeShape.CIRCLE, NodeShape.TRIANGLE, NodeShape.BOLT,
                 NodeShape.FLIPPED_TRIANGLE, NodeShape.INV_TRAPEZOID}) {

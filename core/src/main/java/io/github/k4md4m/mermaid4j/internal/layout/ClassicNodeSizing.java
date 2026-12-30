@@ -3,6 +3,7 @@ package io.github.k4md4m.mermaid4j.internal.layout;
 
 import io.github.k4md4m.mermaid4j.internal.model.LabelType;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
+import io.github.k4md4m.mermaid4j.internal.render.BucketGeometry;
 import io.github.k4md4m.mermaid4j.internal.render.PersonGeometry;
 import io.github.k4md4m.mermaid4j.internal.text.ClassicTextMetrics;
 import io.github.k4md4m.mermaid4j.internal.text.LabelText;
@@ -35,7 +36,8 @@ final class ClassicNodeSizing {
             NodeShape.PARALLELOGRAM, NodeShape.PARALLELOGRAM_ALT, NodeShape.TRAPEZOID, NodeShape.INV_TRAPEZOID,
             NodeShape.NOTCHED_RECT, NodeShape.TEXT, NodeShape.TRIANGLE, NodeShape.FLIPPED_TRIANGLE,
             NodeShape.SLOPED_RECT, NodeShape.WINDOW_PANE, NodeShape.LINED_RECT, NodeShape.DIVIDED_RECT,
-            NodeShape.DATA_STORE, NodeShape.CIRCLE, NodeShape.PERSON);
+            NodeShape.DATA_STORE, NodeShape.CIRCLE, NodeShape.PERSON,
+            NodeShape.BUCKET);
 
     private ClassicNodeSizing() {
     }
@@ -119,6 +121,7 @@ final class ClassicNodeSizing {
                 yield new double[] {d, d};
             }
             case PERSON -> PersonGeometry.boxOfLabel(lw, lh);
+            case BUCKET -> BucketGeometry.boxOfLabel(lw, lh);
             // The cylinder box is the body plus both caps, three vertical radii in all.
             case CYLINDER -> new double[] {w, h + 3 * (w / 2 / (2.5 + w / 50))};
             default -> throw new IllegalStateException("No classic size for " + shape);
