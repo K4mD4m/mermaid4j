@@ -160,6 +160,10 @@ final class StatementParser {
 
     private void setCurve(int k, String curve) {
         FlowEdge edge = edges.get(k);
+        // An index list can repeat an edge thousands of times; copy its metadata only on a change.
+        if (curve.equals(edge.metadata().get("curve"))) {
+            return;
+        }
         Map<String, String> data = new LinkedHashMap<>(edge.metadata());
         data.put("curve", curve);
         edges.set(k, new FlowEdge(edge.id(), edge.from(), edge.to(), edge.stroke(), edge.startHead(),
