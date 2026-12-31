@@ -47,11 +47,20 @@ public final class ClusterPalette {
 
     /** Returns the CSS rules that colour the boxes marked with each {@code data-color-id}. */
     static String styleRules(String svgId) {
+        return rules(svgId, true);
+    }
+
+    /** Returns the rules of a theme that colours the borders of numbered boxes and keeps their fill. */
+    static String strokeStyleRules(String svgId) {
+        return rules(svgId, false);
+    }
+
+    private static String rules(String svgId, boolean fills) {
         StringBuilder css = new StringBuilder();
         for (int i = 0; i < PAIRS.length; i++) {
             String slot = "#" + svgId + " [data-color-id=\"color-" + i + "\"]";
             String stroke = PAIRS[i][0];
-            String colors = "{stroke:" + stroke + ";fill:" + PAIRS[i][1] + ";}";
+            String colors = "{stroke:" + stroke + ";" + (fills ? "fill:" + PAIRS[i][1] + ";" : "") + "}";
             css.append(slot).append(".cluster rect,").append(slot).append(".node .collapsed-group").append(colors)
                     .append(slot).append(".node .collapsed-indicator{fill:").append(stroke).append(";}")
                     .append(slot).append(".node .collapsed-separator{stroke:").append(stroke).append(";}");

@@ -729,4 +729,60 @@ class FlowchartSvgTest {
         assertTrue(svg.contains(".node rect,#my-svg .node circle,#my-svg .node polygon,#my-svg .node path{fill:#111113;stroke:#FFFFFF;"));
         assertTrue(svg.contains(".cluster rect{fill:#1E1A2E;stroke:#BDBCCC;"));
     }
+
+    private static final String TWO_SUBGRAPHS = """
+            ---
+            config:
+              theme: redux-dark-color
+            ---
+            flowchart LR
+            subgraph s [Title]
+            A -->|x| B
+            end
+            subgraph u [Two]
+            C
+            end
+            """;
+
+    private static String colorIdOf(Document doc, String id) {
+        NodeList groups = doc.getElementsByTagName("g");
+        for (int i = 0; i < groups.getLength(); i++) {
+            Element g = (Element) groups.item(i);
+            if (("my-svg-" + id).equals(g.getAttribute("id"))) {
+                return g.getAttribute("data-color-id");
+            }
+        }
+        throw new AssertionError("no group " + id);
+    }
+
+    private static String css(Document doc) {
+        return doc.getElementsByTagName("style").item(0).getTextContent();
+    }
+
+    @Test
+    void reduxDarkColorColoursSubgraphBordersOnDarkBoxes() throws Exception {
+        Document doc = parse(Mermaid.render(TWO_SUBGRAPHS));
+        String css = css(doc);
+        assertTrue(css.contains(".node path{fill:#111113;stroke:#FFFFFF;"), css);
+        assertTrue(css.contains(".cluster rect{fill:#1E1A2E;stroke:#BDBCCC;"), css);
+        assertTrue(css.contains("[data-color-id=\"color-0\"].cluster rect,"), css);
+        assertFalse(css.contains("#FDF4FF"), css);
+        assertEquals("color-0", colorIdOf(doc, "s"));
+        assertEquals("color-1", colorIdOf(doc, "u"));
+        assertTrue(Mermaid.renderPng(TWO_SUBGRAPHS).length > 0);
+    }
+
+    @Test
+    void reduxDarkColorNumbersCollapsedSubgraph() throws Exception {
+        Document doc = parse(svg(TWO_SUBGRAPHS + "u@{ view: collapsed }\n"));
+        assertEquals("color-1", colorIdOf(doc, "u"));
+    }
+
+    @Test
+    void colourRulesLeaveReduxDarkAndReduxColorAlone() throws Exception {
+        assertFalse(themed("redux-dark").contains("data-color-id"));
+        String color = css(parse(themed("redux-color")));
+        assertTrue(color.contains("[data-color-id=\"color-0\"].node .collapsed-group{stroke:#E879F9;fill:#FDF4FF;}"),
+                color);
+    }
 }

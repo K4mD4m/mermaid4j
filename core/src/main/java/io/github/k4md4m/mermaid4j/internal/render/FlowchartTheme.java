@@ -10,6 +10,9 @@ import java.awt.Color;
  * @param defaultStyle whether the diagram is drawn like theme {@code default}: 1 px strokes, the trebuchet font
  *        stack and one colour for all subgraphs, instead of the neo look of {@code redux-color}
  * @param clusterPalette whether subgraphs take the numbered colours of {@link ClusterPalette} ({@code redux-color})
+ * @param borderPalette whether the SVG numbers subgraph borders, which take the stroke colours of
+ *        {@link ClusterPalette} on the one fill of the theme ({@code redux-dark-color}); the PNG does not paint
+ *        them yet and draws every subgraph with {@code clusterBorder}
  * @param shadows whether the PNG casts the shadow of the neo look; it is white on a dark theme and not drawn
  * @param nodeFill the fill of nodes
  * @param nodeBorder the border of nodes
@@ -23,7 +26,8 @@ import java.awt.Color;
  * @param svgLabelBackground the PNG background of SVG text edge labels
  * @param mediaLabelBackground the PNG background of icon and image labels
  */
-public record FlowchartTheme(boolean defaultStyle, boolean clusterPalette, boolean shadows, Ink nodeFill,
+public record FlowchartTheme(boolean defaultStyle, boolean clusterPalette, boolean borderPalette,
+        boolean shadows, Ink nodeFill,
         Ink nodeBorder, Ink line, Ink clusterFill, Ink clusterBorder, Ink clusterTitle, Ink text, Ink diagramTitle,
         Ink labelBackground, Color svgLabelBackground, Color mediaLabelBackground) {
 
@@ -40,26 +44,32 @@ public record FlowchartTheme(boolean defaultStyle, boolean clusterPalette, boole
     private static final Color HALF_GREY = new Color(204, 204, 204, 128);
 
     // The PNG paints subgraph titles of this theme in its text colour, not in the black of the stylesheet.
-    private static final FlowchartTheme STANDARD = new FlowchartTheme(false, true, true,
+    private static final FlowchartTheme STANDARD = new FlowchartTheme(false, true, false, true,
             ink("#ffffff", 0xffffff), ink("#28253D", 0x28253d), ink("#000000", 0x000000),
             ink("#F9F9FB", 0xf9f9fb), ink("#BDBCCC", 0xbdbccc), ink("#000000", 0x28253d),
             ink("#28253D", 0x28253d), ink("#28253D", 0x28253d), ink("hsl(-120,0%,80%)", 0xcccccc), HALF_GREY, GREY);
 
     // The same stylesheet, but every subgraph has the one colour of the theme.
-    private static final FlowchartTheme REDUX = new FlowchartTheme(false, false, true, STANDARD.nodeFill,
+    private static final FlowchartTheme REDUX = new FlowchartTheme(false, false, false, true, STANDARD.nodeFill,
             STANDARD.nodeBorder, STANDARD.line, STANDARD.clusterFill, STANDARD.clusterBorder, STANDARD.clusterTitle,
             STANDARD.text, STANDARD.diagramTitle, STANDARD.labelBackground, STANDARD.svgLabelBackground,
             STANDARD.mediaLabelBackground);
 
     // The stylesheet of mmdc; stroke widths and fonts are those of redux-color.
-    private static final FlowchartTheme REDUX_DARK = new FlowchartTheme(false, false, false,
+    private static final FlowchartTheme REDUX_DARK = new FlowchartTheme(false, false, false, false,
             ink("#111113", 0x111113), ink("#FFFFFF", 0xffffff), ink("#cccccc", 0xcccccc),
             ink("#1E1A2E", 0x1e1a2e), ink("#BDBCCC", 0xbdbccc), ink("rgb(223,224,224)", 0xdfe0e0),
             ink("#e0dfdf", 0xe0dfdf), ink("#ccc", 0xcccccc), ink("hsl(180,1.587%,28.353%)", 0x474949),
             new Color(0x47, 0x49, 0x49, 128), new Color(0x474949));
 
+    // The stylesheet of redux-dark plus coloured subgraph borders.
+    private static final FlowchartTheme REDUX_DARK_COLOR = new FlowchartTheme(false, false, true, false,
+            REDUX_DARK.nodeFill, REDUX_DARK.nodeBorder, REDUX_DARK.line, REDUX_DARK.clusterFill,
+            REDUX_DARK.clusterBorder, REDUX_DARK.clusterTitle, REDUX_DARK.text, REDUX_DARK.diagramTitle,
+            REDUX_DARK.labelBackground, REDUX_DARK.svgLabelBackground, REDUX_DARK.mediaLabelBackground);
+
     // The PNG label backgrounds are rgba(232,232,232) in the layers the reference stacks.
-    private static final FlowchartTheme DEFAULT = new FlowchartTheme(true, false, false,
+    private static final FlowchartTheme DEFAULT = new FlowchartTheme(true, false, false, false,
             ink("#ECECFF", 0xececff), ink("#9370DB", 0x9370db), ink("#333333", 0x333333),
             ink("#ffffde", 0xffffde), ink("#aaaa33", 0xaaaa33), ink("#333333", 0x333333),
             ink("#333333", 0x333333), ink("#333333", 0x333333),
@@ -92,8 +102,9 @@ public record FlowchartTheme(boolean defaultStyle, boolean clusterPalette, boole
      * Returns the theme of a name.
      *
      * @param name the theme name of the diagram configuration
-     * @return the theme {@code default}, {@code neutral}, {@code forest}, {@code dark} or {@code base}, {@code redux} or {@code redux-dark}; any other
-     *         name gives the colours of {@code redux-color}, the theme used when none is set
+     * @return the theme {@code default}, {@code neutral}, {@code forest}, {@code dark}, {@code base},
+     *         {@code redux}, {@code redux-dark} or {@code redux-dark-color}; any other name gives the colours of
+     *         {@code redux-color}, the theme used when none is set
      */
     public static FlowchartTheme of(String name) {
         return switch (name) {
@@ -104,6 +115,7 @@ public record FlowchartTheme(boolean defaultStyle, boolean clusterPalette, boole
             case "base" -> BASE;
             case "redux" -> REDUX;
             case "redux-dark" -> REDUX_DARK;
+            case "redux-dark-color" -> REDUX_DARK_COLOR;
             default -> STANDARD;
         };
     }
@@ -113,7 +125,7 @@ public record FlowchartTheme(boolean defaultStyle, boolean clusterPalette, boole
             Ink clusterBorder, Ink clusterTitle, Ink text, Ink background) {
         Color c = background.color();
         // The reference draws the rect behind an SVG text label at half opacity.
-        return new FlowchartTheme(true, false, false, nodeFill, nodeBorder, line, clusterFill, clusterBorder,
+        return new FlowchartTheme(true, false, false, false, nodeFill, nodeBorder, line, clusterFill, clusterBorder,
                 clusterTitle, text, text, background, new Color(c.getRed(), c.getGreen(), c.getBlue(), 128), c);
     }
 
