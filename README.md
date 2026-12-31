@@ -2,22 +2,22 @@
 
 Render [Mermaid](https://mermaid.js.org/) diagrams to SVG and PNG in pure Java: no browser, no Node.js, no external service.
 
-> **Status: early development.** Nothing is published yet; the first release (0.1.0) covers flowcharts only.
+> **Status: early development.** Version 0.1.0 covers flowcharts only, and the API may change before 1.0.
 
 ## Usage
 
-Coordinates (not yet released):
+The library is published to Maven Central:
 
 ```kotlin
 // Gradle
-implementation("io.github.k4md4m:mermaid4j-core:0.1.0")
+implementation("io.github.k4md4m:mermaid4j:0.1.0")
 ```
 
 ```xml
 <!-- Maven -->
 <dependency>
   <groupId>io.github.k4md4m</groupId>
-  <artifactId>mermaid4j-core</artifactId>
+  <artifactId>mermaid4j</artifactId>
   <version>0.1.0</version>
 </dependency>
 ```
@@ -43,14 +43,18 @@ The canvas is limited to `RenderOptions.maxPngPixels()` (16777216 by default); a
 `MermaidLimitException` before any memory is allocated for it. Node, edge,
 subgraph and title labels are drawn into the PNG.
 
+PNG text uses the bundled Recursive font, which covers Latin scripts, including accented letters. Characters
+it lacks, such as Cyrillic, Chinese, Japanese, Korean, Arabic and emoji, are drawn as empty boxes; most Greek
+letters are missing too. SVG output keeps the text as it is, so the viewer's fonts apply.
+
 Malformed input throws `MermaidSyntaxException`; input over the configurable size limits throws
 `MermaidLimitException`. Both are unchecked.
 
 Supported diagram types: flowchart only. Sequence and class diagrams are planned.
 
 Compliance with the official mermaid-cli reference output on the test corpus (current
-`parity: 88/116, structure 115/116, geometry 108/116, image 88/116`): 88 of 116 diagrams pass every level,
-115 match in structure, 108 also in geometry, and 88 also at the image level. The image level compares the
+`parity: 112/116, structure 116/116, geometry 113/116, image 112/116`): 112 of 116 diagrams pass every level,
+116 match in structure, 113 also in geometry, and 112 also at the image level. The image level compares the
 rendered PNG with the mermaid-cli PNG by structural similarity (mean SSIM of at least 0.97, sizes within 2 px
 or 2%) and is checked only when the geometry matches. Layout is still being refined, so positions can differ
 from Mermaid's.
