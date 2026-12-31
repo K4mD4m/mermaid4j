@@ -37,6 +37,17 @@ class FlowchartParserTest {
     }
 
     @Test
+    void headerDirectionBrIsTopToBottom() {
+        for (String header : List.of("flowchart BR", "graph BR;")) {
+            Flowchart chart = FlowchartParser.parse(header + "\n  A-->B");
+            assertEquals(Direction.TB, chart.direction());
+            assertEquals(List.of("A", "B"), chart.nodes().stream().map(FlowNode::id).toList());
+        }
+        assertThrows(ParseException.class,
+                () -> FlowchartParser.parse("flowchart TB\nsubgraph s\n  direction BR\nend"));
+    }
+
+    @Test
     void rejectsUnknownDirection() {
         assertThrows(ParseException.class, () -> FlowchartParser.parse("flowchart XY"));
     }

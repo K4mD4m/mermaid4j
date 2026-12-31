@@ -216,52 +216,7 @@ final class NodeShapes {
         if (s.length() < 2 || !doubled && !(s.startsWith("'") && s.endsWith("'"))) {
             return s;
         }
-        String inner = s.substring(1, s.length() - 1);
-        return doubled ? unescape(inner) : inner.replace("''", "'");
-    }
-
-    /** Resolves the escapes of a double-quoted scalar; unknown or incomplete ones stay as written. */
-    private static String unescape(String s) {
-        StringBuilder out = new StringBuilder(s.length());
-        for (int k = 0; k < s.length(); k++) {
-            char c = s.charAt(k);
-            if (c != '\\' || k + 1 == s.length()) {
-                out.append(c);
-                continue;
-            }
-            char next = s.charAt(++k);
-            int digits = next == 'x' ? 2 : next == 'u' ? 4 : 0;
-            int code = hex(s, k + 1, digits);
-            if (code >= 0) {
-                out.append((char) code);
-                k += digits;
-                continue;
-            }
-            switch (next) {
-                case '"', '\\', '/' -> out.append(next);
-                case 'n' -> out.append('\n');
-                case 't' -> out.append('\t');
-                default -> out.append(c).append(next);
-            }
-        }
-        return out.toString();
-    }
-
-    /** Returns the value of exactly {@code digits} hex digits at {@code from}, or -1. */
-    private static int hex(String s, int from, int digits) {
-        if (digits == 0 || from + digits > s.length()) {
-            return -1;
-        }
-        int value = 0;
-        for (int k = from; k < from + digits; k++) {
-            char c = s.charAt(k);
-            int digit = c < 0x80 ? Character.digit(c, 16) : -1;
-            if (digit < 0) {
-                return -1;
-            }
-            value = value * 16 + digit;
-        }
-        return value;
+        return YamlScalars.decode(s.substring(1, s.length() - 1), s.charAt(0));
     }
 
     private static Match fields(String body, int end) {
