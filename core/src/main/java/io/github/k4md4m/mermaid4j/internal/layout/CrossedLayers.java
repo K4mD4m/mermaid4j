@@ -71,7 +71,16 @@ final class CrossedLayers {
      * @param labelWidths per edge, the cross-axis size of its label, 0 without one
      */
     static Result place(List<BrandesKoepf.Item> items, List<BrandesKoepf.Edge> edges, double[] labelWidths) {
-        Map<String, Integer> layerOf = longestPaths(items, edges);
+        return place(items, edges, labelWidths, longestPaths(items, edges));
+    }
+
+    /**
+     * Places the graph on the given layers.
+     *
+     * @param layerOf the layer of every item, by id; every edge leads to a higher layer
+     */
+    static Result place(List<BrandesKoepf.Item> items, List<BrandesKoepf.Edge> edges, double[] labelWidths,
+            Map<String, Integer> layerOf) {
         List<List<BrandesKoepf.Item>> layers = new ArrayList<>();
         for (BrandesKoepf.Item item : items) {
             int layer = layerOf.get(item.id());
@@ -179,7 +188,10 @@ final class CrossedLayers {
         return segments;
     }
 
-    /** Orders every layer after the first by the ports its items are reached from. */
+    /**
+     * Orders every layer after the first by the ports its items are reached from. Items that no edge reaches
+     * follow the others, in their given order.
+     */
     private static void order(List<List<BrandesKoepf.Item>> layers, List<Segment> segments) {
         Map<String, List<Segment>> incoming = new HashMap<>();
         for (Segment segment : segments) {
@@ -191,12 +203,13 @@ final class CrossedLayers {
                 before.put(item.id(), before.size());
             }
             Map<String, Port> first = new HashMap<>();
+            Port unreached = new Port(before.size(), 0, 0);
             for (BrandesKoepf.Item item : layers.get(i)) {
                 // Every segment into this layer starts in the layer before it.
-                first.put(item.id(), incoming.get(item.id()).stream()
+                first.put(item.id(), incoming.getOrDefault(item.id(), List.of()).stream()
                         .map(s -> new Port(before.get(s.ends().from()), s.ends().fromOffset(), s.edge()))
                         .min(PORT_ORDER)
-                        .orElseThrow());
+                        .orElse(unreached));
             }
             layers.get(i).sort(Comparator.comparing(item -> first.get(item.id()), PORT_ORDER));
         }

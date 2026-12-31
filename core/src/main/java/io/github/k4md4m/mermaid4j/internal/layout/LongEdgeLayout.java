@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Places a chart whose ranks are the layers of {@link CrossedLayers}, so nodes sit under their neighbours.
+ * Places a chart with {@link CrossedLayers}, on the ranks of the caller as layers, so nodes sit under their neighbours.
  * An edge that skips a rank gets a lane through every rank it passes, so it runs around the nodes there. Its
  * label sits on that lane, in the gap reserved for it; in the rank below that gap the lane is as wide as the label.
  * Used for charts without subgraphs, and for reduced charts with such an edge.
@@ -39,6 +39,7 @@ final class LongEdgeLayout {
     /** The room kept free {before, after} a node, across the direction, by id. */
     private Map<String, double[]> room;
     private final List<Link> links;
+    private final Map<String, Integer> rankOf;
     private final Map<Integer, Integer> longLinks = new LinkedHashMap<>();
     /** The links whose label this class places, by edge: the long ones and the short back edges. */
     private final Map<Integer, Integer> labelLinks = new HashMap<>();
@@ -50,7 +51,8 @@ final class LongEdgeLayout {
     private CrossedLayers.Result placed;
 
     private LongEdgeLayout(Flowchart chart, Map<String, double[]> sizes, Map<String, double[]> room,
-            List<Link> links, boolean spread) {
+            List<Link> links, Map<String, Integer> rankOf, boolean spread) {
+        this.rankOf = rankOf;
         cross = crossAxis(chart);
         this.sizes = sizes;
         this.room = room;
@@ -129,7 +131,7 @@ final class LongEdgeLayout {
         }
         // the ports beside the lanes of long edges are not spread
         return dummies == 0 && (!flat || links.isEmpty()) ? null
-                : new LongEdgeLayout(chart, sizes, room, links, dummies == 0);
+                : new LongEdgeLayout(chart, sizes, room, links, rankOf, dummies == 0);
     }
 
     /** The axis across the layout direction: 0 for x, 1 for y. */
@@ -176,7 +178,7 @@ final class LongEdgeLayout {
                     room(link.lower(), 0) + offsets[k][1]));
         }
         double[] labels = links.stream().mapToDouble(Link::labelWidth).toArray();
-        placed = CrossedLayers.place(items, edges, labels);
+        placed = CrossedLayers.place(items, edges, labels, rankOf);
     }
 
     /** Where link {@code k} goes to from its upper (end 0) or lower (end 1) node. */

@@ -73,6 +73,20 @@ class CrossedLayersTest {
     }
 
     @Test
+    void putsAnItemNoEdgeReachesAfterTheOthersOfItsGivenLayer() {
+        List<Item> items = List.of(
+                Item.node("late", 100), Item.node("a", 100), Item.node("x", 100), Item.node("b", 100));
+
+        Result result = CrossedLayers.place(items,
+                List.of(new Edge("a", "x", 50, 50), new Edge("x", "b", 50, 30), new Edge("late", "b", 50, 70)),
+                new double[3], Map.of("late", 1, "a", 0, "x", 1, "b", 2));
+
+        assertEquals(1, result.items().get("late").layer());
+        assertTrue(result.items().get("x").start() < result.items().get("late").start(),
+                result.items().toString());
+    }
+
+    @Test
     void ordersALayerByThePortsBeforeItThenByEdgeOrder() {
         List<Item> items = List.of(
                 Item.node("a", 100), Item.node("late", 50), Item.node("tie", 50), Item.node("early", 50));

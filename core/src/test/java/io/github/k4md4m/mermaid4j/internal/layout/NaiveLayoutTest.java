@@ -55,6 +55,38 @@ class NaiveLayoutTest {
     }
 
     @Test
+    void placesNodesWithSlackNextToTheirTarget() {
+        assertCenter(280, 119.5, "flowchart TB\n A-->X-->B\n C-->B", "C");
+        assertCenter(280, 204.5, "flowchart TB\n A-->X-->B; A-->C; B-->D; C-->D", "C");
+        assertCenter(280, 204.5, "flowchart TB\n A-->X-->Y-->B; A-->C; C-->B", "C");
+        String source = "flowchart TB\n A-->X-->Y-->B; C-->B; C-->E";
+        assertCenter(110, 289.5, source, "B");
+        assertCenter(280, 204.5, source, "C");
+        assertCenter(302, 289.5, source, "E");
+        ViewBox box = ViewBox.of(FlowchartParser.parse(source), layout(source));
+        assertEquals(4, box.x(), 1);
+        assertEquals(4, box.y(), 1);
+        assertEquals(382, box.width(), 1);
+        assertEquals(316, box.height(), 1);
+    }
+
+    @Test
+    void keepsRanksOfNodesWithoutSlack() {
+        Layout joined = layout("flowchart TB\n A-->X-->B; C-->D-->B");
+        assertEquals(node(joined, "A").cy(), node(joined, "C").cy());
+        assertEquals(node(joined, "X").cy(), node(joined, "D").cy());
+        Layout forked = layout("flowchart TB\n A-->X-->B; A-->C; C-->D");
+        assertEquals(node(forked, "X").cy(), node(forked, "C").cy());
+        assertEquals(node(forked, "B").cy(), node(forked, "D").cy());
+    }
+
+    private static void assertCenter(double x, double y, String source, String id) {
+        NodeBox box = node(layout(source), id);
+        assertEquals(x, box.cx(), 1, source);
+        assertEquals(y, box.cy(), 1, source);
+    }
+
+    @Test
     void placesSingleNodeAtOrigin() {
         Layout l = layout("flowchart TD\n  A");
         NodeBox a = node(l, "A");
