@@ -17,12 +17,13 @@ final class NodeShapes {
 
     /**
      * A parsed shape: its kind, label and the index just after the closing delimiter. Metadata
-     * matches may lack a shape or label (null) and carry extra keys.
+     * matches may lack a shape or label (null) and carry extra keys; {@code block} tells that the
+     * match includes a {@code @{ ... }} block.
      */
     record Match(NodeShape shape, String label, int end, Map<String, String> metadata,
-            LabelType labelType) {
+            LabelType labelType, boolean block) {
         Match(NodeShape shape, String label, int end) {
-            this(shape, label, end, Map.of(), LabelType.TEXT);
+            this(shape, label, end, Map.of(), LabelType.TEXT, false);
         }
     }
 
@@ -252,7 +253,7 @@ final class NodeShapes {
             }
         }
         return new Match(shape == null || shape.isEmpty() ? null : lookup(shape),
-                label == null || label.isBlank() ? null : label, end, kept, type);
+                label == null || label.isBlank() ? null : label, end, kept, type, true);
     }
 
     /**
@@ -279,7 +280,8 @@ final class NodeShapes {
         return new FlowNode(id, shape, label, old == null ? List.of() : old.classes(),
                 old == null ? List.of() : old.styles(),
                 old == null ? Optional.empty() : old.link(),
-                old == null ? Optional.empty() : old.tooltip(), meta, type);
+                old == null ? Optional.empty() : old.tooltip(), meta, type,
+                old == null ? 0 : old.domNumber());
     }
 
     private static NodeShape assetShape(Map<String, String> meta, NodeShape fallback) {
@@ -319,7 +321,7 @@ final class NodeShapes {
         boolean relabelled = meta.label() != null;
         return new Match(meta.shape() != null ? meta.shape() : shape.shape(),
                 relabelled ? meta.label() : shape.label(), meta.end(), meta.metadata(),
-                relabelled ? meta.labelType() : shape.labelType());
+                relabelled ? meta.labelType() : shape.labelType(), true);
     }
 
     /** Of several candidates the one that closes first wins. */
@@ -385,7 +387,7 @@ final class NodeShapes {
                 Labels label = labelText(text.substring(from, k));
                 if (label != null) {
                     return new Match(syn.shape(), label.text(), k + syn.close().length(), Map.of(),
-                            label.type());
+                            label.type(), false);
                 }
             }
         }

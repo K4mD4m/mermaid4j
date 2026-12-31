@@ -29,7 +29,7 @@ class NodeShapesTest {
         assertEquals(new FlowNode("A", NodeShape.TRIANGLE, "Extract, now", List.of(), List.of(),
                 Optional.empty(), Optional.empty(), Map.of(), LabelType.MARKDOWN), nodes.get(0));
         assertEquals(new FlowNode("B", NodeShape.ASYMMETRIC, "x", List.of(), List.of(),
-                Optional.empty(), Optional.empty(), Map.of(), LabelType.MARKDOWN), nodes.get(1));
+                Optional.empty(), Optional.empty(), Map.of(), LabelType.MARKDOWN, 2), nodes.get(1));
     }
 
     @Test

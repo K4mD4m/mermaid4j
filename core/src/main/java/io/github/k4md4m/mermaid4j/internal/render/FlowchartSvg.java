@@ -332,10 +332,9 @@ public final class FlowchartSvg {
                 collapsedGroup(w, collapsed, box, look, colors, InlineStyle.of(chart.classDefs(), collapsed));
                 continue;
             }
-            for (int i = 0; i < chart.nodes().size(); i++) {
-                if (chart.nodes().get(i).id().equals(box.id())) {
-                    FlowNode node = chart.nodes().get(i);
-                    node(w, node, box, i, look, chart.config().htmlLabels(), InlineStyle.of(chart.classDefs(), node),
+            for (FlowNode node : chart.nodes()) {
+                if (node.id().equals(box.id())) {
+                    node(w, node, box, look, chart.config().htmlLabels(), InlineStyle.of(chart.classDefs(), node),
                             border);
                     break;
                 }
@@ -414,7 +413,7 @@ public final class FlowchartSvg {
                 > TextMeasurer.lines(text, Double.MAX_VALUE, FONT_SIZE).size();
     }
 
-    private static void node(SvgWriter w, FlowNode node, NodeBox box, int index, String look, boolean htmlLabels,
+    private static void node(SvgWriter w, FlowNode node, NodeBox box, String look, boolean htmlLabels,
             InlineStyle style, String border) {
         Optional<String[]> link = node.link().flatMap(FlowchartSvg::safeLink);
         link.ifPresent(l -> {
@@ -433,7 +432,7 @@ public final class FlowchartSvg {
         }
         List<String> attrs = new ArrayList<>(List.of(
                 "class", classes.toString(),
-                "id", SVG_ID + "-flowchart-" + node.id() + "-" + index,
+                "id", SVG_ID + "-flowchart-" + node.id() + "-" + node.domNumber(),
                 "data-look", look,
                 "transform", "translate(" + num(box.cx()) + ", " + num(box.cy()) + ")"));
         node.tooltip().ifPresent(t -> {
