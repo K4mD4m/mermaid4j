@@ -49,6 +49,20 @@ class OutlineEndsTest {
     }
 
     @Test
+    void asymmetricOutlineFollowsTheNotch() {
+        assertSides(NodeShape.ASYMMETRIC, 100, 40, 0, 20, 10, 100);
+        assertSides(NodeShape.ASYMMETRIC, 100, 40, 0, 10, 5, 100);
+        assertSides(NodeShape.ASYMMETRIC, 100, 40, 0, 30, 5, 100);
+        assertSides(NodeShape.ASYMMETRIC, 100, 40, 0, 0, 0, 100);
+    }
+
+    @Test
+    void asymmetricFlatSidesStayOnTheBoxBorder() {
+        assertSides(NodeShape.ASYMMETRIC, 100, 40, 1, 5, 0, 40);
+        assertSides(NodeShape.ASYMMETRIC, 100, 40, 1, 50, 0, 40);
+    }
+
+    @Test
     void boltOutline() {
         assertSides(NodeShape.BOLT, 35, 70, 1, 17.5, 19.25, 50.75);
         assertSides(NodeShape.BOLT, 35, 70, 1, 28, 7.7, 39.2);

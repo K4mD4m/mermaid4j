@@ -132,6 +132,9 @@ public final class FlowchartSvg {
         if (!htmlLabels) {
             css += "#my-svg .node .label text{text-anchor:middle;}";
         }
+        if (theme.borderPalette()) {
+            return css + ClusterPalette.strokeStyleRules(SVG_ID);
+        }
         return theme.clusterPalette() ? css + ClusterPalette.styleRules(SVG_ID) : css;
     }
 
@@ -169,7 +172,8 @@ public final class FlowchartSvg {
 
     /** Returns the colour number of each subgraph; empty for a theme that has one subgraph colour. */
     private static Map<String, Integer> colorIndices(Flowchart chart) {
-        return theme(chart).clusterPalette() ? ClusterPalette.indices(chart) : Map.of();
+        FlowchartTheme theme = theme(chart);
+        return theme.clusterPalette() || theme.borderPalette() ? ClusterPalette.indices(chart) : Map.of();
     }
 
     /** Returns the attributes with {@code data-color-id} added for a numbered subgraph. */

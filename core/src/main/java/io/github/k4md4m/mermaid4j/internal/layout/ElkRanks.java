@@ -4,6 +4,7 @@ package io.github.k4md4m.mermaid4j.internal.layout;
 import io.github.k4md4m.mermaid4j.internal.parse.LimitException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.Iterator;
@@ -15,9 +16,22 @@ import java.util.Map;
  * (network simplex), so a node with slack sits next to its neighbors instead of as far up as
  * possible.
  *
- * <p>A node with as many incoming as outgoing edges can often sit on several ranks at the same total
- * length. It currently takes the earliest of them. Mermaid instead balances such nodes onto less
- * crowded ranks, which is not done yet, so their ranks can differ from Mermaid's.
+ * <p>Tie rule. A node with as many incoming as outgoing edges can often sit on several ranks at the
+ * same total length. It then goes to the rank that holds the fewest nodes, as in the balancing step
+ * of Gansner et al. The following was observed in mermaid-cli with mermaid 12.4.1:
+ *
+ * <ul>
+ *   <li>Each such node starts on its earliest rank and moves to a later one only if that rank holds
+ *       strictly fewer nodes, the moving node counted where it is. In {@code A-->X-->Y-->B;
+ *       A-->C-->B} node C ends up next to Y; with three more nodes next to Y it stays next to X.
+ *   <li>The nodes are visited once, depth first along the edges in the order of their declaration,
+ *       so of two such nodes the one reached first moves.
+ *   <li>Unconnected parts are balanced from the one with the most nodes to the one with the fewest,
+ *       parts of equal size in the order of their first nodes, and each part counts the nodes of the
+ *       parts before it on every rank.
+ *   <li>The label of an edge counts as a node of its rank. It is counted here only if the caller
+ *       passes it as a node, not as a longer edge.
+ * </ul>
  */
 final class ElkRanks {
 
@@ -53,11 +67,25 @@ final class ElkRanks {
     }
 
     private void run() {
-        for (List<Integer> part : parts()) {
-            if (simplex(part)) {
+        List<List<Integer>> parts = parts();
+        // the sort is stable
+        parts.sort(Comparator.comparingInt((List<Integer> part) -> part.size()).reversed());
+        int[] counts = new int[1];
+        for (List<Integer> part : parts) {
+            boolean optimal = simplex(part);
+            if (optimal) {
                 moveUp(part);
             } else {
                 longestPath(part);
+            }
+            for (int v : part) {
+                if (ranks[v] >= counts.length) {
+                    counts = Arrays.copyOf(counts, Math.max(ranks[v] + 1, 2 * counts.length));
+                }
+                counts[ranks[v]]++;
+            }
+            if (optimal) {
+                balance(part, counts);
             }
         }
     }
@@ -118,13 +146,36 @@ final class ElkRanks {
         return true;
     }
 
-    /** Moves every node that can move alone at no cost to its earliest rank. */
+    /** Moves every node that may be balanced to its earliest rank. */
     private void moveUp(List<Integer> part) {
         // edges point to higher ranks, so predecessors are moved before their successors
         for (int v : part.stream().sorted(Comparator.comparingInt(v -> ranks[v])).toList()) {
             if (isFree(v)) {
                 ranks[v] = earliest(v);
             }
+        }
+    }
+
+    private void balance(List<Integer> part, int[] counts) {
+        for (int v : part) {
+            if (!isFree(v)) {
+                continue;
+            }
+            int latest = Integer.MAX_VALUE;
+            for (Edge edge : incident.get(v)) {
+                if (edge.from() == v) {
+                    latest = Math.min(latest, ranks[edge.to()] - edge.minlen());
+                }
+            }
+            int best = ranks[v];
+            for (int r = ranks[v] + 1; r <= latest; r++) {
+                if (counts[r] < counts[best]) {
+                    best = r;
+                }
+            }
+            counts[ranks[v]]--;
+            counts[best]++;
+            ranks[v] = best;
         }
     }
 
