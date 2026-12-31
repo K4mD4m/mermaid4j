@@ -11,6 +11,7 @@ import io.github.k4md4m.mermaid4j.internal.parse.FlowchartParser;
 import io.github.k4md4m.mermaid4j.internal.render.ShapeOutline;
 import io.github.k4md4m.mermaid4j.internal.render.ViewBox;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class NaiveLayoutTest {
@@ -78,6 +79,26 @@ class NaiveLayoutTest {
         Layout forked = layout("flowchart TB\n A-->X-->B; A-->C; C-->D");
         assertEquals(node(forked, "X").cy(), node(forked, "C").cy());
         assertEquals(node(forked, "B").cy(), node(forked, "D").cy());
+    }
+
+    @Test
+    void keepsDeclarationOrderOfNodesNoEdgeReaches() {
+        assertCenters("flowchart TB\n C-->B; A-->X-->B",
+                Map.of("C", new Point(88, 119.5), "B", new Point(184, 204.5), "A", new Point(280, 34.5),
+                        "X", new Point(280, 119.5)));
+        assertCenters("flowchart TB\n C-->B; A-->X; A-->Y; X-->B",
+                Map.of("C", new Point(88, 119.5), "B", new Point(184, 204.5), "A", new Point(376, 34.5),
+                        "X", new Point(280, 119.5), "Y", new Point(472, 119.5)));
+        assertCenters("flowchart TB\n A-->X-->B; C-->B; A-->Y-->B",
+                Map.of("A", new Point(280, 34.5), "X", new Point(88, 119.5), "B", new Point(280, 204.5),
+                        "C", new Point(280, 119.5), "Y", new Point(472, 119.5)));
+        assertCenters("flowchart TB\n A-->X; A-->Y; C-->B; X-->B; Y-->B",
+                Map.of("A", new Point(184, 34.5), "X", new Point(88, 119.5), "Y", new Point(280, 119.5),
+                        "C", new Point(472, 119.5), "B", new Point(280, 204.5)));
+    }
+
+    private static void assertCenters(String source, Map<String, Point> centers) {
+        centers.forEach((id, center) -> assertCenter(center.x(), center.y(), source, id));
     }
 
     private static void assertCenter(double x, double y, String source, String id) {
