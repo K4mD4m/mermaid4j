@@ -8,6 +8,7 @@ import io.github.k4md4m.mermaid4j.internal.layout.ClusterBox;
 import io.github.k4md4m.mermaid4j.internal.layout.EdgeRoute;
 import io.github.k4md4m.mermaid4j.internal.layout.Layout;
 import io.github.k4md4m.mermaid4j.internal.layout.MediaBox;
+import io.github.k4md4m.mermaid4j.internal.layout.NaiveLayout;
 import io.github.k4md4m.mermaid4j.internal.layout.NodeBox;
 import io.github.k4md4m.mermaid4j.internal.layout.Point;
 import io.github.k4md4m.mermaid4j.internal.model.ArrowHead;
@@ -326,6 +327,7 @@ public final class FlowchartSvg {
         String look = chart.config().look();
         Map<String, Integer> colors = colorIndices(chart);
         String border = theme(chart).nodeBorder().css();
+        boolean classic = NaiveLayout.classicSized(chart);
         for (NodeBox box : layout.nodes()) {
             FlowSubgraph collapsed = collapsedSubgraph(chart, box.id());
             if (collapsed != null) {
@@ -336,7 +338,7 @@ public final class FlowchartSvg {
                 if (chart.nodes().get(i).id().equals(box.id())) {
                     FlowNode node = chart.nodes().get(i);
                     node(w, node, box, i, look, chart.config().htmlLabels(), InlineStyle.of(chart.classDefs(), node),
-                            border);
+                            border, classic);
                     break;
                 }
             }
@@ -415,7 +417,7 @@ public final class FlowchartSvg {
     }
 
     private static void node(SvgWriter w, FlowNode node, NodeBox box, int index, String look, boolean htmlLabels,
-            InlineStyle style, String border) {
+            InlineStyle style, String border, boolean classic) {
         Optional<String[]> link = node.link().flatMap(FlowchartSvg::safeLink);
         link.ifPresent(l -> {
             if (l[1].isEmpty()) {
@@ -446,7 +448,7 @@ public final class FlowchartSvg {
         if (media) {
             NodeShapeSvg.writeMedia(w, node, box, top, style);
         } else {
-            NodeShapeSvg.write(w, node.shape(), box.width(), box.height(), style, border);
+            NodeShapeSvg.write(w, node.shape(), box.width(), box.height(), style, border, classic);
         }
         if (NodeShapeSvg.hasLabel(node.shape())) {
             String labelOffset = media ? mediaLabelOffset(box, top, htmlLabels) : shapeLabelOffset(node, box, htmlLabels);

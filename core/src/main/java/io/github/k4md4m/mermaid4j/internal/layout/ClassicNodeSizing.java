@@ -36,7 +36,7 @@ final class ClassicNodeSizing {
             NodeShape.PARALLELOGRAM, NodeShape.PARALLELOGRAM_ALT, NodeShape.TRAPEZOID, NodeShape.INV_TRAPEZOID,
             NodeShape.NOTCHED_RECT, NodeShape.TEXT, NodeShape.TRIANGLE, NodeShape.FLIPPED_TRIANGLE,
             NodeShape.SLOPED_RECT, NodeShape.WINDOW_PANE, NodeShape.LINED_RECT, NodeShape.DIVIDED_RECT,
-            NodeShape.DATA_STORE, NodeShape.CIRCLE, NodeShape.PERSON,
+            NodeShape.DATA_STORE, NodeShape.CIRCLE, NodeShape.DOUBLE_CIRCLE, NodeShape.PERSON,
             NodeShape.BUCKET);
 
     private ClassicNodeSizing() {
@@ -78,12 +78,16 @@ final class ClassicNodeSizing {
 
     private static double labelWidth(NodeShape shape, String text, List<String> lines) {
         // A circle grows in both directions with its label, so Mermaid gives it no minimum width.
-        double lw = shape != NodeShape.CIRCLE || isWrapped(text, lines) ? MIN_LABEL_WIDTH : 0;
+        double lw = !isCircle(shape) || isWrapped(text, lines) ? MIN_LABEL_WIDTH : 0;
         for (String line : lines) {
             // Only a single word wider than the wrapping width can widen a wrapped label.
             lw = Math.max(lw, ClassicTextMetrics.width(line, FONT_SIZE));
         }
         return lw;
+    }
+
+    private static boolean isCircle(NodeShape shape) {
+        return shape == NodeShape.CIRCLE || shape == NodeShape.DOUBLE_CIRCLE;
     }
 
     private static boolean isWrapped(String text, List<String> lines) {
@@ -118,6 +122,11 @@ final class ClassicNodeSizing {
             // The radius is half the diagonal of the label box plus half the padding.
             case CIRCLE -> {
                 double d = Math.hypot(lw, lh) + PADDING;
+                yield new double[] {d, d};
+            }
+            // The outer circle stands 20 px clear of the half diagonal on every side.
+            case DOUBLE_CIRCLE -> {
+                double d = Math.hypot(lw, lh) + 40;
                 yield new double[] {d, d};
             }
             case PERSON -> PersonGeometry.boxOfLabel(lw, lh);

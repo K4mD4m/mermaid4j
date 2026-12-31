@@ -50,6 +50,8 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
     private static final double SUBROUTINE_BAR = 8;
     private static final double SMALL_RADIUS = 7;
     private static final double INNER_RING = 12;
+    /** Gap between the two circles of a double circle in the classic look. */
+    private static final double CLASSIC_RING = 5;
     private static final double PANE_BAR = 10;
     private static final double FRAME_DOT = 2.5;
     private static final double LINED_FRAME = 8;
@@ -76,7 +78,11 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
      * @return the outline, centred on the origin
      */
     public static ShapeOutline of(NodeShape shape, double width, double height) {
-        return new ShapeOutline(parts(shape, width, height), ink(shape));
+        return of(shape, width, height, false);
+    }
+
+    private static ShapeOutline of(NodeShape shape, double width, double height, boolean classic) {
+        return new ShapeOutline(parts(shape, width, height, classic), ink(shape));
     }
 
     private static Ink ink(NodeShape shape) {
@@ -89,18 +95,18 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
         };
     }
 
-    private static List<Part> parts(NodeShape shape, double width, double height) {
+    private static List<Part> parts(NodeShape shape, double width, double height, boolean classic) {
         return (switch (shape) {
             case RECT, DATA_STORE, TEXT -> List.of(new Rect(-width / 2, -height / 2, width, height, 0));
             case ROUND, BROWSER, CONSOLE -> List.of(new Rect(-width / 2, -height / 2, width, height, ROUND_RADIUS));
             case DIAMOND, PARALLELOGRAM, PARALLELOGRAM_ALT, TRAPEZOID, INV_TRAPEZOID, HEXAGON, NOTCHED_RECT,
-                    SUBROUTINE -> List.of(polygon(shape, width, height));
+                    SUBROUTINE -> List.of(polygon(shape, width, height, classic));
             case CYLINDER -> List.of(cylinder(width, height, false));
             case LINED_CYLINDER -> List.of(cylinder(width, height, true));
             case H_CYLINDER -> List.of(tiltedCylinder(width, height));
             case CIRCLE -> List.of(new Circle(width / 2));
             case SMALL_CIRCLE -> List.of(new Circle(SMALL_RADIUS));
-            case DOUBLE_CIRCLE -> List.of(new Circle(width / 2), new Circle(width / 2 - INNER_RING));
+            case DOUBLE_CIRCLE -> List.of(new Circle(width / 2), new Circle(width / 2 - (classic ? CLASSIC_RING : INNER_RING)));
             case STADIUM -> List.of(rounded(width, height, height / 2));
             case ASYMMETRIC -> List.of(asymmetric(width, height));
             case WINDOW_PANE -> List.of(windowPane(width, height));
@@ -146,7 +152,21 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
      * @return the outline to draw, centred on the origin
      */
     public static ShapeOutline drawn(NodeShape shape, double width, double height) {
-        ShapeOutline outline = of(shape, width, height);
+        return drawn(shape, width, height, false);
+    }
+
+    /**
+     * Like {@link #drawn(NodeShape, double, double)}, for a box sized by the classic rules when {@code classic}
+     * is set: the hexagon points are a fourth of the height deep and the double circle rings are 5 px apart.
+     *
+     * @param shape the node shape
+     * @param width the box width
+     * @param height the box height
+     * @param classic whether the box was sized by the classic rules
+     * @return the outline to draw, centred on the origin
+     */
+    public static ShapeOutline drawn(NodeShape shape, double width, double height, boolean classic) {
+        ShapeOutline outline = of(shape, width, height, classic);
         return switch (shape) {
             case FRAMED_CIRCLE, FILLED_CIRCLE, CROSSED_CIRCLE, FORK, HOURGLASS, BRACE_LEFT, BRACE_RIGHT, BRACES,
                     BOLT, FLAG, DELAY, CURVED_TRAPEZOID, BOW_RECT ->
@@ -241,12 +261,12 @@ public record ShapeOutline(List<Part> parts, Ink ink) {
         return (labelHeight + MediaBox.LABEL_GAP) / 2 * (labelTop ? 1 : -1);
     }
 
-    private static Path polygon(NodeShape shape, double width, double height) {
+    private static Path polygon(NodeShape shape, double width, double height, boolean classic) {
         double l = -width / 2;
         double r = width / 2;
         double t = -height / 2;
         double b = height / 2;
-        double k = shape == NodeShape.HEXAGON ? height / 3.5 : height / 2;
+        double k = shape == NodeShape.HEXAGON ? height / (classic ? 4 : 3.5) : height / 2;
         double[] p = switch (shape) {
             case DIAMOND -> new double[] {DIAMOND_SHIFT, t, r + DIAMOND_SHIFT, 0, DIAMOND_SHIFT, b, l + DIAMOND_SHIFT, 0};
             case PARALLELOGRAM -> new double[] {l + k, t, r, t, r - k, b, l, b};

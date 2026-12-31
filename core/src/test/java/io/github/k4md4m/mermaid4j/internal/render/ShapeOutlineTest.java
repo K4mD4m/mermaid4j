@@ -355,4 +355,18 @@ class ShapeOutlineTest {
             assertEquals(ShapeOutline.Segment.Op.LINE, segments.get(1).op());
         }
     }
+
+    @Test
+    void classicLookDrawsShallowerHexagonPointsAndCloserRings() {
+        ShapeOutline.Path neo = assertInstanceOf(ShapeOutline.Path.class,
+                ShapeOutline.drawn(NodeShape.HEXAGON, 140, 40, false).parts().get(0));
+        ShapeOutline.Path classic = assertInstanceOf(ShapeOutline.Path.class,
+                ShapeOutline.drawn(NodeShape.HEXAGON, 140, 40, true).parts().get(0));
+        assertTrue(neo.points().contains("-58.57"), neo.points());
+        assertTrue(classic.points().contains("-60"), classic.points());
+        assertEquals(List.of(new ShapeOutline.Circle(50), new ShapeOutline.Circle(45)),
+                ShapeOutline.drawn(NodeShape.DOUBLE_CIRCLE, 100, 100, true).parts());
+        assertEquals(List.of(new ShapeOutline.Circle(50), new ShapeOutline.Circle(38)),
+                ShapeOutline.drawn(NodeShape.DOUBLE_CIRCLE, 100, 100, false).parts());
+    }
 }
