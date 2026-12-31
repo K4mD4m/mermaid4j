@@ -635,7 +635,7 @@ public final class FlowchartParser {
 
     private static boolean isDirection(String w) {
         return switch (w) {
-            case "TB", "TD", "BT", "LR", "RL", ">", "<", "^", "v" -> true;
+            case "TB", "TD", "BT", "LR", "RL", "BR", ">", "<", "^", "v" -> true;
             default -> false;
         };
     }
