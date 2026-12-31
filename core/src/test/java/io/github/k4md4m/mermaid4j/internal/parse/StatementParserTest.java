@@ -582,13 +582,40 @@ class StatementParserTest {
     }
 
     @Test
-    void ignoresInterpolate() {
+    void keepsStylesAroundInterpolate() {
         assertEquals(List.of("stroke:red", "fill:none"),
                 linkStyles("linkStyle 0 interpolate basis stroke:red").get(0));
         assertEquals(List.of("stroke:red", "fill:none"),
                 linkStyles("linkStyle 0 stroke:red\nlinkStyle 0 interpolate basis;").get(0));
         assertEquals(List.of("stroke:red"),
                 linkStyles("linkStyle default stroke:red\nlinkStyle default interpolate cardinal").get(2));
+    }
+
+    private static List<String> curves(String statements) {
+        return FlowchartParser.parse("graph TD\nA e1@-->B-->C-->D\n" + statements).edges().stream()
+                .map(e -> e.metadata().getOrDefault("curve", "none")).toList();
+    }
+
+    @Test
+    void linkStyleInterpolateSetsTheCurve() {
+        assertEquals(List.of("linear", "none", "linear"), curves("linkStyle 0,2 interpolate linear"));
+        assertEquals(List.of("none", "step", "none"), curves("linkStyle 1 interpolate step stroke:red;"));
+        assertEquals(List.of("none", "none", "none"), curves("linkStyle 1 stroke:red"));
+    }
+
+    @Test
+    void defaultInterpolateReachesEdgesWithoutACurve() {
+        assertEquals(List.of("linear", "stepBefore", "stepBefore", "stepBefore"),
+                curves("linkStyle 0 interpolate linear\nlinkStyle default interpolate stepBefore\nD-->E"));
+        assertEquals(List.of("stepAfter", "basis", "basis"),
+                curves("e1@{ curve: stepAfter }\nlinkStyle default interpolate basis stroke:red"));
+    }
+
+    @Test
+    void laterCurveWins() {
+        assertEquals("stepAfter", curves("linkStyle 0 interpolate linear\ne1@{ curve: stepAfter }").get(0));
+        assertEquals("linear", curves("e1@{ curve: stepAfter }\nlinkStyle 0 interpolate linear").get(0));
+        assertEquals("step", curves("linkStyle 0 interpolate linear\nlinkStyle 0 interpolate step").get(0));
     }
 
     @Test

@@ -43,6 +43,7 @@ final class StatementParser {
     private final Map<String, Integer> pairCounts = new HashMap<>();
     private final Map<Integer, List<String>> linkStyles = new HashMap<>();
     private List<String> defaultLinkStyle = List.of();
+    private Optional<String> defaultCurve = Optional.empty();
 
     private final List<FlowSubgraph> subgraphs = new ArrayList<>();
     private final Set<String> placed = new HashSet<>();
@@ -101,7 +102,7 @@ final class StatementParser {
 
     /**
      * Checks that every subgraph was closed, removes memberships that close a containment cycle, checks
-     * the depth of the resulting containment and puts the link styles on the edges.
+     * the depth of the resulting containment and puts the link styles and default curve on the edges.
      */
     void finish() {
         if (!open.isEmpty()) {
@@ -110,6 +111,7 @@ final class StatementParser {
         }
         checkDepth(breakContainmentCycles());
         applyLinkStyles();
+        applyDefaultCurve();
         applySubgraphStyles();
     }
 
@@ -142,6 +144,27 @@ final class StatementParser {
                     edge.endHead(), edge.length(), edge.label(), edge.metadata(), edge.labelType(),
                     edge.classes(), styles));
         }
+    }
+
+    /** The default curve of {@code linkStyle} reaches every edge without one, also later edges. */
+    private void applyDefaultCurve() {
+        if (defaultCurve.isEmpty()) {
+            return;
+        }
+        for (int k = 0; k < edges.size(); k++) {
+            if (!edges.get(k).metadata().containsKey("curve")) {
+                setCurve(k, defaultCurve.get());
+            }
+        }
+    }
+
+    private void setCurve(int k, String curve) {
+        FlowEdge edge = edges.get(k);
+        Map<String, String> data = new LinkedHashMap<>(edge.metadata());
+        data.put("curve", curve);
+        edges.set(k, new FlowEdge(edge.id(), edge.from(), edge.to(), edge.stroke(), edge.startHead(),
+                edge.endHead(), edge.length(), edge.label(), data, edge.labelType(),
+                edge.classes(), edge.styles()));
     }
 
     /**
@@ -502,27 +525,31 @@ final class StatementParser {
     }
 
     /**
-     * Handles {@code linkStyle default|0,1 [interpolate name] styles}. The curve is ignored; styles may
-     * only be left out after it.
+     * Handles {@code linkStyle default|0,1 [interpolate name] styles}. The name sets the curve of the
+     * listed edges as {@code e1@{ curve: name }} does, so the later statement wins; the default curve is
+     * for edges without one. Styles may only be left out after a curve.
      */
     private void linkStyle(String rest) {
         String[] parts = splitWord(rest);
         String body = parts[1];
         String[] first = splitWord(body);
-        boolean curve = first[0].equals("interpolate");
-        if (curve) {
+        Optional<String> curve = Optional.empty();
+        if (first[0].equals("interpolate")) {
             String[] name = splitWord(first[1]);
             body = name[1];
-            curve = !name[0].isEmpty();
+            curve = Optional.of(name[0]).filter(word -> !word.isEmpty());
         }
         List<String> styles = styleList(body, false);
-        if (styles.isEmpty() && (!curve || !body.isEmpty())) {
+        if (styles.isEmpty() && (curve.isEmpty() || !body.isEmpty())) {
             throw error("expected 'linkStyle <default|indices> <styles>'");
         }
         if (styles.size() > MAX_LINK_STYLES) {
             throw new LimitException("link styles", MAX_LINK_STYLES, styles.size());
         }
         if (parts[0].equals("default")) {
+            if (curve.isPresent()) {
+                defaultCurve = curve;
+            }
             if (!styles.isEmpty()) {
                 defaultLinkStyle = List.copyOf(styles);
             }
@@ -538,6 +565,7 @@ final class StatementParser {
             if (!own.isEmpty()) {
                 linkStyles.put(edge, own);
             }
+            curve.ifPresent(name -> setCurve(edge, name));
         }
     }
 
