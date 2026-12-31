@@ -73,6 +73,19 @@ class CrossedLayersTest {
     }
 
     @Test
+    void putsAnItemNoEdgeReachesBeforeTheReachedItemsGivenAfterIt() {
+        List<Item> items = List.of(
+                Item.node("a", 100), Item.node("early", 100), Item.node("x", 100), Item.node("late", 100));
+
+        Result result = CrossedLayers.place(items, List.of(new Edge("a", "x", 50, 50)),
+                new double[1], Map.of("a", 0, "early", 1, "x", 1, "late", 1));
+
+        Map<String, CrossedLayers.Spot> spots = result.items();
+        assertTrue(spots.get("early").start() < spots.get("x").start(), spots.toString());
+        assertTrue(spots.get("x").start() < spots.get("late").start(), spots.toString());
+    }
+
+    @Test
     void ordersALayerByThePortsBeforeItThenByEdgeOrder() {
         List<Item> items = List.of(
                 Item.node("a", 100), Item.node("late", 50), Item.node("tie", 50), Item.node("early", 50));

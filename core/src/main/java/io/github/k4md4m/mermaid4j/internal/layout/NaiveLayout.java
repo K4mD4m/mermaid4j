@@ -25,7 +25,7 @@ import java.util.function.ToDoubleFunction;
 
 /**
  * The layout of a flowchart. A chart that asks for the dagre layout gets it, when {@link DagreLayout} takes it.
- * Any other chart gets a simple grid layout: nodes are ranked by the longest path along the edges, each rank is one row
+ * Any other chart gets a simple grid layout: nodes are ranked as {@link ElkRanks} does, each rank is one row
  * (or column) of nodes, and edges are straight lines between box borders. It does not try to
  * reduce crossings or to keep subgraph members together.
  */
@@ -464,15 +464,18 @@ public final class NaiveLayout {
             lh + COLLAPSED_SEPARATOR_GAP + COLLAPSED_INDICATOR_ROW + 2 * CLUSTER_PADDING, lw, lh};
     }
 
-    /** Assigns each node the length of the longest path that reaches it; edges closing a cycle are ignored. */
+    /**
+     * Ranks the nodes with {@link ElkRanks}, every edge with length 1. Edges closing a cycle of a depth-first
+     * search are ignored.
+     */
     private static int[] ranks(Flowchart chart, Map<String, Integer> index) {
         int n = chart.nodes().size();
-        List<int[]> edges = new ArrayList<>();
+        List<ElkRanks.Edge> edges = new ArrayList<>();
         for (FlowEdge e : chart.edges()) {
             Integer from = index.get(e.from());
             Integer to = index.get(e.to());
             if (from != null && to != null) {
-                edges.add(new int[] {from, to});
+                edges.add(new ElkRanks.Edge(from, to, 1));
             }
         }
         List<List<Integer>> out = new ArrayList<>();
@@ -480,29 +483,25 @@ public final class NaiveLayout {
             out.add(new ArrayList<>());
         }
         for (int k = 0; k < edges.size(); k++) {
-            out.get(edges.get(k)[0]).add(k);
+            out.get(edges.get(k).from()).add(k);
         }
-        boolean[] back = new boolean[edges.size()];
-        int[] order = depthFirst(n, edges, out, back);
-        int[] rank = new int[n];
-        for (int p = n - 1; p >= 0; p--) {
-            int u = order[p];
-            for (int k : out.get(u)) {
-                if (!back[k]) {
-                    int v = edges.get(k)[1];
-                    rank[v] = Math.max(rank[v], rank[u] + 1);
-                }
+        boolean[] back = backEdges(edges, out);
+        // ElkRanks breaks ties in the order of declaration, so the other edges keep it
+        List<ElkRanks.Edge> forward = new ArrayList<>();
+        for (int k = 0; k < edges.size(); k++) {
+            if (!back[k]) {
+                forward.add(edges.get(k));
             }
         }
-        return rank;
+        return ElkRanks.rank(n, forward);
     }
 
-    /** Iterative depth-first search; returns the nodes in post-order and marks the back edges. */
-    private static int[] depthFirst(int n, List<int[]> edges, List<List<Integer>> out, boolean[] back) {
+    /** Iterative depth-first search; marks the edges that close a cycle. */
+    private static boolean[] backEdges(List<ElkRanks.Edge> edges, List<List<Integer>> out) {
+        int n = out.size();
+        boolean[] back = new boolean[edges.size()];
         int[] state = new int[n];
         int[] next = new int[n];
-        int[] post = new int[n];
-        int count = 0;
         int[] stack = new int[n];
         for (int root = 0; root < n; root++) {
             if (state[root] != 0) {
@@ -515,7 +514,7 @@ public final class NaiveLayout {
                 int u = stack[top - 1];
                 if (next[u] < out.get(u).size()) {
                     int k = out.get(u).get(next[u]++);
-                    int v = edges.get(k)[1];
+                    int v = edges.get(k).to();
                     if (state[v] == 1) {
                         back[k] = true;
                     } else if (state[v] == 0) {
@@ -524,13 +523,11 @@ public final class NaiveLayout {
                     }
                 } else {
                     state[u] = 2;
-                    post[count++] = u;
                     top--;
                 }
             }
         }
-        // post holds post-order; the caller walks it backwards to get a topological order
-        return post;
+        return back;
     }
 
     /**

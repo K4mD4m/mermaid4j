@@ -11,6 +11,7 @@ import io.github.k4md4m.mermaid4j.internal.parse.FlowchartParser;
 import io.github.k4md4m.mermaid4j.internal.render.ShapeOutline;
 import io.github.k4md4m.mermaid4j.internal.render.ViewBox;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class NaiveLayoutTest {
@@ -52,6 +53,58 @@ class NaiveLayoutTest {
     private static void assertSize(double width, double height, NodeBox box) {
         assertEquals(width, box.width());
         assertEquals(height, box.height());
+    }
+
+    @Test
+    void placesNodesWithSlackNextToTheirTarget() {
+        assertCenter(280, 119.5, "flowchart TB\n A-->X-->B\n C-->B", "C");
+        assertCenter(280, 204.5, "flowchart TB\n A-->X-->B; A-->C; B-->D; C-->D", "C");
+        assertCenter(280, 204.5, "flowchart TB\n A-->X-->Y-->B; A-->C; C-->B", "C");
+        String source = "flowchart TB\n A-->X-->Y-->B; C-->B; C-->E";
+        assertCenter(110, 289.5, source, "B");
+        assertCenter(280, 204.5, source, "C");
+        assertCenter(302, 289.5, source, "E");
+        ViewBox box = ViewBox.of(FlowchartParser.parse(source), layout(source));
+        assertEquals(4, box.x(), 1);
+        assertEquals(4, box.y(), 1);
+        assertEquals(382, box.width(), 1);
+        assertEquals(316, box.height(), 1);
+    }
+
+    @Test
+    void keepsRanksOfNodesWithoutSlack() {
+        Layout joined = layout("flowchart TB\n A-->X-->B; C-->D-->B");
+        assertEquals(node(joined, "A").cy(), node(joined, "C").cy());
+        assertEquals(node(joined, "X").cy(), node(joined, "D").cy());
+        Layout forked = layout("flowchart TB\n A-->X-->B; A-->C; C-->D");
+        assertEquals(node(forked, "X").cy(), node(forked, "C").cy());
+        assertEquals(node(forked, "B").cy(), node(forked, "D").cy());
+    }
+
+    @Test
+    void keepsDeclarationOrderOfNodesNoEdgeReaches() {
+        assertCenters("flowchart TB\n C-->B; A-->X-->B",
+                Map.of("C", new Point(88, 119.5), "B", new Point(184, 204.5), "A", new Point(280, 34.5),
+                        "X", new Point(280, 119.5)));
+        assertCenters("flowchart TB\n C-->B; A-->X; A-->Y; X-->B",
+                Map.of("C", new Point(88, 119.5), "B", new Point(184, 204.5), "A", new Point(376, 34.5),
+                        "X", new Point(280, 119.5), "Y", new Point(472, 119.5)));
+        assertCenters("flowchart TB\n A-->X-->B; C-->B; A-->Y-->B",
+                Map.of("A", new Point(280, 34.5), "X", new Point(88, 119.5), "B", new Point(280, 204.5),
+                        "C", new Point(280, 119.5), "Y", new Point(472, 119.5)));
+        assertCenters("flowchart TB\n A-->X; A-->Y; C-->B; X-->B; Y-->B",
+                Map.of("A", new Point(184, 34.5), "X", new Point(88, 119.5), "Y", new Point(280, 119.5),
+                        "C", new Point(472, 119.5), "B", new Point(280, 204.5)));
+    }
+
+    private static void assertCenters(String source, Map<String, Point> centers) {
+        centers.forEach((id, center) -> assertCenter(center.x(), center.y(), source, id));
+    }
+
+    private static void assertCenter(double x, double y, String source, String id) {
+        NodeBox box = node(layout(source), id);
+        assertEquals(x, box.cx(), 1, source);
+        assertEquals(y, box.cy(), 1, source);
     }
 
     @Test

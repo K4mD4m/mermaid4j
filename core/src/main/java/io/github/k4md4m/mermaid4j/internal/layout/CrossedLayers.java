@@ -71,7 +71,16 @@ final class CrossedLayers {
      * @param labelWidths per edge, the cross-axis size of its label, 0 without one
      */
     static Result place(List<BrandesKoepf.Item> items, List<BrandesKoepf.Edge> edges, double[] labelWidths) {
-        Map<String, Integer> layerOf = longestPaths(items, edges);
+        return place(items, edges, labelWidths, longestPaths(items, edges));
+    }
+
+    /**
+     * Places the graph on the given layers.
+     *
+     * @param layerOf the layer of every item, by id; every edge leads to a higher layer
+     */
+    static Result place(List<BrandesKoepf.Item> items, List<BrandesKoepf.Edge> edges, double[] labelWidths,
+            Map<String, Integer> layerOf) {
         List<List<BrandesKoepf.Item>> layers = new ArrayList<>();
         for (BrandesKoepf.Item item : items) {
             int layer = layerOf.get(item.id());
@@ -179,7 +188,11 @@ final class CrossedLayers {
         return segments;
     }
 
-    /** Orders every layer after the first by the ports its items are reached from. */
+    /**
+     * Orders every layer after the first by the ports its items are reached from. An item that no edge reaches
+     * goes directly before the first reached item given after it, or to the end if there is none; such items
+     * keep their given order. The dummies of long edges are not given items, so none goes before one for its sake.
+     */
     private static void order(List<List<BrandesKoepf.Item>> layers, List<Segment> segments) {
         Map<String, List<Segment>> incoming = new HashMap<>();
         for (Segment segment : segments) {
@@ -191,14 +204,54 @@ final class CrossedLayers {
                 before.put(item.id(), before.size());
             }
             Map<String, Port> first = new HashMap<>();
+            List<BrandesKoepf.Item> reached = new ArrayList<>();
+            List<BrandesKoepf.Item> unreached = new ArrayList<>();
+            // how many reached items each unreached one goes after, filled from the back
+            Map<String, Integer> slot = new HashMap<>();
             for (BrandesKoepf.Item item : layers.get(i)) {
-                // Every segment into this layer starts in the layer before it.
-                first.put(item.id(), incoming.get(item.id()).stream()
-                        .map(s -> new Port(before.get(s.ends().from()), s.ends().fromOffset(), s.edge()))
-                        .min(PORT_ORDER)
-                        .orElseThrow());
+                List<Segment> into = incoming.get(item.id());
+                if (into == null) {
+                    unreached.add(item);
+                } else {
+                    // Every segment into this layer starts in the layer before it.
+                    first.put(item.id(), into.stream()
+                            .map(s -> new Port(before.get(s.ends().from()), s.ends().fromOffset(), s.edge()))
+                            .min(PORT_ORDER)
+                            .orElseThrow());
+                    reached.add(item);
+                }
             }
-            layers.get(i).sort(Comparator.comparing(item -> first.get(item.id()), PORT_ORDER));
+            reached.sort(Comparator.comparing(item -> first.get(item.id()), PORT_ORDER));
+            layers.set(i, merge(layers.get(i), reached, unreached));
         }
+    }
+
+    /**
+     * Inserts each unreached item before the first of the sorted reached items that is given after it.
+     *
+     * @param given all items of the layer, in their given order
+     */
+    private static List<BrandesKoepf.Item> merge(List<BrandesKoepf.Item> given, List<BrandesKoepf.Item> reached,
+            List<BrandesKoepf.Item> unreached) {
+        Map<String, Integer> givenAt = new HashMap<>();
+        for (BrandesKoepf.Item item : given) {
+            givenAt.put(item.id(), givenAt.size());
+        }
+        // the latest given position among the reached items up to each one; it never decreases
+        int[] latest = new int[reached.size()];
+        for (int k = 0; k < latest.length; k++) {
+            String id = reached.get(k).id();
+            latest[k] = Math.max(k == 0 ? -1 : latest[k - 1], id.startsWith(DUMMY) ? -1 : givenAt.get(id));
+        }
+        List<BrandesKoepf.Item> merged = new ArrayList<>(given.size());
+        int next = 0;
+        for (BrandesKoepf.Item item : unreached) {
+            while (next < latest.length && latest[next] < givenAt.get(item.id())) {
+                merged.add(reached.get(next++));
+            }
+            merged.add(item);
+        }
+        merged.addAll(reached.subList(next, reached.size()));
+        return merged;
     }
 }
