@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class FlowchartThemeTest {
@@ -72,5 +73,30 @@ class FlowchartThemeTest {
         assertInk("#e0dfdf", 0xe0dfdf, dark.text());
         assertInk("#ccc", 0xcccccc, dark.diagramTitle());
         assertInk("hsl(180,1.587%,28.353%)", 0x474949, dark.labelBackground());
+    }
+
+    @Test
+    void reduxDarkColorHasTheColoursOfReduxDark() {
+        FlowchartTheme dark = FlowchartTheme.of("redux-dark");
+        FlowchartTheme color = FlowchartTheme.of("redux-dark-color");
+        assertEquals(dark.defaultStyle(), color.defaultStyle());
+        assertEquals(dark.nodeFill(), color.nodeFill());
+        assertEquals(dark.nodeBorder(), color.nodeBorder());
+        assertEquals(dark.line(), color.line());
+        assertEquals(dark.clusterFill(), color.clusterFill());
+        assertEquals(dark.clusterBorder(), color.clusterBorder());
+        assertEquals(dark.clusterTitle(), color.clusterTitle());
+        assertEquals(dark.text(), color.text());
+        assertEquals(dark.diagramTitle(), color.diagramTitle());
+        assertEquals(dark.labelBackground(), color.labelBackground());
+        assertEquals(dark.svgLabelBackground(), color.svgLabelBackground());
+        assertEquals(dark.mediaLabelBackground(), color.mediaLabelBackground());
+        assertFalse(color.shadows());
+        assertFalse(color.clusterPalette());
+        assertTrue(color.borderPalette());
+        for (String name : List.of("default", "neutral", "forest", "dark", "base", "redux", "redux-dark",
+                "redux-color")) {
+            assertFalse(FlowchartTheme.of(name).borderPalette(), name);
+        }
     }
 }

@@ -2,6 +2,8 @@
 package io.github.k4md4m.mermaid4j.internal.render;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.k4md4m.mermaid4j.internal.parse.FlowchartParser;
 import java.awt.Color;
@@ -22,6 +24,21 @@ class ClusterPaletteTest {
     void paletteRepeatsAfterTwelve() {
         assertEquals(ClusterPalette.pair(1), ClusterPalette.pair(13));
         assertEquals(ClusterPalette.pair(0), ClusterPalette.pair(12));
+    }
+
+    @Test
+    void strokeRulesColourTwelveBordersAndNoBoxFill() {
+        String css = ClusterPalette.strokeStyleRules("x");
+        for (int i = 0; i < 12; i++) {
+            assertTrue(css.contains("#x [data-color-id=\"color-" + i + "\"].cluster rect,"), css);
+        }
+        assertFalse(css.contains("color-12"), css);
+        assertTrue(css.contains("color-0\"].node .collapsed-group{stroke:#E879F9;}"), css);
+        assertTrue(css.contains("color-11\"].node .collapsed-group{stroke:#FB7185;}"), css);
+        assertTrue(css.contains("color-0\"].node .collapsed-indicator{fill:#E879F9;}"), css);
+        assertTrue(css.contains("color-11\"].node .collapsed-separator{stroke:#FB7185;}"), css);
+        assertEquals(12, css.split("fill:", -1).length - 1, css);
+        assertEquals(12, css.split("collapsed-indicator\\{fill:", -1).length - 1, css);
     }
 
     @Test
