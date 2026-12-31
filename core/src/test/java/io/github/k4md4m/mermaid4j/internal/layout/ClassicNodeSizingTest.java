@@ -98,8 +98,8 @@ class ClassicNodeSizingTest {
 
     @Test
     void otherShapesKeepTheNeoSize() {
-        assertArrayEquals(NodeSizing.measure(NodeShape.DOUBLE_CIRCLE, "Web app"),
-                measure(NodeShape.DOUBLE_CIRCLE, "Web app"), 0.001);
+        assertArrayEquals(NodeSizing.measure(NodeShape.STACKED_RECT, "Web app"),
+                measure(NodeShape.STACKED_RECT, "Web app"), 0.001);
     }
 
     private static double[] measure(NodeShape shape, String label) {
@@ -120,5 +120,12 @@ class ClassicNodeSizingTest {
         double[] markdown = ClassicNodeSizing.measure(NodeShape.RECT, "snake_case_name", Map.of(), LabelType.MARKDOWN);
         double[] plain = ClassicNodeSizing.measure(NodeShape.RECT, "snake_case_name", Map.of(), LabelType.TEXT);
         assertEquals(plain[2], markdown[2], 0.01);
+    }
+
+    @Test
+    void doubleCircleHasNoMinimumLabelWidth() {
+        double[] box = measure(NodeShape.DOUBLE_CIRCLE, "dbl");
+        assertEquals(72.1, box[0], 0.5);
+        assertEquals(box[0], box[1], 0.001);
     }
 }

@@ -785,4 +785,33 @@ class FlowchartSvgTest {
         assertTrue(color.contains("[data-color-id=\"color-0\"].node .collapsed-group{stroke:#E879F9;fill:#FDF4FF;}"),
                 color);
     }
+
+    private static final String DOUBLE_CIRCLE_CHART = "flowchart TB\nA[Hello] --> B{{Hex}}\nB-->C(((dbl)))\n";
+
+    @Test
+    void drawsClassicHexagonAndDoubleCircle() throws Exception {
+        Document doc = parse(Mermaid.render(
+                "---\nconfig:\n  look: classic\n  theme: default\n  layout: dagre\n---\n" + DOUBLE_CIRCLE_CHART));
+        String[] pairs = withClass(doc, "polygon", "label-container").get(0).getAttribute("points").split(" ");
+        double width = Double.parseDouble(pairs[3].split(",")[0]);
+        assertEquals(77.25, width, 0.5);
+        assertEquals(67.5, Double.parseDouble(pairs[2].split(",")[0]), 0.5);
+        assertEquals(36.06, Double.parseDouble(withClass(doc, "circle", "outer-circle").get(0).getAttribute("r")), 0.5);
+        assertEquals(31.06, Double.parseDouble(withClass(doc, "circle", "inner-circle").get(0).getAttribute("r")), 0.5);
+        assertEquals(281.1, viewBox(Mermaid.render(
+                "---\nconfig:\n  look: classic\n  theme: default\n  layout: dagre\n---\n" + DOUBLE_CIRCLE_CHART))[3], 0.5);
+    }
+
+    @Test
+    void defaultLayoutKeepsTheNeoHexagonAndDoubleCircle() throws Exception {
+        String source = "---\nconfig:\n  look: classic\n---\n" + DOUBLE_CIRCLE_CHART;
+        assertFalse(NaiveLayout.classicSized(FlowchartParser.parse(source)));
+        Document doc = parse(Mermaid.render(source));
+        double outer = Double.parseDouble(withClass(doc, "circle", "outer-circle").get(0).getAttribute("r"));
+        assertEquals(12, outer - Double.parseDouble(withClass(doc, "circle", "inner-circle").get(0).getAttribute("r")), 0.01);
+        String[] pairs = withClass(doc, "polygon", "label-container").get(0).getAttribute("points").split(" ");
+        double height = 2 * Math.abs(Double.parseDouble(pairs[1].split(",")[1]));
+        double depth = Double.parseDouble(pairs[1].split(",")[0]) - Double.parseDouble(pairs[0].split(",")[0]);
+        assertEquals(height / 3.5, depth, 0.01);
+    }
 }

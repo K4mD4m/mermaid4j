@@ -58,6 +58,18 @@ public final class NaiveLayout {
     }
 
     /**
+     * Tells whether {@link #layout} sizes the nodes of a flowchart by the classic rules: the chart asks for the
+     * classic look and the dagre layout takes it.
+     *
+     * @param source the parsed flowchart
+     * @return whether the node boxes follow the classic look
+     */
+    public static boolean classicSized(Flowchart source) {
+        return "classic".equals(source.config().look()) && "dagre".equals(source.config().layout())
+                && !source.nodes().isEmpty() && DagreInput.of(source).isPresent();
+    }
+
+    /**
      * Lays out a flowchart.
      *
      * @param source the parsed flowchart

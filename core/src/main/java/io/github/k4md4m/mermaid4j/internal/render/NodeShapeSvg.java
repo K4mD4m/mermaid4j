@@ -24,6 +24,11 @@ final class NodeShapeSvg {
     private NodeShapeSvg() {
     }
 
+    /** Writes the shape element for a box that the neo rules sized. */
+    static void write(SvgWriter w, NodeShape shape, double width, double height, InlineStyle user, String border) {
+        write(w, shape, width, height, user, border, false);
+    }
+
     /**
      * Writes the shape element.
      *
@@ -33,10 +38,12 @@ final class NodeShapeSvg {
      * @param height the box height
      * @param user the user styles of the node, written on each drawn element
      * @param border the node border colour of the theme, for window details and the bucket rim
+     * @param classic whether the box was sized by the classic rules
      */
-    static void write(SvgWriter w, NodeShape shape, double width, double height, InlineStyle user, String border) {
+    static void write(SvgWriter w, NodeShape shape, double width, double height, InlineStyle user, String border,
+            boolean classic) {
         String style = user.shape();
-        List<ShapeOutline.Part> parts = ShapeOutline.drawn(shape, width, height).parts();
+        List<ShapeOutline.Part> parts = ShapeOutline.drawn(shape, width, height, classic).parts();
         switch (shape) {
             case RECT, DATA_STORE, TEXT, ROUND -> rect(w, (ShapeOutline.Rect) parts.get(0), style);
             case DIAMOND, PARALLELOGRAM, PARALLELOGRAM_ALT, TRAPEZOID, INV_TRAPEZOID, HEXAGON, NOTCHED_RECT,
