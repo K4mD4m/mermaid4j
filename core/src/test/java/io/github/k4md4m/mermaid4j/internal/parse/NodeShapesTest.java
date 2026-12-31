@@ -12,9 +12,12 @@ import io.github.k4md4m.mermaid4j.MermaidSyntaxException;
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.LabelType;
 import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.Test;
 
 class NodeShapesTest {
@@ -120,6 +123,20 @@ class NodeShapesTest {
         assertEquals("say \"hi\"", only("A@{ shape: rect, label: \"say \\\"hi\\\"\" }").label());
         String svg = Mermaid.render("flowchart LR\n  A@{ label: \"one\\ntwo\" }");
         assertTrue(svg.contains("<p>one<br/>two</p>"), svg);
+    }
+
+    @Test
+    void decodesEveryYamlEscapeInMetadata() {
+        assertMatch("A@{ label: \"a\\U0001F600b\" }", null, "a\uD83D\uDE00b");
+        assertMatch("A@{ label: \"a\\_b\\eb\" }", null, "a\u00a0b\u001bb");
+    }
+
+    @Test
+    void rendersDecodedControlCharactersAsValidXml() {
+        String svg = Mermaid.render("flowchart LR\n  A@{ label: \"x\\ey\" }");
+        assertEquals(-1, svg.indexOf('\u001b'));
+        assertDoesNotThrow(() -> DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(new ByteArrayInputStream(svg.getBytes(StandardCharsets.UTF_8))));
     }
 
     @Test
