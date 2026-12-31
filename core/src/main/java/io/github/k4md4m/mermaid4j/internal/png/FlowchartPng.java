@@ -152,8 +152,9 @@ public final class FlowchartPng {
         for (int i = layout.clusters().size() - 1; i >= 0; i--) {
             ClusterBox c = layout.clusters().get(i);
             ClusterPalette.Pair colors = clusterColors(chart, indices, c.id());
-            ShapeOutline box = new ShapeOutline(List.of(new ShapeOutline.Rect(c.x(), c.y(), c.width(), c.height(), 0)));
             PngStyle style = style(chart, subgraphs.get(c.id()));
+            ShapeOutline box = new ShapeOutline(List.of(new ShapeOutline.Rect(c.x(), c.y(), c.width(), c.height(),
+                    style.cornerRadius().orElse(0))));
             ShapePainter.paint(g, box, style, colors.fill(), colors.stroke(), CLUSTER_STROKE, shadow, false, budget);
         }
     }
@@ -286,7 +287,11 @@ public final class FlowchartPng {
                 boolean filled = node == null || ShapeOutline.isFilled(node.shape());
                 ShapePainter.Shadow shadow = node == null ? ShapePainter.Shadow.NORMAL
                         : ShapePainter.Shadow.of(node.shape());
-                ShapePainter.paint(g, outline(node, box), filled ? style : style.withoutFill(),
+                ShapeOutline outline = outline(node, box);
+                if (node != null && (node.shape() == NodeShape.RECT || node.shape() == NodeShape.ROUND)) {
+                    outline = withCornerRadius(outline, style);
+                }
+                ShapePainter.paint(g, outline, filled ? style : style.withoutFill(),
                         filled ? nodeFill : NO_FILL, nodeStroke,
                         nodeStrokeWidth, flat || !theme.shadows() ? ShapePainter.Shadow.NONE : shadow,
                         !flat && node != null && strokedTwice(node.shape()), budget);
@@ -420,6 +425,19 @@ public final class FlowchartPng {
                     FORK, HOURGLASS -> true;
             default -> false;
         };
+    }
+
+    /** The outline of a box shape, with the corner radius of the style in place of its own if one is set. */
+    private static ShapeOutline withCornerRadius(ShapeOutline outline, PngStyle style) {
+        if (style.cornerRadius().isEmpty()) {
+            return outline;
+        }
+        double radius = style.cornerRadius().getAsDouble();
+        List<ShapeOutline.Part> parts = outline.parts().stream()
+                .<ShapeOutline.Part>map(p -> p instanceof ShapeOutline.Rect r
+                        ? new ShapeOutline.Rect(r.x(), r.y(), r.width(), r.height(), radius) : p)
+                .toList();
+        return new ShapeOutline(parts, outline.ink());
     }
 
     private static ShapeOutline outline(FlowNode node, NodeBox box) {

@@ -14,8 +14,8 @@ import java.util.OptionalDouble;
 /**
  * The few style properties the PNG renderer honours: {@code fill}, {@code stroke}, {@code stroke-width},
  * {@code stroke-dasharray}, {@code color}, {@code opacity}, {@code stroke-opacity}, {@code fill-opacity},
- * {@code font-weight}, {@code font-style} and {@code text-decoration}. Everything else, and every value that does not parse, is ignored
- * so that the theme default applies. Input is parsed by hand, without regular expressions.
+ * {@code font-weight}, {@code font-style}, {@code text-decoration}, {@code rx} and {@code ry}. Everything else, and
+ * every value that does not parse, is ignored so that the theme default applies. Input is parsed by hand, without regular expressions.
  *
  * @param fill the fill colour
  * @param stroke the stroke colour
@@ -29,11 +29,12 @@ import java.util.OptionalDouble;
  * @param italic whether the label is slanted
  * @param underline whether a line is drawn under each row of the label
  * @param lineThrough whether a line is drawn through each row of the label
+ * @param cornerRadius the corner radius of a box in pixels: {@code rx}, or {@code ry} if only that is set
  */
 record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble strokeWidth,
         Optional<List<Float>> dashes, Optional<Color> color, OptionalDouble opacity,
         OptionalDouble strokeOpacity, OptionalDouble fillOpacity,
-        boolean bold, boolean italic, boolean underline, boolean lineThrough) {
+        boolean bold, boolean italic, boolean underline, boolean lineThrough, OptionalDouble cornerRadius) {
 
     /** The widest stroke that is drawn. */
     static final double MAX_STROKE_WIDTH = 20;
@@ -76,7 +77,7 @@ record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble str
     /** A style that sets nothing. */
     static final PngStyle NONE = new PngStyle(Optional.empty(), Optional.empty(), OptionalDouble.empty(),
             Optional.empty(), Optional.empty(), OptionalDouble.empty(), OptionalDouble.empty(),
-            OptionalDouble.empty(), false, false, false, false);
+            OptionalDouble.empty(), false, false, false, false, OptionalDouble.empty());
 
     PngStyle {
         dashes = dashes.map(List::copyOf);
@@ -86,7 +87,7 @@ record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble str
     PngStyle withColor(Color fallback) {
         return new PngStyle(fill, stroke, strokeWidth, dashes, color.or(() -> Optional.of(fallback)),
                 opacity, strokeOpacity, fillOpacity, bold, italic,
-                underline, lineThrough);
+                underline, lineThrough, cornerRadius);
     }
 
     /** This style with the given line colour and width where it sets none. */
@@ -94,14 +95,14 @@ record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble str
         return new PngStyle(fill, stroke.or(() -> Optional.of(fallback)),
                 OptionalDouble.of(strokeWidth.orElse(fallbackWidth)), dashes, color,
                 opacity, strokeOpacity, fillOpacity, bold, italic,
-                underline, lineThrough);
+                underline, lineThrough, cornerRadius);
     }
 
     /** This style without its fill colour, for shapes that are never filled. */
     PngStyle withoutFill() {
         return new PngStyle(Optional.empty(), stroke, strokeWidth, dashes, color,
                 opacity, strokeOpacity, fillOpacity, bold, italic,
-                underline, lineThrough);
+                underline, lineThrough, cornerRadius);
     }
 
     /**
@@ -184,6 +185,8 @@ record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble str
         Slot<Boolean> bold = new Slot<>();
         Slot<Boolean> italic = new Slot<>();
         Slot<String> decoration = new Slot<>();
+        Slot<Double> rx = new Slot<>();
+        Slot<Double> ry = new Slot<>();
         for (String declaration : declarations) {
             int colon = declaration.indexOf(':');
             if (colon <= 0) {
@@ -208,6 +211,8 @@ record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble str
                 case "font-weight" -> bold.offer(parseWeight(value), important);
                 case "font-style" -> italic.offer(parseFontStyle(value), important);
                 case "text-decoration" -> decoration.offer(parseDecoration(value), important);
+                case "rx" -> rx.offer(parseRadius(value), important);
+                case "ry" -> ry.offer(parseRadius(value), important);
                 default -> { }
             }
         }
@@ -215,7 +220,14 @@ record PngStyle(Optional<Color> fill, Optional<Color> stroke, OptionalDouble str
                 optional(width.value), Optional.ofNullable(dashes.value), Optional.ofNullable(color.value),
                 optional(opacity.value), optional(strokeOpacity.value), optional(fillOpacity.value),
                 Boolean.TRUE.equals(bold.value), Boolean.TRUE.equals(italic.value), "underline".equals(decoration.value),
-                "line-through".equals(decoration.value));
+                "line-through".equals(decoration.value), optional(rx.value != null ? rx.value : ry.value));
+    }
+
+    /** A plain number with an optional {@code px}, as in the SVG output, or {@code null}. */
+    private static Double parseRadius(String value) {
+        String s = value.toLowerCase(Locale.ROOT);
+        double n = number(s.endsWith("px") ? s.substring(0, s.length() - 2) : s);
+        return Double.isNaN(n) ? null : n;
     }
 
     /** Whether the weight is drawn bold (600 up; {@code bolder} counts as bold), or {@code null}. */
