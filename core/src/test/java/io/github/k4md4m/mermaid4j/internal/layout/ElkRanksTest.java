@@ -18,6 +18,8 @@ class ElkRanksTest {
     @Test
     void ranksReferenceChartsLikeMermaid() {
         assertRanks("A0 B2 C1 X1", "A X, X B, C B");
+        assertRanks("A0 B2 C2 D3 X1", "A X, X B, A C, B D, C D");
+        assertRanks("A0 B3 C2 X1 Y2", "A X, X Y, Y B, A C, C B");
         assertRanks("A0 B3 C2 E3 X1 Y2", "A X, X Y, Y B, C B, C E");
         assertRanks("A0 B2 C0 D1 X1", "A X, X B, C D, D B");
         assertRanks("A0 B2 C1 D2 X1", "A X, X B, A C, C D");
@@ -27,14 +29,46 @@ class ElkRanksTest {
     }
 
     @Test
-    void keepsNodeThatCanMoveAtNoCostOnItsEarliestRank() {
-        // Mermaid agrees here, as the later rank is the more crowded one
-        assertRanks("A0 B3 C1 P2 Q2 X1 Y2", "A X, X Y, Y B, X P, X Q, A C, C B");
+    void keepsFreeNodeAwayFromCrowdedRank() {
+        assertRanks("A0 B3 C1 P2 Q2 R2 X1 Y2", "A X, X Y, Y B, X P, X Q, X R, A C, C B");
+        assertRanks("A0 B3 C2 P1 Q1 R1 X1 Y2", "A X, X Y, Y B, A P, A Q, A R, A C, C B");
+        assertRanks("A0 B4 C2 X1 Y2 Z3", "A X, X Y, Y Z, Z B, A C, C B");
+    }
+
+    @Test
+    void keepsFreeNodeOnItsEarliestRankWhenNodeCountsTie() {
+        // ranks 1 and 2 both hold two nodes, C included
+        assertRanks("A0 B3 C1 P2 X1 Y2", "A X, X Y, Y B, X P, A C, C B");
+    }
+
+    @Test
+    void countsLabelPassedAsNodeOnItsRank() {
+        // L is the label of the edge from A to P
+        assertRanks("A0 B3 C2 L1 P2 X1 Y2", "A X, X Y, Y B, A C, C B, A L, L P");
+    }
+
+    @Test
+    void balancesFreeNodesInDepthFirstOrder() {
+        assertRanks("A0 B3 C2 D1 X1 Y2", "A X, X Y, Y B, A C, C B, A D, D B");
+        assertRanks("A0 B3 C1 D2 X1 Y2", "A D, D B, A C, C B, A X, X Y, Y B");
+        assertRanks("A0 B4 C2 D3 X1 Y2 Z3", "A X, X Y, Y Z, Z B, A C, C D, D B");
+        assertRanks("A0 B4 C1 D3 X1 Y2 Z3", "A C, C D, D B, A X, X Y, Y Z, Z B");
     }
 
     @Test
     void ranksUnconnectedPartsFromZero() {
         assertRanks("A0 B1 C0 D1 E2", "A B, C D, D E");
+    }
+
+    @Test
+    void countsNodesOfLargerPartsWhenBalancing() {
+        String free = "U V, V W, W T, U F, F T";
+        String larger = "A B, B P, B Q, B R, B S";
+        String equal = "A B, B P, B Q, B R";
+        assertRanks("F2 T3 U0 V1 W2", free);
+        assertRanks("A0 B1 F1 P2 Q2 R2 S2 T3 U0 V1 W2", free + ", " + larger);
+        assertRanks("A0 B1 F2 P2 Q2 R2 T3 U0 V1 W2", free + ", " + equal);
+        assertRanks("A0 B1 F1 P2 Q2 R2 T3 U0 V1 W2", equal + ", " + free);
     }
 
     @Test
@@ -51,7 +85,7 @@ class ElkRanksTest {
     }
 
     @Test
-    void fallsBackToLongestPathWhenSimplexTakesTooMuchWork() {
+    void keepsLongestPathRanksWhenSimplexTakesTooMuchWork() {
         int size = 3000;
         Random random = new Random(1);
         List<ElkRanks.Edge> edges = new ArrayList<>();
