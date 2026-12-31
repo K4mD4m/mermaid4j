@@ -31,6 +31,55 @@ class DagreEndsTest {
         assertEquals(y, end.y(), 0.5);
     }
 
+    /** The end of the edge S-->A relative to the centre of A, which has S before it and a sibling y. */
+    private static void assertEndsBesideCentre(String shape, String direction, boolean classic, double x) {
+        Layout layout = DagreLayout.of(FlowchartParser.parse("""
+                ---
+                config:
+                  layout: dagre
+                %sflowchart %s
+                A@{shape: %s, label: Hello}
+                S[x]
+                S --> A
+                S --> C[y]
+                """.formatted(classic ? "  look: classic\n  theme: default\n---\n" : "---\n", direction,
+                shape))).orElseThrow();
+        NodeBox a = layout.nodes().stream().filter(n -> n.id().equals("A")).findFirst().orElseThrow();
+        List<Point> points = layout.edges().get(0).points();
+        Point end = points.get(points.size() - 1);
+        assertEquals(x, end.x() - a.cx(), 0.2, shape + " " + direction);
+        assertEquals(0, end.y() - a.cy(), 0.2, shape + " " + direction);
+    }
+
+    @Test
+    void endsOnSlantedSides() {
+        for (String shape : List.of("lean-r", "lean-l", "trap-b")) {
+            assertEndsBesideCentre(shape, "LR", false, -84);
+            assertEndsBesideCentre(shape, "RL", false, 84);
+            assertEndsBesideCentre(shape, "LR", true, -77.25);
+        }
+        assertEndsBesideCentre("trap-t", "LR", false, -102.75);
+        assertEndsBesideCentre("trap-t", "RL", false, 102.75);
+        assertEndsBesideCentre("trap-t", "LR", true, -88.5);
+    }
+
+    @Test
+    void endsInTheNotchOfTheFlag() {
+        assertEndsBesideCentre("odd", "LR", false, -75.38);
+        assertEndsBesideCentre("odd", "RL", false, 86.62);
+        assertEndsBesideCentre("odd", "LR", true, -62.6);
+    }
+
+    @Test
+    void keepsEndOnFlatTopOfParallelogram() {
+        Point boxEnd = new Point(105, 80);
+
+        Point end = DagreEnds.onOutline(NodeShape.PARALLELOGRAM, NODE, boxEnd, new Point(110, 60), false);
+
+        assertEquals(boxEnd.x(), end.x(), 1e-9);
+        assertEquals(boxEnd.y(), end.y(), 1e-9);
+    }
+
     @Test
     void endsOnDiamond() {
         assertEndsAt("C{dia}", 441.3, 64.2);
