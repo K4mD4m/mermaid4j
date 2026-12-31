@@ -198,7 +198,7 @@ final class NodeSizing {
     // (an eighth or a quarter of the padded height) below the box; WaveShapes inverts these formulas.
 
     /** Cap radius of a cylinder whose capped dimension (the width of an upright one) is {@code span}. */
-    private static double capRadius(double span) {
+    static double capRadius(double span) {
         return span / 2 / (2.5 + span / 50);
     }
 
@@ -232,7 +232,7 @@ final class NodeSizing {
     }
 
     /** Cap clearance: how far a half circle of radius {@code h / 2} must sit from the label corners. */
-    private static double capClearance(double h, double lh) {
+    static double capClearance(double h, double lh) {
         double r = h / 2;
         return r - Math.sqrt(Math.max(0, r * r - lh * lh / 4));
     }

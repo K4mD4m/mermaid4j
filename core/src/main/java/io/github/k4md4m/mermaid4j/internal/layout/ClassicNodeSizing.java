@@ -14,7 +14,7 @@ import java.util.Set;
 
 /**
  * Node sizes for the classic look. Rectangles, circles, triangles, cylinders and the other simple shapes follow
- * the classic rules; every other shape, among them double circles, documents and the cylinder variants, keeps the
+ * the classic rules; every other shape, among them double circles, documents and the lined cylinder, keeps the
  * neo size of {@link NodeSizing}, including its font.
  */
 final class ClassicNodeSizing {
@@ -37,7 +37,8 @@ final class ClassicNodeSizing {
             NodeShape.NOTCHED_RECT, NodeShape.TEXT, NodeShape.TRIANGLE, NodeShape.FLIPPED_TRIANGLE,
             NodeShape.SLOPED_RECT, NodeShape.WINDOW_PANE, NodeShape.LINED_RECT, NodeShape.DIVIDED_RECT,
             NodeShape.DATA_STORE, NodeShape.CIRCLE, NodeShape.PERSON,
-            NodeShape.BUCKET);
+            NodeShape.BUCKET, NodeShape.DELAY, NodeShape.CURVED_TRAPEZOID, NodeShape.BOW_RECT,
+            NodeShape.H_CYLINDER, NodeShape.TAGGED_RECT);
 
     private ClassicNodeSizing() {
     }
@@ -123,7 +124,27 @@ final class ClassicNodeSizing {
             case PERSON -> PersonGeometry.boxOfLabel(lw, lh);
             case BUCKET -> BucketGeometry.boxOfLabel(lw, lh);
             // The cylinder box is the body plus both caps, three vertical radii in all.
-            case CYLINDER -> new double[] {w, h + 3 * (w / 2 / (2.5 + w / 50))};
+            case CYLINDER -> new double[] {w, h + 3 * NodeSizing.capRadius(w)};
+            case DELAY -> {
+                double height = lh + 2 * PADDING;
+                yield new double[] {lw + 2 * PADDING + 2 * NodeSizing.capClearance(height, lh), height};
+            }
+            // Display: at least a quarter wider than the padded label.
+            case CURVED_TRAPEZOID -> {
+                double height = lh + 2 * PADDING;
+                double side = Math.max(height / 4, NodeSizing.capClearance(height, lh));
+                double padded = lw + 2 * PADDING;
+                yield new double[] {Math.max(padded + 2 * side, 1.25 * padded), height};
+            }
+            // Stored data: the concave arcs add one horizontal radius.
+            case BOW_RECT -> new double[] {lw + 2 * PADDING + NodeSizing.capRadius(h), h};
+            // The caps are on the sides, so they add three horizontal radii to the width.
+            case H_CYLINDER -> {
+                double height = lh + PADDING / 2;
+                yield new double[] {lw + PADDING / 2 + 3 * NodeSizing.capRadius(height), height};
+            }
+            // The tag widens the box by a fifth of its height.
+            case TAGGED_RECT -> new double[] {lw + 2 * PADDING + 0.2 * (lh + 2 * PADDING), lh + 2 * PADDING};
             default -> throw new IllegalStateException("No classic size for " + shape);
         };
     }

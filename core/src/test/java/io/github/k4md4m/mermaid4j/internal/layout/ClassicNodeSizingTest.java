@@ -96,6 +96,18 @@ class ClassicNodeSizingTest {
         assertArrayEquals(new double[] {150, 78, 120, 24}, measure(NodeShape.BUCKET, "Bucket"), 1e-6);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "DELAY, 155.6, 54",
+        "CURVED_TRAPEZOID, 187.5, 54",
+        "BOW_RECT, 155.9, 39",
+        "H_CYLINDER, 142.6, 31.5",
+        "TAGGED_RECT, 160.8, 54"
+    })
+    void sizesRoundedAndTaggedShapes(NodeShape shape, double width, double height) {
+        assertArrayEquals(new double[] {width, height, 120, 24}, measure(shape, "Hello"), 0.2);
+    }
+
     @Test
     void otherShapesKeepTheNeoSize() {
         assertArrayEquals(NodeSizing.measure(NodeShape.DOUBLE_CIRCLE, "Web app"),
