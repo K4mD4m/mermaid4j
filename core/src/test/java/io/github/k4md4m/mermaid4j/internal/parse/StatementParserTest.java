@@ -619,6 +619,17 @@ class StatementParserTest {
     }
 
     @Test
+    void setsTheCurveForALongRepeatedIndexListQuickly() {
+        StringBuilder source = new StringBuilder("graph TD\nA e1@-->B\ne1@{ curve: basis");
+        for (int k = 0; k < 3_500; k++) {
+            source.append(',').append(Integer.toString(k, 36)).append(":1");
+        }
+        source.append(" }\nlinkStyle 0").append(",0".repeat(12_000)).append(" interpolate linear");
+        assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertEquals("linear",
+                FlowchartParser.parse(source.toString()).edges().get(0).metadata().get("curve")));
+    }
+
+    @Test
     void keepsLinkStyleWhenEdgeIsRebuilt() {
         FlowEdge edge = FlowchartParser.parse(
                 "graph TD\nA e1@--> B\nlinkStyle 0 stroke:red\nclass e1 x\ne1@{ animate: true }").edges().get(0);
