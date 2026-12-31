@@ -7,12 +7,15 @@ import io.github.k4md4m.mermaid4j.internal.model.FlowEdge;
 import io.github.k4md4m.mermaid4j.internal.model.FlowNode;
 import io.github.k4md4m.mermaid4j.internal.model.FlowSubgraph;
 import io.github.k4md4m.mermaid4j.internal.model.Flowchart;
+import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 import io.github.k4md4m.mermaid4j.internal.text.ClassicTextMetrics;
 import io.github.k4md4m.mermaid4j.internal.text.LabelText;
 import io.github.k4md4m.mermaid4j.internal.text.TextMeasurer;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** Turns a finished dagre graph back into the layout that the renderer draws. */
@@ -44,7 +47,7 @@ final class DagreOutput {
                 nodes.add(nodeBox(node, graph.nodeAttributes(node.id()), classic, chart.config().htmlLabels()));
             }
         }
-        return NaiveLayout.withBounds(nodes, routes(chart, graph),
+        return NaiveLayout.withBounds(nodes, routes(chart, graph, nodes, classic),
                 clusters(chart, graph, classic));
     }
 
@@ -56,14 +59,38 @@ final class DagreOutput {
         return new NodeBox(node.id(), data.x, data.y, data.width, data.height, size[2], size[3]);
     }
 
-    private static List<EdgeRoute> routes(Flowchart chart, DagreGraph<NodeData, EdgeData> graph) {
+    private static List<EdgeRoute> routes(Flowchart chart, DagreGraph<NodeData, EdgeData> graph,
+            List<NodeBox> nodes, boolean classic) {
+        Map<String, NodeShape> shapes = new HashMap<>();
+        for (FlowNode node : chart.nodes()) {
+            shapes.put(node.id(), node.shape());
+        }
+        Map<String, NodeBox> boxes = new HashMap<>();
+        for (NodeBox box : nodes) {
+            boxes.put(box.id(), box);
+        }
         List<EdgeRoute> routes = new ArrayList<>();
         for (int i = 0; i < chart.edges().size(); i++) {
             FlowEdge edge = chart.edges().get(i);
             EdgeData data = graph.edgeAttributes(new DagreGraph.Edge(edge.from(), edge.to(), edge.id()));
+            List<Point> points = new ArrayList<>(data.points);
+            // a route without inner points has nothing to aim from, and a subgraph has no box here
+            if (points.size() > 2) {
+                int last = points.size() - 1;
+                NodeBox tail = boxes.get(edge.from());
+                if (tail != null) {
+                    points.set(0, DagreEnds.onOutline(shapes.get(edge.from()), tail, points.get(0), points.get(1),
+                            classic));
+                }
+                NodeBox head = boxes.get(edge.to());
+                if (head != null) {
+                    points.set(last, DagreEnds.onOutline(shapes.get(edge.to()), head, points.get(last),
+                            points.get(last - 1), classic));
+                }
+            }
             boolean labelled = !edge.label().isEmpty();
-            Point label = labelled ? data.labelPosition.orElseGet(() -> middle(data.points)) : middle(data.points);
-            routes.add(new EdgeRoute(i, data.points, label, labelled ? data.labelWidth : 0,
+            Point label = labelled ? data.labelPosition.orElseGet(() -> middle(points)) : middle(points);
+            routes.add(new EdgeRoute(i, points, label, labelled ? data.labelWidth : 0,
                     labelled ? data.labelHeight : 0));
         }
         return routes;

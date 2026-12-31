@@ -89,7 +89,7 @@ final class OutlineEnds {
         return switch (shape) {
             case DIAMOND -> diamond(box, main, port, positiveSide);
             case CIRCLE, DOUBLE_CIRCLE -> circle(box, main, port, positiveSide, border);
-            case TRIANGLE, FLIPPED_TRIANGLE, INV_TRAPEZOID, BOLT ->
+            case TRIANGLE, FLIPPED_TRIANGLE, INV_TRAPEZOID, ASYMMETRIC, BOLT ->
                     polygon(corners(shape, box[2], box[3]), box, main, port, positiveSide, border);
             case PERSON -> polygon(PersonGeometry.edgeOutline(box[2], box[3]), box, main, port, positiveSide, border);
             case BUCKET -> polygon(BucketGeometry.edgeOutline(box[2], box[3]), box, main, port, positiveSide, border);
@@ -121,6 +121,7 @@ final class OutlineEnds {
             case TRIANGLE -> new double[] {0, h, w, h, w / 2, 0};
             case FLIPPED_TRIANGLE -> new double[] {0, 0, w, 0, w / 2, h};
             case INV_TRAPEZOID -> new double[] {0, 0, w, 0, w - h / 2, h, h / 2, h};
+            case ASYMMETRIC -> new double[] {0, 0, w, 0, w, h, 0, h, h / 4, h / 2};
             default -> new double[] {w, 0, 0, (h + BOLT_GAP) / 2, w - 2 * BOLT_GAP, (h + BOLT_GAP) / 2, 0, h,
                 w, (h - BOLT_GAP) / 2, 2 * BOLT_GAP, (h - BOLT_GAP) / 2};
         };
