@@ -37,6 +37,8 @@ final class StatementParser {
     private final int maxDepth;
     private int closedCount;
     private int openedCount;
+    /** Mermaid's {@code vertexCounter}: it advances on every {@code addVertex} call, not only for new nodes. */
+    private int vertexCounter;
     private final Map<String, FlowNode> nodes = new LinkedHashMap<>();
     private final List<FlowEdge> edges = new ArrayList<>();
     private final Map<String, ClassDef> classDefs = new LinkedHashMap<>();
@@ -396,6 +398,8 @@ final class StatementParser {
                 data.putAll(sg.metadata());
                 subgraphs.set(k, new FlowSubgraph(sg.id(), sg.title(), sg.members(), sg.direction(), data, sg.titleType(),
                         sg.classes()));
+                // Mermaid counts the id itself as a node mention, but not its metadata.
+                vertexCounter++;
                 return true;
             }
         }
@@ -519,13 +523,13 @@ final class StatementParser {
             if (nodes.size() >= maxNodes) {
                 throw new LimitException("nodes", maxNodes, maxNodes + 1);
             }
-            node = new FlowNode(parts[0]);
+            node = new FlowNode(parts[0]).withDomNumber(vertexCounter);
         }
+        vertexCounter++;
         List<String> styles = new ArrayList<>(node.styles());
         styles.addAll(styleList(parts[1], false));
         nodes.put(node.id(), new FlowNode(node.id(), node.shape(), node.label(), node.classes(), styles, node.link(),
-                node.tooltip(), node.metadata(),
-                node.labelType()));
+                node.tooltip(), node.metadata(), node.labelType(), node.domNumber()));
     }
 
     /**
@@ -639,8 +643,7 @@ final class StatementParser {
             List<String> classes = new ArrayList<>(node.classes());
             classes.add(name);
             nodes.put(id, new FlowNode(id, node.shape(), node.label(), classes, node.styles(), node.link(),
-                    node.tooltip(), node.metadata(),
-                node.labelType()));
+                    node.tooltip(), node.metadata(), node.labelType(), node.domNumber()));
         }
     }
 
@@ -837,13 +840,18 @@ final class StatementParser {
     /** Reads {@code A & B & C} and registers the nodes. */
     private List<String> group() {
         List<String> group = new ArrayList<>();
+        boolean previousBlock = false;
         while (true) {
             skipSpaces();
             String id = id();
             if (id.isEmpty()) {
                 throw error("expected a node id in '" + text.strip() + "'");
             }
-            declare(id);
+            boolean block = declare(id);
+            // Mermaid counts a @{ } block only after it has read the next node of the group.
+            if (previousBlock) {
+                vertexCounter++;
+            }
             if (text.startsWith(":::", pos)) {
                 pos += 3;
                 String name = id();
@@ -851,35 +859,41 @@ final class StatementParser {
                     throw error("expected a class name after ':::'");
                 }
                 addClass(id, name);
-                metadataAfterClass(id);
+                block |= metadataAfterClass(id);
             }
             if (!open.isEmpty()) {
                 open.peek().members.add(id);
             }
             group.add(id);
+            previousBlock = block;
             skipSpaces();
             if (pos < text.length() && text.charAt(pos) == '&') {
                 pos++;
             } else {
+                if (previousBlock) {
+                    vertexCounter++;
+                }
                 return group;
             }
         }
     }
 
     /** Mermaid's grammar also allows {@code @{ ... }} after a class name, but no brackets there. */
-    private void metadataAfterClass(String id) {
+    private boolean metadataAfterClass(String id) {
         int at = pos;
         while (at < text.length() && (text.charAt(at) == ' ' || text.charAt(at) == '\t')) {
             at++;
         }
         if (!text.startsWith("@{", at)) {
-            return;
+            return false;
         }
         NodeShapes.Match meta = NodeShapes.match(text, at);
-        if (meta != null) {
-            nodes.put(id, NodeShapes.apply(nodes.get(id), id, meta));
-            pos = meta.end();
+        if (meta == null) {
+            return false;
         }
+        nodes.put(id, NodeShapes.apply(nodes.get(id), id, meta));
+        pos = meta.end();
+        return true;
     }
 
     private String id() {
@@ -911,8 +925,11 @@ final class StatementParser {
         }
     }
 
-    /** Registers a node, reading its optional shape and label; a later shaped declaration redefines it. */
-    private void declare(String id) {
+    /**
+     * Registers a node mention, reading its optional shape and label; a later shaped declaration redefines
+     * the node. Returns whether it had a {@code @{ ... }} block, which the caller still has to count.
+     */
+    private boolean declare(String id) {
         NodeShapes.Match shape = NodeShapes.match(text, pos);
         FlowNode node;
         if (shape == null) {
@@ -921,14 +938,16 @@ final class StatementParser {
             node = NodeShapes.apply(nodes.get(id), id, shape);
             pos = shape.end();
         }
+        int number = vertexCounter++;
         if (!nodes.containsKey(id)) {
-            nodes.put(id, node);
+            nodes.put(id, node.withDomNumber(number));
             if (nodes.size() > maxNodes) {
                 throw new LimitException("nodes", maxNodes, maxNodes + 1);
             }
         } else if (shape != null) {
             nodes.put(id, node);
         }
+        return shape != null && shape.block();
     }
 
     private void addEdge(String from, String to, EdgeLink link, String label, LabelType labelType,

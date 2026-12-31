@@ -48,6 +48,46 @@ class FlowchartSvgTest {
         return result;
     }
 
+    private static List<String> nodeIds(String source) throws Exception {
+        return withClass(parse(svg(source)), "g", "node").stream().map(e -> e.getAttribute("id")).sorted().toList();
+    }
+
+    private static List<String> flowchartIds(String... ids) {
+        return java.util.Arrays.stream(ids).map(id -> "my-svg-flowchart-" + id).toList();
+    }
+
+    @Test
+    void numbersNodeIdsLikeMermaid() throws Exception {
+        assertEquals(flowchartIds("A-0", "B-1", "C-3"), nodeIds("flowchart LR\nA-->B\nB-->C"));
+        assertEquals(flowchartIds("A-0", "B-1", "C-3", "D-5", "E-7", "F-8"), nodeIds("""
+                flowchart LR
+                A --> B
+                style A fill:#eee
+                C@{ shape: circle }
+                class A k
+                D --> A & E
+                subgraph s
+                F
+                end
+                E --> s
+                """));
+        assertEquals(flowchartIds("A-0", "B-2", "C-4"), nodeIds("""
+                flowchart LR
+                A@{ shape: rect, label: "x" } --> B@{shape: diam}
+                C@{ shape: "docs"}
+                """));
+    }
+
+    @Test
+    void countsMetadataAfterTheNextNodeOfAGroupAndASubgraphMention() throws Exception {
+        assertEquals(flowchartIds("A-0", "B-1", "C-3", "D-5"),
+                nodeIds("flowchart LR\nA@{shape: diam} & B@{shape: rect} & C\nD"));
+        assertEquals(flowchartIds("A-0", "B-2"), nodeIds("flowchart LR\nA:::k@{shape: diam}\nB"));
+        assertEquals(flowchartIds("B-2"),
+                nodeIds("flowchart LR\nsubgraph s\nA\nend\ns@{ view: collapsed }\nB").stream()
+                        .filter(id -> id.contains("-flowchart-")).toList());
+    }
+
     @Test
     void writesRootWithViewBoxAndGroupOrder() throws Exception {
         Document doc = parse(svg("flowchart LR\n  A"));

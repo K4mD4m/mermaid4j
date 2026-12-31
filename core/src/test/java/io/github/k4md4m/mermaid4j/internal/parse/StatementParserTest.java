@@ -55,7 +55,7 @@ class StatementParserTest {
     void parsesEdgeWithoutSpaces() {
         assertEquals(new FlowEdge("L_A_B_0", "A", "B", Stroke.NORMAL, ArrowHead.NONE, ArrowHead.POINT, 1, ""),
                 FlowchartParser.parse("graph TD\nA-->B").edges().get(0));
-        assertEquals(List.of(new FlowNode("A"), new FlowNode("B")),
+        assertEquals(List.of(new FlowNode("A"), new FlowNode("B").withDomNumber(1)),
                 FlowchartParser.parse("graph TD\nA-->B").nodes());
     }
 
@@ -138,7 +138,7 @@ class StatementParserTest {
     void acceptsPunctuationInNodeIds() {
         for (String id : List.of("src/main.ts", "A#b", "A*", "A'b", "A+b!", "A?", "A$x", "A\\b", "A:b", "A,b")) {
             var chart = FlowchartParser.parse("graph TD\n" + id + "-->C");
-            assertEquals(List.of(new FlowNode(id), new FlowNode("C")), chart.nodes(), id);
+            assertEquals(List.of(new FlowNode(id), new FlowNode("C").withDomNumber(1)), chart.nodes(), id);
             assertEquals("L_" + id + "_C_0", chart.edges().get(0).id());
         }
         assertEquals("C%y", FlowchartParser.parse("graph TD\nA$x-->C%y").edges().get(0).to());
@@ -151,7 +151,7 @@ class StatementParserTest {
         for (String op : List.of("--x", "-.->", "==>")) {
             assertEquals("L_A_B_0", FlowchartParser.parse("graph TD\nA" + op + "B").edges().get(0).id(), op);
         }
-        assertEquals(List.of(new FlowNode("A"), new FlowNode("B")),
+        assertEquals(List.of(new FlowNode("A"), new FlowNode("B").withDomNumber(1)),
                 FlowchartParser.parse("graph TD\nA-->B %% note").nodes());
     }
 
@@ -185,8 +185,8 @@ class StatementParserTest {
         var chart = FlowchartParser.parse("graph TD\nA & B --> C & D");
         assertEquals(List.of("L_A_C_0", "L_A_D_0", "L_B_C_0", "L_B_D_0"),
                 chart.edges().stream().map(FlowEdge::id).toList());
-        assertEquals(List.of(new FlowNode("A"), new FlowNode("B"), new FlowNode("C"), new FlowNode("D")),
-                chart.nodes());
+        assertEquals(List.of(new FlowNode("A"), new FlowNode("B").withDomNumber(1), new FlowNode("C").withDomNumber(2),
+                new FlowNode("D").withDomNumber(3)), chart.nodes());
     }
 
     @Test

@@ -112,20 +112,22 @@ class FlowchartParserTest {
     @Test
     void ignoresCommentsAnywhere() {
         Flowchart chart = FlowchartParser.parse("%% leading\nflowchart TD %% trailing\n  %% full line\n  A %% after node\n  B");
-        assertEquals(List.of(new FlowNode("A"), new FlowNode("B")), chart.nodes());
+        assertEquals(List.of(new FlowNode("A"), new FlowNode("B").withDomNumber(1)), chart.nodes());
     }
 
     @Test
     void parsesPlainNodesInDeclarationOrderWithoutDuplicates() {
         Flowchart chart = FlowchartParser.parse("flowchart LR\n  A\n  B; C\n  A\r\n  node_1");
         assertEquals(
-                List.of(new FlowNode("A"), new FlowNode("B"), new FlowNode("C"), new FlowNode("node_1")),
+                List.of(new FlowNode("A"), new FlowNode("B").withDomNumber(1), new FlowNode("C").withDomNumber(2),
+                        new FlowNode("node_1").withDomNumber(4)),
                 chart.nodes());
     }
 
     @Test
     void acceptsNodesOnHeaderLine() {
-        assertEquals(List.of(new FlowNode("A"), new FlowNode("B")), FlowchartParser.parse("graph TD; A; B").nodes());
+        assertEquals(List.of(new FlowNode("A"), new FlowNode("B").withDomNumber(1)),
+                FlowchartParser.parse("graph TD; A; B").nodes());
     }
 
     @Test
@@ -201,7 +203,7 @@ class FlowchartParserTest {
     @Test
     void laterShapedDeclarationRedefinesNodeButBareOneDoesNot() {
         Flowchart chart = FlowchartParser.parse("graph TD\n A\n A{Q}\n A\n B[x]");
-        assertEquals(List.of(new FlowNode("A", NodeShape.DIAMOND, "Q"), new FlowNode("B", NodeShape.RECT, "x")),
+        assertEquals(List.of(new FlowNode("A", NodeShape.DIAMOND, "Q"), new FlowNode("B", NodeShape.RECT, "x").withDomNumber(3)),
                 chart.nodes());
     }
 
@@ -226,7 +228,7 @@ class FlowchartParserTest {
 
     @Test
     void parsesShapedNodesSeparatedBySemicolon() {
-        assertEquals(List.of(new FlowNode("A", NodeShape.RECT, "x"), new FlowNode("B", NodeShape.ROUND, "y")),
+        assertEquals(List.of(new FlowNode("A", NodeShape.RECT, "x"), new FlowNode("B", NodeShape.ROUND, "y").withDomNumber(1)),
                 FlowchartParser.parse("graph TD\n A[x];B(y)").nodes());
     }
 
@@ -234,7 +236,8 @@ class FlowchartParserTest {
     void parsesShapedNodesInsideEdges() {
         Flowchart chart = FlowchartParser.parse("graph TD\n A[Start] -->|go| B{Is it?}; B --> C");
         assertEquals(List.of(new FlowNode("A", NodeShape.RECT, "Start"),
-                new FlowNode("B", NodeShape.DIAMOND, "Is it?"), new FlowNode("C")), chart.nodes());
+                new FlowNode("B", NodeShape.DIAMOND, "Is it?").withDomNumber(1),
+                new FlowNode("C").withDomNumber(3)), chart.nodes());
         assertEquals(2, chart.edges().size());
         assertEquals("go", chart.edges().get(0).label());
     }
