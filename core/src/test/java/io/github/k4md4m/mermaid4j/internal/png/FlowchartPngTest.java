@@ -809,4 +809,35 @@ class FlowchartPngTest {
         assertEquals(0x111113, r.rgb(a.cx() + a.width() / 2 - 6, a.cy()));
         assertEquals(WHITE, r.rgb(b.cx(), b.cy() + b.height() / 2 + 3));
     }
+
+    @Test
+    void styledRadiusRoundsTheCornersOfARectangle() throws IOException {
+        String source = DEFAULT_CLASSIC + "flowchart TD\n  A\n  style A fill:#ff0000,stroke:#ff0000";
+        assertEquals(0xFF0000, nodeCorner(render(source), 2));
+        assertEquals(WHITE, nodeCorner(render(source + ",rx:20,ry:20"), 2));
+    }
+
+    @Test
+    void styledRadiusZeroSquaresTheCornersOfARoundNode() throws IOException {
+        String source = DEFAULT_CLASSIC + "flowchart TD\n  A(x)\n  style A fill:#ff0000,stroke:#ff0000";
+        assertEquals(WHITE, nodeCorner(render(source), 0.5));
+        assertEquals(0xFF0000, nodeCorner(render(source + ",rx:0,ry:0"), 0.5));
+    }
+
+    @Test
+    void styledRadiusRoundsTheCornersOfASubgraphFrame() throws IOException {
+        String source = DEFAULT_CLASSIC + "flowchart TD\n  subgraph S\n    A\n  end\n"
+                + "  style S fill:#ff0000,stroke:#ff0000";
+        for (String radius : List.of("", ",rx:20,ry:20")) {
+            Rendered r = render(source + radius);
+            ClusterBox c = r.layout().clusters().get(0);
+            assertEquals(radius.isEmpty() ? 0xFF0000 : WHITE, r.rgb(c.x() + 2, c.y() + 2), radius);
+        }
+    }
+
+    /** The colour just inside the top left corner of the box of the first node. */
+    private static int nodeCorner(Rendered r, double inset) {
+        NodeBox box = r.layout().nodes().get(0);
+        return r.rgb(box.cx() - box.width() / 2 + inset, box.cy() - box.height() / 2 + inset);
+    }
 }

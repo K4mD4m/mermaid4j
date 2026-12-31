@@ -148,4 +148,26 @@ class PngStyleTest {
         assertTrue(!reset.bold() && !reset.underline());
         assertTrue(PngStyle.parse(List.of("font-weight:bolder", "font-weight:heavy")).bold());
     }
+
+    @Test
+    void readsCornerRadius() {
+        for (String good : List.of("rx:20", "rx:20px", "rx:20PX", "RX: 20 !important", "ry:20")) {
+            assertEquals(20, PngStyle.parse(List.of(good)).cornerRadius().orElseThrow(), good);
+        }
+        assertEquals(0, PngStyle.parse(List.of("rx:0")).cornerRadius().orElseThrow());
+        assertEquals(2.5, PngStyle.parse(List.of("rx:2.5")).cornerRadius().orElseThrow());
+        for (String bad : List.of("rx:-3", "rx:3pt", "rx:3em", "rx:50%", "rx:px", "rx:1e3", "ry:auto", "rx:3 px")) {
+            assertTrue(PngStyle.parse(List.of(bad)).cornerRadius().isEmpty(), bad);
+        }
+    }
+
+    @Test
+    void cornerRadiusPrefersRxAndKeepsImportantValues() {
+        assertEquals(3, PngStyle.parse(List.of("ry:9", "rx:3")).cornerRadius().orElseThrow());
+        assertEquals(3, PngStyle.parse(List.of("rx:3 !important", "rx:9")).cornerRadius().orElseThrow());
+        assertEquals(9, PngStyle.resolveNode(Map.of(), List.of(), List.of("rx:3 !important", "rx:9"))
+                .cornerRadius().orElseThrow());
+        PngStyle kept = PngStyle.parse(List.of("rx:3")).withColor(Color.RED).withStroke(Color.RED, 1).withoutFill();
+        assertEquals(3, kept.cornerRadius().orElseThrow());
+    }
 }
