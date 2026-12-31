@@ -6,7 +6,8 @@ import io.github.k4md4m.mermaid4j.internal.model.NodeShape;
 /**
  * Moves the end of a dagre route from the node box to the outline of the node, as Mermaid's
  * {@code insertEdge} does with the {@code intersect} function of each shape. Only diamonds, hexagons,
- * circles and cylinders are handled; the other shapes keep the box point.
+ * circles, cylinders, parallelograms, trapezoids and the flag shape are handled; the other shapes keep the
+ * box point.
  */
 final class DagreEnds {
 
@@ -35,6 +36,12 @@ final class DagreEnds {
                 double m = node.height() / (classic ? 4 : 3.5);
                 yield polygon(node, boxEnd, neighbour, -w, 0, m - w, -h, w - m, -h, w, 0, w - m, h, m - w, h);
             }
+            // a slanted side is as wide as the box is high, the notch of the flag a quarter of the height deep
+            case PARALLELOGRAM -> polygon(node, boxEnd, neighbour, h - w, -h, w, -h, w - h, h, -w, h);
+            case PARALLELOGRAM_ALT -> polygon(node, boxEnd, neighbour, -w, -h, w - h, -h, w, h, h - w, h);
+            case TRAPEZOID -> polygon(node, boxEnd, neighbour, h - w, -h, w - h, -h, w, h, -w, h);
+            case INV_TRAPEZOID -> polygon(node, boxEnd, neighbour, -w, -h, w, -h, w - h, h, h - w, h);
+            case ASYMMETRIC -> polygon(node, boxEnd, neighbour, -w, -h, h / 2 - w, 0, -w, h, w, h, w, -h);
             case CIRCLE, DOUBLE_CIRCLE -> circle(node, boxEnd, neighbour);
             case CYLINDER -> cylinder(node, boxEnd, neighbour);
             default -> boxEnd;
